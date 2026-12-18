@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/spike-vault"]
+members = ["contracts/spike-vault", "contracts/mock-vault", "contracts/treasury"]
 
 [workspace.dependencies]
 soroban-sdk = "=30.0.0"

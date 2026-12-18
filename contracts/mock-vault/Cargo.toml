@@ -1,0 +1,16 @@
+[package]
+name = "mock-vault"
+version = "0.0.1"
+edition = "2021"
+publish = false
+description = "MOCK (unit-test only) DeFindex-like single-asset vault. NOT deployed to testnet. Real vault is used for D3+."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

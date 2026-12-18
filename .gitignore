@@ -10,3 +10,4 @@ node_modules/
 .next/
 dist/
 Cargo.lock.bak
+test_snapshots/

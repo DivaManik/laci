@@ -272,7 +272,7 @@ pub struct Balances { pub op: i128, pub vault_shares: i128, pub vault_value: i12
 | Fungsi | Siapa | Perilaku |
 |---|---|---|
 | `__constructor(owner, usdc, vault, params)` | deploy | validasi params, simpan semua, `Paused=false`. |
-| `owner()`, `config()` | view | |
+| `owner()`, `config()` | view | `config() -> Config{owner, usdc, vault, params, paused}` (D2) |
 | `balances() -> Balances` | view | `op = usdc.balance(self)`; `vault_shares = vault.balance(self)`; `vault_value = vault.get_asset_amounts_per_shares(shares)[0]` (0 bila shares=0). |
 | `preview() -> Action` | view | lihat 7.5. |
 | `sweep() -> i128` | **siapa saja** | gagal jika paused. Hitung `preview`; jika bukan `Sweep(x)` → `Error::NothingToDo`. Deposit `x` ke vault (lihat 7.6). Emit `swept`. Return x. |
@@ -331,8 +331,9 @@ Setelah tarik, cek ulang `op` (log selisih pembulatan di event).
 | `("refilled", nonce)` | `{amount, shares_burned, op_before, op_after}` |
 | `("withdraw", reference)` | `{to, amount, pulled_from_vault}` |
 | `("refund", invoice_id)` | `{to, amount, pulled_from_vault}` |
-| `("params",)` | `Params` |
-| `("paused",)` | `bool` |
+| `("exit", nonce)` | `{amount, shares_burned}` (dari `vault_withdraw_all`, ditambahkan D2) |
+| `("params",)` | `{params: Params}` |
+| `("paused",)` | `{paused: bool}` |
 
 ### 7.9 Error enum
 `NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0)`.
@@ -387,7 +388,7 @@ CREATE TABLE payments(event_id TEXT PRIMARY KEY,        -- id event dari RPC (id
   ledger INTEGER NOT NULL, tx_hash TEXT NOT NULL, from_addr TEXT NOT NULL,
   to_contract TEXT NOT NULL, muxed_id TEXT, amount TEXT NOT NULL, ts INTEGER NOT NULL,
   invoice_id INTEGER REFERENCES invoices(id), match_status TEXT NOT NULL); -- matched|unmatched|late
-CREATE TABLE treasury_actions(event_id TEXT PRIMARY KEY, kind TEXT NOT NULL, -- swept|refilled|withdraw|refund|params|paused
+CREATE TABLE treasury_actions(event_id TEXT PRIMARY KEY, kind TEXT NOT NULL, -- swept|refilled|exit|withdraw|refund|params|paused
   amount TEXT, data_json TEXT NOT NULL, tx_hash TEXT NOT NULL, ledger INTEGER NOT NULL, ts INTEGER NOT NULL,
   reason TEXT);
 CREATE TABLE refunds(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL, to_addr TEXT NOT NULL,

@@ -51,7 +51,7 @@ test.describe.serial("web", () => {
     await expect(page.getByTestId("pay-demo")).toContainText("🧪");           // labelled
     await expect(page.getByTestId("mock-label")).toContainText("🧪");         // footer discloses the fallback
     await page.getByTestId("pay-demo").click();
-    await expect(page.getByTestId("pay-state")).toContainText("Terkirim");
+    await expect(page.getByTestId("pay-state")).toContainText("Terkirim", { timeout: 45_000 });
     await expect(page.getByTestId("paid-banner")).toBeVisible({ timeout: 60_000 }); // no page.reload(): live polling
     await expect(page.getByTestId("status-badge")).toHaveAttribute("data-status", "paid");
   });

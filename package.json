@@ -1,0 +1,25 @@
+{
+  "name": "laci",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "gate:g1": "tsx scripts/gates/g1-sac.ts",
+    "gate:g2": "tsx scripts/gates/g2-muxed-event.ts",
+    "gate:g3": "tsx scripts/gates/g3-vault.ts",
+    "gate:g4": "tsx scripts/gates/g4-fund.ts",
+    "gate:g5": "tsx scripts/gates/g5-sdk-encode.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

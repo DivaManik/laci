@@ -94,6 +94,8 @@ Sumber alamat: `github.com/paltalabs/defindex/public/testnet.contracts.json`, `g
 | **G4** | Dari mana dapat USDC tes untuk aset itu? | Cek: faucet Circle testnet, faucet Blend (`blend-utils` mint), swap XLM→USDC lewat Soroswap. | Akun tes punya ≥ 2.000 USDC tes. |
 | **G5** | Dompet (Stellar Wallets Kit: Freighter/Varial, xBull, dll.) bisa tanda-tangan tx dengan argumen W? JS SDK 17.4.0 bisa encode/decode W? | `Address.fromString('W...')` → `toScVal()`; bangun tx `transfer`, minta sign via wallet di browser. | Tx tersign & sukses di testnet. |
 
+> **Hasil D1 (2026-12-19): G1–G4 LULUS, G5 sebagian (SDK ✅, dompet menunggu tes manual).** Detail, tx hash & fixture: `docs/gates.md`. Koreksi dari hasil gate: (1) `Address.muxedContract` di SDK 17.4.0 menerima 40 byte mentah (contract id + mux id u64 big-endian), bukan `(C,id)`; (2) event transfer: topik `to` = alamat C biasa, data = `map{amount:i128,to_muxed_id:u64}`; (3) auth deposit: transfer bersarang `usdc(self→VAULT)`; (4) share vault ≠ 1:1 (≈1,0005 USDC/share) → refill harus lewat `get_asset_amounts_per_shares`; (5) pin `soroban-sdk = "=30.0.0"`; di Windows pakai toolchain Rust `stable-x86_64-pc-windows-msvc`.
+
 **Interface vault DeFindex (asumsi, ⚠️ verifikasi dengan `stellar contract info interface --id CBMVK2…DWHN --network testnet`):**
 ```
 deposit(amounts_desired: Vec<i128>, amounts_min: Vec<i128>, from: Address, invest: bool) -> (Vec<i128>, i128, Option<...>)

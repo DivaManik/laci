@@ -18,3 +18,28 @@ Sumber kebenaran: `docs/spec.md`. Aturan di bawah disalin dari Bagian 16 spec.
 ---
 
 13. Nama repo: `laci`. Kunci/secret testnet hanya di `.env` lokal (gitignored).
+
+---
+
+## Peta repo & perintah (untuk agent yang melanjutkan)
+Baca dulu: `docs/spec.md` (sumber kebenaran) → `docs/gates.md` (hasil gate) → `docs/dev-notes.md` (toolchain Windows, perintah) → `README.md`.
+
+| Area | Lokasi | Tes | Perintah |
+|---|---|---|---|
+| Kontrak treasury (Rust, tanpa fungsi upgrade) | `contracts/treasury` | T-C-01..20 (+ ekstra) | `cargo test -p treasury` |
+| 🧪 mock-vault (HANYA unit test kontrak) | `contracts/mock-vault` | dipakai T-C-* | — |
+| Shared (W-address, uang, preset, template alasan) | `packages/shared` | `shared.test.ts` | `pnpm test` |
+| Backend (DB, indexer, reconcile, keeper, API) | `apps/backend` | T-IDX, T-REC, T-KEEP, T-INV, T-API | `pnpm test` |
+| Web (Next.js) | `apps/web` | T-WEB-01..07 (`docs/web-tests.md`) | `pnpm test:web` (testnet nyata) |
+| E2E Kopi Nusantara | `scripts/e2e-kopi-nusantara.ts` | spec 12.1 | `pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2` |
+| Gate | `scripts/gates/*` | `docs/gates.md` | `pnpm gate:g1` … |
+
+Sebelum commit: `pnpm typecheck && pnpm test && cargo test -p treasury`, lalu pindai secret:
+`git diff --cached | grep -E '^\+' | grep -E 'S[A-Z2-7]{55}'` harus kosong.
+
+Aturan tambahan yang sudah berlaku di repo ini:
+- **Backend tidak pernah memegang kunci owner.** Aksi owner (refund, withdraw, set_params, pause) = backend mengembalikan XDR *belum ditandatangani*; dompet owner yang menandatangani; `POST /tx/submit` hanya mengirim.
+- **Tombol "Bayar via skrip demo"** (`DEMO_PAY_ENABLED=1`, default `0`) = 🧪 fallback gate G5, berlabel di UI. Jangan menyebutnya "bayar dengan dompet".
+- **Gate G5 (dompet browser) belum lulus** sampai pemilik menjalankan `scripts/gates/g5-wallet.md` dan mencatatnya di `docs/gates.md`. Jangan menulis "lulus" sebelum itu. Begitu juga tes manual T-WEB-03/05 dan separuh tanda tangan T-WEB-04.
+- Tes testnet memakai USDC tes yang terbatas (faucet Blend 1.000/akun): jalankan `scripts/recycle.ts <treasury>` sesudahnya; tambah USDC via `scripts/gates/g4b-faucet-farm.ts`.
+- Setiap deploy treasury menambah entri nyata ke `docs/deployments.testnet.json`; jangan menghapus/mengedit entri.

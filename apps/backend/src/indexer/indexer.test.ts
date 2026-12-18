@@ -45,6 +45,12 @@ describe("ingest", () => {
     expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(1);
     expect(getInvoice(db, 1001)!.status).toBe("paid"); expect(getInvoice(db, 1001)!.paid_total).toBe((300n * U).toString());
   });
+  it("T-IDX-09 transfer FROM the vault (refill/withdraw pull) is not a payment; from another address it is still unmatched", () => {
+    const { db } = freshDb();
+    ingestEvents(db, [transferEvent({ ledger: 20, from: OTHER, amount: 500n * U }), transferEvent({ ledger: 21, amount: 10n * U })], { ...cfg, vault: OTHER }, NOW);
+    const rows = db.prepare("SELECT from_addr, match_status FROM payments").all() as { from_addr: string; match_status: string }[];
+    expect(rows).toEqual([{ from_addr: PAYER, match_status: "unmatched" }]);
+  });
   it("payment without muxed id is 'unmatched' (T-REC-07)", () => {
     const { db } = freshDb();
     ingestEvents(db, [transferEvent({ ledger: 11, amount: 10n * U })], cfg, NOW);

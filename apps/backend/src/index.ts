@@ -16,8 +16,9 @@ const db = openDb(cfg.DB_PATH);
 upsertMerchant(db, { name: cfg.MERCHANT_NAME, owner_pk: cfg.OWNER_PUBLIC, treasury_id: cfg.TREASURY_ID, weekly_outflow: cfg.WEEKLY_OUTFLOW_USDC, preset: cfg.PRESET });
 const now = () => Math.floor(Date.now() / 1000);
 const chain = new RpcChain(cfg.RPC_URL, cfg.NETWORK_PASSPHRASE);
-const indexer = new Indexer(db, new HttpEventsRpc(cfg.RPC_URL), { usdc: cfg.USDC_SAC, treasury: cfg.TREASURY_ID, startLedger: cfg.INDEXER_START_LEDGER }, now);
+const indexer = new Indexer(db, new HttpEventsRpc(cfg.RPC_URL), { usdc: cfg.USDC_SAC, treasury: cfg.TREASURY_ID, vault: cfg.DEFINDEX_VAULT, startLedger: cfg.INDEXER_START_LEDGER }, now);
 indexer.start(cfg.INDEXER_POLL_MS);
+recomputeOpenInvoices(db, now());                                  // at startup too (e.g. after a re-index: pending -> expired right away)
 setInterval(() => recomputeOpenInvoices(db, now()), 60_000); // pending -> expired etc. as time passes
 const keeper = cfg.KEEPER_SECRET ? new Keeper(db, chain, Keypair.fromSecret(cfg.KEEPER_SECRET), { treasury: cfg.TREASURY_ID, intervalMs: cfg.KEEPER_INTERVAL_MS }, now) : null;
 keeper?.start();

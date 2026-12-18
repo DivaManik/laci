@@ -1,0 +1,42 @@
+# CI for Laci. Runs the deterministic tests only (no network, no secrets): contract unit tests (mock vault = 🧪 unit-test only),
+# TS unit/integration tests (fake chain), typecheck and the Next.js build.
+# NOT run here (need testnet + secrets): scripts/e2e-kopi-nusantara.ts, scripts/web-test.ts (Playwright), gate scripts.
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Unit tests (T-C-01..20)
+        run: cargo test -p treasury -p mock-vault --locked
+      - name: Build treasury to wasm
+        run: cargo build -p treasury --release --target wasm32v1-none --locked
+
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck (shared, backend, web)
+        run: pnpm typecheck
+      - name: Unit + integration tests (shared, backend, web lib)
+        run: pnpm test
+      - name: Build web
+        run: pnpm --filter @laci/web build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8787

@@ -4,7 +4,8 @@ import { parseTransferEvent, parseTreasuryEvent, type RawEvent } from "./parse.j
 import { recomputeInvoice, setCursor, getInvoice } from "../db/repo.js";
 import { sweepReasonFromEvent } from "./reasons-from-event.js";
 
-export interface IngestCfg { usdc: string; treasury: string }
+/** `vault`: transfers FROM the vault into the treasury are internal flows (refill/withdraw/refund pulls), already recorded as treasury events -> not payments (spec 8.3, T-IDX-09). */
+export interface IngestCfg { usdc: string; treasury: string; vault?: string }
 export interface IngestResult { payments: number; actions: number; touched: number[] }
 
 export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: number, cursor?: { name: string; ledger: number; token: string | null }): IngestResult {
@@ -13,6 +14,7 @@ export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: nu
     const touched = new Set<number>();
     for (const e of events) {
       const t = parseTransferEvent(e, cfg);
+      if (t && cfg.vault && t.from === cfg.vault) continue; // internal vault->treasury flow, not a customer payment
       if (t) {
         const inv = t.muxed_id !== null && t.muxed_id <= BigInt(Number.MAX_SAFE_INTEGER) ? getInvoice(db, Number(t.muxed_id)) : undefined;
         const r = db.prepare(`INSERT OR IGNORE INTO payments(event_id,ledger,tx_hash,from_addr,to_contract,muxed_id,amount,ts,invoice_id,match_status)

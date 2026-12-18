@@ -34,3 +34,9 @@ pnpm typecheck                                   # shared + backend + web
 - Backend memakai `DEMO_PAY_ENABLED=1` hanya untuk varian tes 🧪 (tombol "Bayar via skrip demo"); default `0` → endpoint `/demo/pay/:id` 404.
 - Next 15 + `@laci/shared` (sumber TS): `transpilePackages` dan webpack `extensionAlias` di `next.config.mjs`.
 - Playwright perlu `PLAYWRIGHT_BROWSERS_PATH` bila Chromium dipasang di luar default.
+
+## E2E Kopi Nusantara (D8)
+```
+pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # fresh treasury + EMPTY DB each run; real testnet; ~4.5 min/run; appends to docs/e2e-run-<date>.md
+```
+Needs ≈ 2.8k test USDC at the owner (payer is topped up from the owner; `recycle.ts` returns everything at the end) and a supplier USDC trustline. Backend runs on :8788. Finding from the first attempt (indexer stored vault→treasury pulls as "unmatched") → fixed, T-IDX-09; see `docs/e2e-prefix-attempt-2026-12-18.md`.

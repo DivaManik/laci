@@ -5,7 +5,7 @@ import { getCursor } from "../db/repo.js";
 import { ingestEvents } from "./ingest.js";
 import type { EventsRpc } from "./rpc.js";
 
-export interface IndexerCfg { usdc: string; treasury: string; startLedger: number; cursorName?: string }
+export interface IndexerCfg { usdc: string; treasury: string; vault?: string; startLedger: number; cursorName?: string }
 export interface IndexerStatus { rpc_ok: boolean; last_indexed_ledger: number; latest_ledger: number; lag_ledgers: number; last_error: string | null; consecutive_errors: number }
 
 const b64 = (v: xdr.ScVal) => v.toXDR("base64");

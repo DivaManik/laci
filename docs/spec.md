@@ -412,6 +412,7 @@ CREATE TABLE keeper_runs(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, decision T
   1. data = `i128` (tanpa muxed) → `muxed_id = null`
   2. data = `map { amount: i128, to_muxed_id: u64|string|bytes }` → ambil keduanya
 - **Catatan D4:** data master invoice (jumlah, jatuh tempo, deskripsi) hanya ada di SQLite; tes T-IDX-08 menghapus tabel TURUNAN (payments, treasury_actions, cursors, refunds, status invoice) lalu membangunnya ulang dari rantai; baris master invoice dipertahankan. Registry on-chain = P1 (F-17).
+- **Catatan D8 (temuan E2E):** transfer USDC yang **berasal dari vault** (`from == DEFINDEX_VAULT`, yaitu dana yang ditarik kembali oleh `refill`/`withdraw`/`refund`/`vault_withdraw_all`) adalah aliran internal treasury↔vault yang sudah tercatat sebagai event treasury; indexer **tidak** boleh menyimpannya sebagai pembayaran (kalau tidak, muncul sebagai "Tidak dikenal"). Tes T-IDX-09.
 - Idempoten: `INSERT OR IGNORE` dengan `event_id`. Cursor disimpan **dalam transaksi DB yang sama** dengan insert.
 - RPC hanya menyimpan event ±7 hari (retensi terbatas) → simpan `INDEXER_START_LEDGER` saat deploy, dan demo jangan bergantung pada event > 7 hari.
 
@@ -482,6 +483,7 @@ Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SE
 | T-IDX-06 | Transfer token lain ke treasury | diabaikan |
 | T-IDX-07 | RPC error/timeout | retry, tidak crash, /health menunjukkan lag |
 | T-IDX-08 | Hapus DB, index ulang dari start ledger | seluruh status invoice identik dengan sebelumnya |
+| T-IDX-09 | Transfer USDC dari alamat vault ke treasury (hasil refill/withdraw) | diabaikan sebagai pembayaran; transfer dari alamat lain tanpa muxed id tetap `unmatched` |
 | T-REC-01..07 | Tabel status 8.4 (pending, partial, paid, overpaid+refund proposal, expired, late→needs_review, unmatched) | sesuai tabel |
 | T-REC-08 | Bayar 2× (600 lalu 200) untuk invoice 800 | partial → paid |
 | T-KEEP-01 | preview None | tidak kirim tx |

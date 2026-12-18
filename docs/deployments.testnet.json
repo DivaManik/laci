@@ -41,6 +41,24 @@
       "deployed_at": "2026-12-18T19:05:51.079Z",
       "wasm_hash": "5875ae73c9fba3af3c6f2f4ae2ad3f3f79c697772645582c72790532e0178315",
       "note": "D3 full smoke: docs/d3-smoke-2026-12-18.md"
+    },
+    {
+      "treasury_id": "CDKVWV4KRO5B3LYAGVAPJULMSO6J6XCWJY3A3XP73AAWHS3QE7X6Q2ER",
+      "deploy_tx": "959c1f39d9ea08de1add11f8813dfdf381d88798a496893d352e1ccbaea863f2",
+      "start_ledger": 6319509,
+      "owner": "GCXUBGS7DDSXRO232BOG3LOILC4MRGIGKK4KF4I3OPI6VUJST3KVYE4Z",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-18T19:13:31.459Z"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)"

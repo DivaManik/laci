@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+const Env = z.object({
+  RPC_URL: z.string().url().default("https://soroban-testnet.stellar.org"),
+  NETWORK_PASSPHRASE: z.string().default("Test SDF Network ; September 2015"),
+  USDC_SAC: z.string().regex(/^C[A-Z2-7]{55}$/),
+  DEFINDEX_VAULT: z.string().regex(/^C[A-Z2-7]{55}$/),
+  TREASURY_ID: z.string().regex(/^C[A-Z2-7]{55}$/),
+  OWNER_PUBLIC: z.string().regex(/^G[A-Z2-7]{55}$/),
+  KEEPER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/).optional(),
+  MERCHANT_API_KEY: z.string().min(8),
+  MERCHANT_NAME: z.string().default("Kopi Nusantara"),
+  WEEKLY_OUTFLOW_USDC: z.string().regex(/^\d+$/).default("500"),
+  PRESET: z.enum(["conservative", "balanced", "aggressive", "custom"]).default("balanced"),
+  INDEXER_START_LEDGER: z.coerce.number().int().positive(),
+  KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(30000),
+  INVOICE_ID_START: z.coerce.number().int().positive().default(1001),
+  PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
+  PORT: z.coerce.number().int().default(8787),
+  DB_PATH: z.string().default("data/app.db"),
+  INDEXER_POLL_MS: z.coerce.number().int().default(5000),
+});
+export type Config = z.infer<typeof Env>;
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => Env.parse(env);

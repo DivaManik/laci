@@ -1,0 +1,102 @@
+import { describe, expect, it, beforeEach } from "vitest";
+import { Address, Transaction, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { buildApp } from "./routes.js";
+import { ingestEvents } from "../indexer/ingest.js";
+import { FakeChain, freshDb, testCfg, transferEvent, OWNER, PAYER, TREASURY, USDC, U, T0 } from "../testkit.js";
+import { decodeW } from "@laci/shared";
+
+const H = { "x-api-key": "test-api-key-123" };
+async function setup() {
+  const { db } = freshDb(); const chain = new FakeChain(); let now = T0;
+  const app = await buildApp({ db, cfg: testCfg(), chain, now: () => now, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 5, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }) });
+  return { app, db, chain, setNow: (n: number) => (now = n) };
+}
+const create = (app: any, amount: string | number, extra: object = {}) => app.inject({ method: "POST", url: "/invoices", headers: H, payload: { amount, ...extra } });
+
+describe("invoices API", () => {
+  it("T-INV-01 three invoices -> ids 1001,1002,1003, unique W-addresses decoding to (treasury,id)", async () => {
+    const { app } = await setup();
+    const rs = [await create(app, "300"), await create(app, "1200"), await create(app, "800", { description: "kopi" })];
+    const bodies = rs.map((r) => r.json());
+    expect(rs.map((r) => r.statusCode)).toEqual([201, 201, 201]);
+    expect(bodies.map((b) => b.id)).toEqual([1001, 1002, 1003]);
+    expect(new Set(bodies.map((b) => b.w_address)).size).toBe(3);
+    bodies.forEach((b) => expect(decodeW(b.w_address)).toEqual({ contractId: TREASURY, id: BigInt(b.id) }));
+    expect(bodies[0].pay_url).toBe("http://localhost:3000/pay/1001"); expect(bodies[0].qr_png_data_url).toMatch(/^data:image\/png;base64,/);
+  });
+  it.each([["0"], ["-5"], ["abc"], ["1.00000001"], [""], ["1e3"]])("T-INV-03 bad amount %j -> 400", async (a) => {
+    const { app } = await setup(); expect((await create(app, a)).statusCode).toBe(400);
+  });
+  it("T-INV-03 float number 0.1+0.2 -> 400 (more than 7 decimals); missing amount -> 400", async () => {
+    const { app } = await setup();
+    expect((await create(app, 0.1 + 0.2)).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/invoices", headers: H, payload: {} })).statusCode).toBe(400);
+  });
+  it("T-INV-04 no / wrong API key -> 401 on private routes; /pay and /health stay public", async () => {
+    const { app } = await setup();
+    for (const [m, u] of [["POST", "/invoices"], ["GET", "/invoices"], ["GET", "/invoices/1001"], ["GET", "/treasury"], ["GET", "/activity"], ["POST", "/tx/submit"], ["POST", "/invoices/1001/refund"], ["POST", "/treasury/params"]] as const) {
+      expect((await app.inject({ method: m, url: u })).statusCode, `${m} ${u}`).toBe(401);
+      expect((await app.inject({ method: m, url: u, headers: { "x-api-key": "wrong" } })).statusCode).toBe(401);
+    }
+    expect((await app.inject({ method: "GET", url: "/health" })).statusCode).toBe(200);
+  });
+  it("T-API-01 /pay/:id exposes only public fields", async () => {
+    const { app } = await setup(); await create(app, "300", { description: "secret note" });
+    const r = await app.inject({ method: "GET", url: "/pay/1001" });
+    expect(r.statusCode).toBe(200);
+    expect(Object.keys(r.json()).sort()).toEqual(["amount_due", "due_at", "id", "merchant_name", "paid_total", "status", "usdc_sac", "w_address"]);
+    expect(JSON.stringify(r.json())).not.toContain("secret note"); expect(JSON.stringify(r.json())).not.toContain(OWNER);
+    expect((await app.inject({ method: "GET", url: "/pay/9999" })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/pay/abc" })).statusCode).toBe(404);
+  });
+  it("end-to-end in memory: create invoice -> event ingested -> status paid on /pay and /invoices/:id", async () => {
+    const { app, db } = await setup(); await create(app, "300");
+    ingestEvents(db, [transferEvent({ ledger: 10, amount: 300n * U, muxed: 1001n })], { usdc: USDC, treasury: TREASURY }, T0 + 5);
+    expect((await app.inject({ method: "GET", url: "/pay/1001" })).json().status).toBe("paid");
+    const d = (await app.inject({ method: "GET", url: "/invoices/1001", headers: H })).json();
+    expect(d.status).toBe("paid"); expect(d.payments).toHaveLength(1);
+    expect((await app.inject({ method: "GET", url: "/invoices?status=paid", headers: H })).json()).toHaveLength(1);
+  });
+});
+
+describe("refund / params XDR (never signs; owner signs in wallet)", () => {
+  it("T-API-02 refund XDR decodes to treasury.refund(to, amount, invoice_id)", async () => {
+    const { app, db } = await setup(); await create(app, "400");
+    ingestEvents(db, [transferEvent({ ledger: 10, amount: 450n * U, muxed: 1001n })], { usdc: USDC, treasury: TREASURY }, T0 + 5);
+    const r = await app.inject({ method: "POST", url: "/invoices/1001/refund", headers: H });
+    expect(r.statusCode).toBe(200);
+    const tx = new Transaction(r.json().xdr, "Test SDF Network ; September 2015");
+    expect(tx.source).toBe(OWNER); expect(tx.signatures).toHaveLength(0);
+    const op: any = tx.operations[0];
+    expect(op.type).toBe("invokeHostFunction");
+    const inv = op.func.invokeContract;
+    expect(Address.fromScAddress(inv.contractAddress).toString()).toBe(TREASURY);
+    expect(String(inv.functionName)).toBe("refund");
+    const args = inv.args.map((a: xdr.ScVal) => scValToNative(a));
+    expect(args).toEqual([PAYER, 50n * U, 1001n]);
+  });
+  it("refund without a proposal -> 409", async () => {
+    const { app } = await setup(); await create(app, "400");
+    expect((await app.inject({ method: "POST", url: "/invoices/1001/refund", headers: H })).statusCode).toBe(409);
+  });
+  it("params XDR for preset balanced W=500 = 500/250/750/10/0 and invalid custom -> 400", async () => {
+    const { app } = await setup();
+    const r = await app.inject({ method: "POST", url: "/treasury/params", headers: H, payload: { preset: "balanced", weekly_outflow: "500" } });
+    expect(r.statusCode).toBe(200);
+    const op: any = new Transaction(r.json().xdr, "Test SDF Network ; September 2015").operations[0];
+    const arg = scValToNative(op.func.invokeContract.args[0]);
+    expect(arg).toEqual({ target_op: 500n * U, refill_below: 250n * U, sweep_above: 750n * U, min_action: 10n * U, max_in_vault: 0n });
+    const bad = await app.inject({ method: "POST", url: "/treasury/params", headers: H, payload: { preset: "custom", custom: { target_op: "100", refill_below: "200", sweep_above: "300", min_action: "10", max_in_vault: "0" } } });
+    expect(bad.statusCode).toBe(400);
+  });
+  it("tx/submit forwards to chain and reports failures as 502", async () => {
+    const { app, chain } = await setup();
+    expect((await app.inject({ method: "POST", url: "/tx/submit", headers: H, payload: { xdr: "AAAA-not-real-xdr" } })).json().hash).toBe("f".repeat(64));
+    chain.failSubmit = true;
+    expect((await app.inject({ method: "POST", url: "/tx/submit", headers: H, payload: { xdr: "AAAA-not-real-xdr" } })).statusCode).toBe(502);
+  });
+  it("/health reports indexer + keeper state", async () => {
+    const { app } = await setup();
+    expect((await app.inject({ method: "GET", url: "/health" })).json()).toMatchObject({ rpc_ok: true, lag_ledgers: 0, keeper_state: "idle", last_keeper_run: null });
+  });
+});

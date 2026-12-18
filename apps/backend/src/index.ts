@@ -1,0 +1,26 @@
+// Single process: API + indexer (+ keeper in D5). Secrets only from env/.env.
+import { config as loadEnv } from "dotenv";
+loadEnv({ path: new URL("../../../.env", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") });
+import { loadConfig } from "./config.js";
+import { openDb } from "./db/migrate.js";
+import { upsertMerchant, recomputeOpenInvoices } from "./db/repo.js";
+import { HttpEventsRpc } from "./indexer/rpc.js";
+import { Indexer } from "./indexer/poller.js";
+import { RpcChain } from "./chain.js";
+import { buildApp } from "./api/routes.js";
+import { Keeper } from "./keeper/loop.js";
+import { Keypair } from "@stellar/stellar-sdk";
+
+const cfg = loadConfig();
+const db = openDb(cfg.DB_PATH);
+upsertMerchant(db, { name: cfg.MERCHANT_NAME, owner_pk: cfg.OWNER_PUBLIC, treasury_id: cfg.TREASURY_ID, weekly_outflow: cfg.WEEKLY_OUTFLOW_USDC, preset: cfg.PRESET });
+const now = () => Math.floor(Date.now() / 1000);
+const chain = new RpcChain(cfg.RPC_URL, cfg.NETWORK_PASSPHRASE);
+const indexer = new Indexer(db, new HttpEventsRpc(cfg.RPC_URL), { usdc: cfg.USDC_SAC, treasury: cfg.TREASURY_ID, startLedger: cfg.INDEXER_START_LEDGER }, now);
+indexer.start(cfg.INDEXER_POLL_MS);
+setInterval(() => recomputeOpenInvoices(db, now()), 60_000); // pending -> expired etc. as time passes
+const keeper = cfg.KEEPER_SECRET ? new Keeper(db, chain, Keypair.fromSecret(cfg.KEEPER_SECRET), { treasury: cfg.TREASURY_ID, intervalMs: cfg.KEEPER_INTERVAL_MS }, now) : null;
+keeper?.start();
+const app = await buildApp({ db, cfg, chain, now, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0 }) });
+await app.listen({ port: cfg.PORT, host: "0.0.0.0" });
+console.log(`laci backend on :${cfg.PORT} treasury=${cfg.TREASURY_ID} startLedger=${cfg.INDEXER_START_LEDGER}`);

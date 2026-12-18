@@ -1,0 +1,47 @@
+{
+  "network": "testnet",
+  "treasuries": [
+    {
+      "treasury_id": "CAR7MY7MKSSHAWACXG7R4TGJ7PX2OCSZL4WQLYGNAX3PQ7QTVAAYEUG5",
+      "deploy_tx": "f9c55d1ea36ce1b7f12cf5a1dff627679e9b2c8a39f7271604ca790729b0163c",
+      "start_ledger": 6319387,
+      "owner": "GCXUBGS7DDSXRO232BOG3LOILC4MRGIGKK4KF4I3OPI6VUJST3KVYE4Z",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-18T19:03:25.864Z",
+      "wasm_upload_tx": "8930564ee2f6a42cafe09524ff59a634e3c1d0b1b992063ee4a0dbf76b29c52a",
+      "wasm_hash": "5875ae73c9fba3af3c6f2f4ae2ad3f3f79c697772645582c72790532e0178315",
+      "note": "D3 first run (partial smoke, drained back to owner via recycle.ts tx d8f9c79e73157c568503a7ef97d36a8ce79a9a236adadf19082154bee83bf021). Superseded by treasuries[1]."
+    },
+    {
+      "treasury_id": "CAI4OD5FQVCUUTZEDOVNNWAF7WAVCWEIACR5SPGPU3V3AAVLGT3QP3S5",
+      "deploy_tx": "ff9955f6ff182b399a688179834a263ec6c9f06abe2549c368b1379f222c8035",
+      "start_ledger": 6319417,
+      "owner": "GCXUBGS7DDSXRO232BOG3LOILC4MRGIGKK4KF4I3OPI6VUJST3KVYE4Z",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-18T19:05:51.079Z",
+      "wasm_hash": "5875ae73c9fba3af3c6f2f4ae2ad3f3f79c697772645582c72790532e0178315",
+      "note": "D3 full smoke: docs/d3-smoke-2026-12-18.md"
+    }
+  ],
+  "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)"
+}

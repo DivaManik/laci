@@ -21,13 +21,24 @@ export async function invoke(kp: Keypair, contractId: string, fn: string, args: 
     .addOperation(new Contract(contractId).call(fn, ...args))
     .setTimeout(120)
     .build();
-  const prepared = await server.prepareTransaction(tx);
+  const prepared = await retry(() => server.prepareTransaction(tx));
   prepared.sign(kp);
   return submit(prepared);
 }
 
+/** Retry transient RPC errors (rate limit / preflight queue full). */
+export async function retry<T>(fn: () => Promise<T>, tries = 6): Promise<T> {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e: any) {
+      const m = JSON.stringify(e?.message ?? e) + String(e);
+      if (i >= tries - 1 || !/preflight queue full|429|timeout|ETIMEDOUT|ECONNRESET|fetch failed|try again/i.test(m)) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+}
+
 export async function submit(tx: any) {
-  const sent = await server.sendTransaction(tx);
+  const sent = await retry(() => server.sendTransaction(tx));
   if (sent.status === "ERROR") throw new Error("sendTransaction ERROR: " + JSON.stringify(sent.errorResult?.toXDR?.("base64") ?? sent));
   const hash = sent.hash;
   for (let i = 0; i < 60; i++) {
@@ -43,7 +54,7 @@ export async function simulateRead(source: string, contractId: string, fn: strin
   const acct = await server.getAccount(source);
   const tx = new TransactionBuilder(acct, { fee: "100", networkPassphrase: PASSPHRASE })
     .addOperation(new Contract(contractId).call(fn, ...args)).setTimeout(60).build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await retry(() => server.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(sim)) throw new Error("simulate error: " + sim.error);
   return (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.retval;
 }

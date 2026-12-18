@@ -1,0 +1,26 @@
+# Dev notes (state after D5) — how to run what exists today
+
+## Toolchain (Windows, this machine)
+- `stellar` CLI 30.0.1 prebuilt: `E:\Hackaton\tools\stellar-cli` (add to PATH). Identities `laci-owner|keeper|demo_payer|supplier` were created from `.env` (local keystore, not in repo).
+- Rust: default toolchain here is `gnu` without gcc -> use `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` (VS Build Tools at `E:\VS2022`), target `wasm32v1-none`. `soroban-sdk = "=30.0.0"` (exact pin).
+- Node 22.18, pnpm 10.27 (spec says 9.x; works). `better-sqlite3` needs its prebuilt binary: if "Could not locate the bindings file", run `npx prebuild-install` inside `node_modules/.pnpm/better-sqlite3*/node_modules/better-sqlite3`.
+
+## Commands
+```
+cargo test -p treasury                         # T-C-01..T-C-20 (22 tests, mock-vault 🧪 unit tests only)
+stellar contract build --package treasury
+pnpm test                                      # vitest: shared + backend (72 tests)
+pnpm tsx scripts/deploy.ts --force             # new treasury (Seimbang W=500) -> docs/deployments.testnet.json
+pnpm tsx scripts/d3-smoke.ts <treasuryId>      # real payment/sweep/withdraw/refill/refund against real vault
+cd apps/backend && pnpm tsx src/index.ts       # API :8787 + indexer + keeper (reads ../../.env)
+pnpm tsx scripts/demo-payer.ts <invoiceId> [amount]   # 🧪 pays an invoice from DEMO_PAYER_SECRET
+pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; top-up.ts / g4b-faucet-farm.ts for more USDC
+```
+`.env` (gitignored) holds all secrets and is NOT copied by git. Required keys: see `.env.example` (+ OWNER/KEEPER/DEMO_PAYER/SUPPLIER `_SECRET`/`_PUBLIC`, `TREASURY_ID`, `INDEXER_START_LEDGER`).
+
+## Known limitations / decisions (feed into README "Keterbatasan")
+- Invoice master data (amount_due, due_at, description) lives only in SQLite; the "wipe DB and re-index" test (T-IDX-08) wipes the *derived* tables (payments, treasury_actions, cursors, refunds, invoice status) and rebuilds them from chain; invoice master rows are kept. On-chain invoice registry = P1 (F-17).
+- Vault is third-party (DeFindex) and upgradable by its manager; Blend strategy yield/loss rounding: 1 stroop per deposit->withdraw round trip observed.
+- Wallet signing of W-address transfers (gate G5) is not verified; `scripts/demo-payer.ts` is the labelled fallback.
+- Blend faucet: 1000 USDC once per account; more USDC = more throwaway accounts (`g4b-faucet-farm.ts`).
+- Auth is a shared API key (demo auth). Backend never holds the owner key: owner actions return unsigned XDR.

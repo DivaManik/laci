@@ -411,6 +411,7 @@ CREATE TABLE keeper_runs(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, decision T
 - **Parse `to_muxed_id`** (`indexer/parse.ts`) harus menangani 2 bentuk data (⚠️ G2 menentukan mana yang benar, simpan keduanya di tes):
   1. data = `i128` (tanpa muxed) → `muxed_id = null`
   2. data = `map { amount: i128, to_muxed_id: u64|string|bytes }` → ambil keduanya
+- **Catatan D4:** data master invoice (jumlah, jatuh tempo, deskripsi) hanya ada di SQLite; tes T-IDX-08 menghapus tabel TURUNAN (payments, treasury_actions, cursors, refunds, status invoice) lalu membangunnya ulang dari rantai; baris master invoice dipertahankan. Registry on-chain = P1 (F-17).
 - Idempoten: `INSERT OR IGNORE` dengan `event_id`. Cursor disimpan **dalam transaksi DB yang sama** dengan insert.
 - RPC hanya menyimpan event ±7 hari (retensi terbatas) → simpan `INDEXER_START_LEDGER` saat deploy, dan demo jangan bergantung pada event > 7 hari.
 

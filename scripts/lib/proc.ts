@@ -4,11 +4,15 @@ import { createWriteStream, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 export interface Managed { name: string; child: ChildProcess; log: string }
-export function start(name: string, cmd: string, args: string[], opts: { cwd?: string; env?: Record<string, string | undefined>; log: string }): Managed {
+export function start(name: string, cmd: string, args: string[], opts: { cwd?: string; env?: Record<string, string | undefined>; log: string; prefix?: string }): Managed {
   mkdirSync(dirname(opts.log), { recursive: true });
   const out = createWriteStream(opts.log);
   const child = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, shell: process.platform === "win32", stdio: ["ignore", "pipe", "pipe"] });
   child.stdout?.pipe(out); child.stderr?.pipe(out);
+  if (opts.prefix) { // also mirror to this console, line-prefixed
+    const tee = (d: Buffer) => d.toString().split(/\r?\n/).filter(Boolean).forEach((l) => console.log(`[${opts.prefix}] ${l}`));
+    child.stdout?.on("data", tee); child.stderr?.on("data", tee);
+  }
   return { name, child, log: opts.log };
 }
 export function stop(m: Managed) {

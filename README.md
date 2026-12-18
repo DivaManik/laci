@@ -88,24 +88,20 @@ Earlier proofs: gate G2 payment to a `W…` with `to_muxed_id` in the event `e0d
 - 🧪 **"Bayar via skrip demo" / `scripts/demo-payer.ts`** pays from a plain Stellar key stored in the local `.env`. It is a **demo payer script, not a wallet**. All payments in the E2E runs came from it. It is the labelled fallback for **gate G5** (below). It is disabled by default (`DEMO_PAY_ENABLED=0`) and labelled in the UI and footer.
 - **Gate G5 (browser wallet signing a transfer to a `W…` address) is NOT verified.** The SDK half passed (the XDR encodes/decodes). Whether Freighter/xBull/etc. can show and sign it needs a human with the extension: [`scripts/gates/g5-wallet.md`](scripts/gates/g5-wallet.md). Until that is recorded in `docs/gates.md`, treat "pay with a wallet" as **unproven**; the manual web tests T-WEB-03, T-WEB-05 and the signing half of T-WEB-04 ([`docs/web-tests.md`](docs/web-tests.md)) are pending for the same reason.
 
-## How to run (10 commands, testnet)
+## How to run (local, against Stellar testnet)
 
-Prerequisites: Node ≥ 22.12, pnpm 10, Rust stable + target `wasm32v1-none`, `stellar` CLI 30.x. (Windows notes: [`docs/dev-notes.md`](docs/dev-notes.md).)
+Prerequisites: Node ≥ 22.12, pnpm 10, Rust stable + target `wasm32v1-none`, `stellar` CLI 30.x on PATH (or `STELLAR_BIN`). Windows notes: [`docs/dev-notes.md`](docs/dev-notes.md). No hosted demo exists yet; everything runs on your machine.
 
 ```bash
-git clone <repo-url> laci && cd laci && pnpm install                       # 1
-cp .env.example .env && pnpm tsx scripts/gates/g0-keys.ts                   # 2  generates + friendbot-funds owner/keeper/payer/supplier keys into .env (gitignored)
-pnpm tsx scripts/gates/g4-fund.ts OWNER DEMO_PAYER                          # 3  test USDC from Blend's official testnet faucet
-stellar keys add laci-owner --secret-key                                    # 4  paste OWNER_SECRET from .env when prompted (used by the deploy script)
-stellar contract build --package treasury                                   # 5
-pnpm tsx scripts/deploy.ts --force                                          # 6  prints treasury_id + start_ledger -> put them in .env (TREASURY_ID, INDEXER_START_LEDGER)
-(cd apps/backend && pnpm tsx src/index.ts)                                  # 7  API :8787 + indexer + keeper   (terminal 1)
-(cd apps/web && cp .env.local.example .env.local && pnpm dev)               # 8  web :3000                      (terminal 2)
-# 9: open http://localhost:3000, paste MERCHANT_API_KEY from .env, create an invoice
-pnpm tsx scripts/demo-payer.ts 1001                                         # 10 🧪 pay it from the demo payer script (or use the on-page button/wallet)
+git clone <repo-url> laci && cd laci          # 1
+pnpm install                                   # 2
+pnpm setup:local                               # 3  .env + keys (friendbot) + test USDC (Blend faucet) + build + deploy treasury -> TREASURY_ID in .env
+pnpm dev:all                                   # 4  backend :8787 (API + indexer + keeper) and web :3000 together; prints the API key to paste
+# 5: open http://localhost:3000, paste the API key, create an invoice
+pnpm tsx scripts/demo-payer.ts 1001            # 6  🧪 pay it from the demo payer script (or use the on-page 🧪 button)
 ```
 
-Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit, the keeper's reason appear in *Aktivitas*.
+Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (750 USDC with the default preset), the keeper's reason appear in *Aktivitas*. Secrets live only in the gitignored `.env`. `pnpm dev:all --prod` runs the production build of the web app; `--no-demo-pay` turns the 🧪 demo-pay endpoint off. Deployment configs (not run): [`docs/deploy.md`](docs/deploy.md). A real local run with evidence: [`docs/local-deploy-test-2026-12-18.md`](docs/local-deploy-test-2026-12-18.md).
 
 Tests:
 

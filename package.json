@@ -14,7 +14,9 @@
     "gate:g5": "tsx scripts/gates/g5-sdk-encode.ts",
     "test": "vitest run",
     "test:web": "tsx scripts/web-test.ts",
-    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/backend --noEmit && tsc -p apps/web --noEmit"
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/backend --noEmit && tsc -p apps/web --noEmit",
+    "setup:local": "tsx scripts/setup-local.ts",
+    "dev:all": "tsx scripts/dev-all.ts"
   },
   "dependencies": {
     "@laci/shared": "workspace:*",

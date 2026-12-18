@@ -13,6 +13,8 @@ import { apiKeyGuard } from "./auth.js";
 export interface Deps {
   db: Db; cfg: Config; chain: Chain; now: () => number;
   indexerStatus: () => { rpc_ok: boolean; last_indexed_ledger: number; lag_ledgers: number };
+  /** 🧪 optional labelled fallback payer (gate G5). Only wired when DEMO_PAY_ENABLED=1 and DEMO_PAYER_SECRET is set. */
+  demoPay?: (inv: { w_address: string; amount: bigint }) => Promise<{ hash: string }>;
   keeperStatus: () => { state: "idle" | "ok" | "degraded" | "disabled"; failures: number };
 }
 
@@ -39,6 +41,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
   const invoiceView = (i: repo.InvoiceRow) => ({ ...i, amount_due_usdc: formatUsdc(BigInt(i.amount_due)), paid_total_usdc: formatUsdc(BigInt(i.paid_total)) });
 
   // ---- public ----
+  app.get("/config", async () => ({ network: "testnet", treasury_id: d.cfg.TREASURY_ID, usdc_sac: d.cfg.USDC_SAC, vault: d.cfg.DEFINDEX_VAULT, owner: d.cfg.OWNER_PUBLIC, merchant_name: merchant().name, demo_pay_enabled: d.demoPay !== undefined && d.cfg.DEMO_PAY_ENABLED === "1", mocks: [] as string[], explorer: "https://stellar.expert/explorer/testnet" }));
   app.get("/health", async () => {
     const ix = d.indexerStatus(); const k = d.keeperStatus(); const last = repo.lastKeeperRun(d.db);
     return { rpc_ok: ix.rpc_ok, last_indexed_ledger: ix.last_indexed_ledger, lag_ledgers: ix.lag_ledgers, keeper_state: k.state, last_keeper_run: last ? { ts: last.ts, decision: last.decision, ok: !!last.ok } : null };
@@ -50,6 +53,15 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     if (!i) return reply.code(404).send({ error: "not_found" });
     // public view: ONLY these fields (T-API-01)
     return { id: i.id, merchant_name: merchant().name, w_address: i.w_address, amount_due: i.amount_due, paid_total: i.paid_total, status: i.status, due_at: i.due_at, usdc_sac: d.cfg.USDC_SAC };
+  });
+
+  app.post("/demo/pay/:id", async (req, reply) => {
+    if (!d.demoPay || d.cfg.DEMO_PAY_ENABLED !== "1") return reply.code(404).send({ error: "demo_pay_disabled" });
+    const id = Number((req.params as any).id); const i = Number.isInteger(id) ? repo.getInvoice(d.db, id) : undefined;
+    if (!i) return reply.code(404).send({ error: "not_found" });
+    const remaining = BigInt(i.amount_due) - BigInt(i.paid_total);
+    if (remaining <= 0n) return reply.code(409).send({ error: "already_paid" });
+    try { return { ...(await d.demoPay({ w_address: i.w_address, amount: remaining })), label: "DEMO payer script (not a wallet)" }; } catch (e: any) { return reply.code(502).send({ error: "demo_pay_failed", detail: String(e.message ?? e) }); }
   });
 
   // ---- merchant (API key) ----
@@ -113,6 +125,21 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       const xdrB64 = await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "set_params", [paramsToScVal(p)]);
       d.db.prepare("UPDATE merchants SET preset=?, weekly_outflow=? WHERE id=?").run(b.data.preset, b.data.weekly_outflow ?? m.weekly_outflow, m.id); // plain USDC decimal string
       return { xdr: xdrB64, params: json(p) };
+    });
+
+    priv.post("/treasury/pause", async (req, reply) => {
+      const b = z.object({ paused: z.boolean() }).safeParse(req.body);
+      if (!b.success) return reply.code(400).send({ error: "bad_request" });
+      const m = merchant();
+      return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "set_paused", [nativeToScVal(b.data.paused, { type: "bool" })]), paused: b.data.paused };
+    });
+
+    priv.post("/treasury/withdraw", async (req, reply) => {
+      const b = z.object({ to: z.string().regex(/^[GC][A-Z2-7]{55}$/), amount: z.union([z.string(), z.number()]), reference: z.number().int().nonnegative().optional() }).safeParse(req.body);
+      if (!b.success) return reply.code(400).send({ error: "bad_request", detail: b.error.issues });
+      let amount: bigint; try { amount = parseUsdc(String(b.data.amount)); } catch (e: any) { return reply.code(400).send({ error: "bad_amount", detail: e.message }); }
+      const m = merchant();
+      return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "withdraw", [new Address(b.data.to).toScVal(), i128(amount), u64(b.data.reference ?? 0)]), to: b.data.to, amount: amount.toString() };
     });
 
     priv.get("/activity", async (req) => {

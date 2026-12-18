@@ -24,3 +24,13 @@ pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; t
 - Wallet signing of W-address transfers (gate G5) is not verified; `scripts/demo-payer.ts` is the labelled fallback.
 - Blend faucet: 1000 USDC once per account; more USDC = more throwaway accounts (`g4b-faucet-farm.ts`).
 - Auth is a shared API key (demo auth). Backend never holds the owner key: owner actions return unsigned XDR.
+
+## Web (D6–D7)
+```
+cd apps/web && pnpm dev                          # :3000, NEXT_PUBLIC_API_URL=http://localhost:8787 (lihat .env.local.example)
+pnpm test:web                                    # Playwright vs testnet nyata (deploy treasury baru, recycle sesudahnya) — lihat docs/web-tests.md
+pnpm typecheck                                   # shared + backend + web
+```
+- Backend memakai `DEMO_PAY_ENABLED=1` hanya untuk varian tes 🧪 (tombol "Bayar via skrip demo"); default `0` → endpoint `/demo/pay/:id` 404.
+- Next 15 + `@laci/shared` (sumber TS): `transpilePackages` dan webpack `extensionAlias` di `next.config.mjs`.
+- Playwright perlu `PLAYWRIGHT_BROWSERS_PATH` bila Chromium dipasang di luar default.

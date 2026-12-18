@@ -59,6 +59,63 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:13:31.459Z"
+    },
+    {
+      "treasury_id": "CARTV6RNWCAX3FLFBZ52SYVVRGMQMKZOZZSROHK6JJ2HUMYX7CR7ICDR",
+      "deploy_tx": "78f75ae0c11e7a79124cfa99229de3be86488c3714f402d1ce1656162d234612",
+      "start_ledger": 6319682,
+      "owner": "GCXUBGS7DDSXRO232BOG3LOILC4MRGIGKK4KF4I3OPI6VUJST3KVYE4Z",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-18T19:27:56.352Z",
+      "note": "web tests (scripts/web-test.ts)"
+    },
+    {
+      "treasury_id": "CDGK5T2UCB2RLLXLI42QA65FZIQHSYI63SHOVV6GPUJRD3YSXNMMDOHC",
+      "deploy_tx": "5249def1577617206d66e95a8a353ad6191c7c67db55aeee7c6df5f01ca21ce4",
+      "start_ledger": 6319702,
+      "owner": "GCXUBGS7DDSXRO232BOG3LOILC4MRGIGKK4KF4I3OPI6VUJST3KVYE4Z",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-18T19:29:35.589Z",
+      "note": "web tests (scripts/web-test.ts)"
+    },
+    {
+      "treasury_id": "CBDMNFBPIKEJP73ANGQ6FMM27VZC6Z2HWD5ZD4QTCRSQARBFUBTELFLJ",
+      "deploy_tx": "1c79a1a44257494f9b6cb504370db5fa5244d45c0ab153785f667bdc234babbc",
+      "start_ledger": 6319715,
+      "owner": "GCXUBGS7DDSXRO232BOG3LOILC4MRGIGKK4KF4I3OPI6VUJST3KVYE4Z",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-18T19:30:40.578Z",
+      "note": "web tests (scripts/web-test.ts)"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)"

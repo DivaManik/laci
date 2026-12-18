@@ -95,9 +95,9 @@ export const lastKeeperRun = (db: Db) => db.prepare("SELECT * FROM keeper_runs O
 
 export function activity(db: Db, limit = 20) {
   const rows = db.prepare(`
-    SELECT 'payment' AS source, event_id AS id, ts, tx_hash, amount, match_status AS detail, NULL AS reason, muxed_id AS ref FROM payments
-    UNION ALL SELECT 'treasury', event_id, ts, tx_hash, amount, kind, COALESCE((SELECT k.reason FROM keeper_runs k WHERE k.tx_hash = treasury_actions.tx_hash AND k.ok = 1), reason), NULL FROM treasury_actions
-    UNION ALL SELECT 'keeper', CAST(id AS TEXT), ts, tx_hash, amount, decision, reason, NULL FROM keeper_runs
+    SELECT 'payment' AS source, event_id AS id, ts, tx_hash, amount, match_status AS detail, NULL AS reason, muxed_id AS ref, NULL AS data_json FROM payments
+    UNION ALL SELECT 'treasury', event_id, ts, tx_hash, amount, kind, COALESCE((SELECT k.reason FROM keeper_runs k WHERE k.tx_hash = treasury_actions.tx_hash AND k.ok = 1), reason), NULL, data_json FROM treasury_actions
+    UNION ALL SELECT 'keeper', CAST(id AS TEXT), ts, tx_hash, amount, decision, reason, NULL, NULL FROM keeper_runs
       WHERE NOT (ok = 1 AND tx_hash IS NOT NULL AND tx_hash IN (SELECT tx_hash FROM treasury_actions))
     ORDER BY ts DESC, id DESC LIMIT ?`).all(limit);
   return rows;

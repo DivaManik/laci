@@ -100,3 +100,31 @@ describe("refund / params XDR (never signs; owner signs in wallet)", () => {
     expect((await app.inject({ method: "GET", url: "/health" })).json()).toMatchObject({ rpc_ok: true, lag_ledgers: 0, keeper_state: "idle", last_keeper_run: null });
   });
 });
+
+describe("web support endpoints", () => {
+  it("/config is public and lists NO mocks", async () => {
+    const { app } = await setup();
+    const c = (await app.inject({ method: "GET", url: "/config" })).json();
+    expect(c).toMatchObject({ network: "testnet", treasury_id: TREASURY, usdc_sac: USDC, demo_pay_enabled: false, mocks: [] });
+  });
+  it("pause + withdraw XDR are unsigned owner txs with the right function/args; demo pay is 404 unless enabled", async () => {
+    const { app } = await setup();
+    const p = await app.inject({ method: "POST", url: "/treasury/pause", headers: H, payload: { paused: true } });
+    const opP: any = new Transaction(p.json().xdr, "Test SDF Network ; September 2015").operations[0];
+    expect(String(opP.func.invokeContract.functionName)).toBe("set_paused"); expect(scValToNative(opP.func.invokeContract.args[0])).toBe(true);
+    const w = await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: PAYER, amount: "1700", reference: 7 } });
+    const opW: any = new Transaction(w.json().xdr, "Test SDF Network ; September 2015").operations[0];
+    expect(String(opW.func.invokeContract.functionName)).toBe("withdraw"); expect(opW.func.invokeContract.args.map((a: xdr.ScVal) => scValToNative(a))).toEqual([PAYER, 1700n * U, 7n]);
+    expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: "nope", amount: "5" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: PAYER, amount: "0" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/demo/pay/1001" })).statusCode).toBe(404);
+  });
+  it("demo pay (enabled) pays the remaining amount and is labelled", async () => {
+    const { db } = freshDb(); const chain = new FakeChain(); let paid: any = null;
+    const app = await buildApp({ db, cfg: testCfg({ DEMO_PAY_ENABLED: "1" }), chain, now: () => T0, demoPay: async (i) => { paid = i; return { hash: "d".repeat(64) }; }, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 1, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }) });
+    await app.inject({ method: "POST", url: "/invoices", headers: H, payload: { amount: "300" } });
+    const r = (await app.inject({ method: "POST", url: "/demo/pay/1001" })).json();
+    expect(r.hash).toBe("d".repeat(64)); expect(r.label).toMatch(/DEMO/); expect(paid.amount).toBe(300n * U);
+    expect((await app.inject({ method: "GET", url: "/config" })).json().demo_pay_enabled).toBe(true);
+  });
+});

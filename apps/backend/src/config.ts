@@ -18,6 +18,8 @@ const Env = z.object({
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
   PORT: z.coerce.number().int().default(8787),
   DB_PATH: z.string().default("data/app.db"),
+  DEMO_PAYER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/).optional(),
+  DEMO_PAY_ENABLED: z.enum(["0", "1"]).default("0"),
   INDEXER_POLL_MS: z.coerce.number().int().default(5000),
 });
 export type Config = z.infer<typeof Env>;

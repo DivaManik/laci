@@ -1,0 +1,32 @@
+// Deploy a Laci treasury (preset Seimbang) to testnet via the stellar CLI and append it to docs/deployments.testnet.json.
+// Needs: `stellar` on PATH (or STELLAR_BIN), built wasm, CLI identity `laci-owner`. Writes no secrets.
+import "dotenv/config";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { server } from "../gates/_common.js";
+
+const OUT = new URL("../../docs/deployments.testnet.json", import.meta.url);
+const LOCAL_CLI = "E:/Hackaton/tools/stellar-cli/stellar.exe"; // this machine; falls back to `stellar` on PATH
+const U = 10_000_000n;
+
+export interface Deployed { treasury_id: string; deploy_tx: string | null; start_ledger: number; owner: string; usdc: string; vault: string; params: Record<string, string>; preset: string; weekly_outflow_usdc: string; deployed_at: string; note?: string; wasm_hash?: string }
+
+export async function deployTreasury(opts: { weekly?: bigint; note?: string } = {}): Promise<Deployed> {
+  const W = opts.weekly ?? 500n;
+  const twoPct = (W * U * 2n) / 100n;
+  const minAction = twoPct > 10n * U ? twoPct : 10n * U;
+  const params = { target_op: String(W * U), refill_below: String((W * U) / 2n), sweep_above: String((W * U * 3n) / 2n), min_action: String(minAction), max_in_vault: "0" };
+  const owner = process.env.OWNER_PUBLIC!, usdc = process.env.USDC_SAC!, vault = process.env.DEFINDEX_VAULT!;
+  const startLedger = (await server.getLatestLedger()).sequence;
+  const res = spawnSync(process.env.STELLAR_BIN ?? (existsSync(LOCAL_CLI) ? LOCAL_CLI : "stellar"), ["contract", "deploy", "--wasm", "target/wasm32v1-none/release/treasury.wasm", "--source-account", "laci-owner", "--network", "testnet", "--",
+    "--owner", owner, "--usdc", usdc, "--vault", vault, "--params", JSON.stringify(params)], { encoding: "utf8" });
+  if (res.status !== 0) throw new Error("deploy failed: " + (res.stderr || res.error));
+  const out = res.stdout + "\n" + res.stderr; // contract id on stdout, tx url on stderr
+  const id = out.trim().split(/\s+/).filter((t) => /^C[A-Z2-7]{55}$/.test(t)).at(-1)!;
+  const txs = [...out.matchAll(/tx\/([0-9a-f]{64})/g)].map((m) => m[1]);
+  const entry: Deployed = { treasury_id: id, deploy_tx: txs.at(-1) ?? null, start_ledger: startLedger, owner, usdc, vault, params, preset: "balanced", weekly_outflow_usdc: String(W), deployed_at: new Date().toISOString(), note: opts.note };
+  const prev = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : { network: "testnet", treasuries: [] };
+  prev.treasuries.push(entry);
+  writeFileSync(OUT, JSON.stringify(prev, null, 2));
+  return entry;
+}

@@ -9,7 +9,7 @@ import { Indexer } from "./indexer/poller.js";
 import { RpcChain } from "./chain.js";
 import { buildApp } from "./api/routes.js";
 import { Keeper } from "./keeper/loop.js";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Address, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 
 const cfg = loadConfig();
 const db = openDb(cfg.DB_PATH);
@@ -21,6 +21,8 @@ indexer.start(cfg.INDEXER_POLL_MS);
 setInterval(() => recomputeOpenInvoices(db, now()), 60_000); // pending -> expired etc. as time passes
 const keeper = cfg.KEEPER_SECRET ? new Keeper(db, chain, Keypair.fromSecret(cfg.KEEPER_SECRET), { treasury: cfg.TREASURY_ID, intervalMs: cfg.KEEPER_INTERVAL_MS }, now) : null;
 keeper?.start();
-const app = await buildApp({ db, cfg, chain, now, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0 }) });
+const demoKp = cfg.DEMO_PAY_ENABLED === "1" && cfg.DEMO_PAYER_SECRET ? Keypair.fromSecret(cfg.DEMO_PAYER_SECRET) : null;
+const demoPay = demoKp ? async (inv: { w_address: string; amount: bigint }) => { const r = await chain.invokeSigned(demoKp, cfg.USDC_SAC, "transfer", [new Address(demoKp.publicKey()).toScVal(), Address.fromString(inv.w_address).toScVal(), nativeToScVal(inv.amount, { type: "i128" })]); return { hash: r.hash }; } : undefined;
+const app = await buildApp({ db, cfg, chain, now, demoPay, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0 }) });
 await app.listen({ port: cfg.PORT, host: "0.0.0.0" });
 console.log(`laci backend on :${cfg.PORT} treasury=${cfg.TREASURY_ID} startLedger=${cfg.INDEXER_START_LEDGER}`);

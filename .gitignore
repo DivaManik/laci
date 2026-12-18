@@ -11,3 +11,7 @@ node_modules/
 dist/
 Cargo.lock.bak
 test_snapshots/
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts

@@ -11,7 +11,7 @@ Diminta pemilik: "test semua fitur dulu". Semua yang bertanda **LULUS** di bawah
 | Backend / web | :8787 / :3000, `data/app.db` di `E:\Hackaton\Laci` | Playwright: API :8797, web :3100, `data/web-test.db`; feature test: :8790, `data/feature-test.db`; E2E: :8788, `data/e2e-run*.db` (semua di worktree agent) |
 | Treasury | `CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD` | treasury baru per tes (deploy oleh owner = deployer), semua dikembalikan ke owner lewat `scripts/recycle.ts` |
 
-Bukti tidak berubah: setelah semua tes, API milik pemilik masih melaporkan treasury `CDGYEFUF…` dengan op = 300 USDC, vault = 0, preset `aggressive`, tidak dijeda (sama persis dengan sebelum tes; diperiksa lewat `GET /treasury` di :8787, hanya baca). Catatan: skrip uji memakai akun owner/payer/keeper yang sama dengan stack pemilik; bila pemilik menandatangani tx dari Freighter *persis* saat skrip jalan, bisa terjadi bentrok sequence number (tx ditolak, aman, tinggal ulang).
+(Berlaku untuk tes otomatis bagian 3–5; tes langsung di bagian 7a kemudian mengubah treasury itu atas izin pemilik, op 300 → 302 USDC.) Bukti tidak berubah: setelah semua tes otomatis, API milik pemilik masih melaporkan treasury `CDGYEFUF…` dengan op = 300 USDC, vault = 0, preset `aggressive`, tidak dijeda (sama persis dengan sebelum tes; diperiksa lewat `GET /treasury` di :8787, hanya baca). Catatan: skrip uji memakai akun owner/payer/keeper yang sama dengan stack pemilik; bila pemilik menandatangani tx dari Freighter *persis* saat skrip jalan, bisa terjadi bentrok sequence number (tx ditolak, aman, tinggal ulang).
 
 ## 2. Ringkasan
 
@@ -20,7 +20,8 @@ Bukti tidak berubah: setelah semua tes, API milik pemilik masih melaporkan treas
 | Suite otomatis (cargo, vitest, typecheck, build web, Playwright) | LULUS | 22 + 79 + typecheck + build + 17 |
 | E2E Kopi Nusantara penuh, 2× berturut-turut dari DB kosong | LULUS | 28/28 + 28/28 |
 | Uji fitur on-chain / keamanan / pemulihan (`scripts/feature-test.ts`) | LULUS | 30/30 |
-| Fitur yang butuh dompet browser | TIDAK BISA DIUJI AGENT | bagian 7 |
+| Refund + withdraw + jeda/lanjut pada treasury asli, ditandatangani skrip owner (bukan Freighter) | LULUS | bagian 7a (12/12 + UI 7/7) |
+| Tanda tangan Freighter untuk refund / withdraw / jeda | TIDAK BISA DIUJI AGENT | bagian 7b |
 
 Bug ditemukan dan diperbaiki: **1 kecil** (bagian 6). Tidak ada bug besar.
 
@@ -88,13 +89,35 @@ Detail lengkap + semua tx hash: [`docs/feature-test-run-2026-12-19.md`](feature-
 
 ## 7. Perlu dites pemilik dengan dompet (TIDAK BISA DIUJI AGENT)
 
+### 7a. Refund / withdraw / jeda pada treasury ASLI pemilik — **LULUS (ditandatangani skrip owner, bukan Freighter)** · 2026-12-19
+
+Atas izin pemilik, agent menjalankan `scripts/live-refund-test.ts --extras` terhadap backend pemilik (:8787) dan treasury `CDGYEFUF…AYFYD` (jumlah kecil, USDC tes). Alurnya sama dengan UI: backend memberi XDR **belum tertanda** → skrip memeriksanya (`xdrcheck`: source = owner, 0 tanda tangan, 1 panggilan fungsi yang benar, argumen yang benar) → ditandatangani dengan `OWNER_SECRET` dari `.env` lokal → `POST /tx/submit`. **Ini bukan bukti tanda tangan Freighter**: T-WEB-05 lewat dompet tetap BELUM terbukti.
+
+| Langkah | Hasil | Bukti |
+|---|---|---|
+| 1. Invoice 4 USDC "tes refund otomatis" lewat API | LULUS | invoice **1002** |
+| 2. Bayar 4.5 USDC memakai skrip 🧪 `demo-payer.ts` (pembayar = akun skrip, bukan dompet pemilik) | LULUS | [`4478ef06…`](https://stellar.expert/explorer/testnet/tx/4478ef068c9593e656f65e2a53c7cb41bd82bbdc8f965569131188d5351f462c) (+ top-up 10 USDC owner → payer [`b238f066…`](https://stellar.expert/explorer/testnet/tx/b238f0663b09eec9daf7ee96011fcb02a8258af1e0b55d3b3eb358e572894628)) |
+| 3. Indexer: `overpaid`, refund `proposed` 0.50 ke alamat pembayar; paid_total 4.50 | LULUS | `GET /invoices/1002` |
+| 4. Refund ditandatangani skrip owner: penerima **+0.50 tepat**; invoice → `paid`; status refund akhir `done` (label UI: `done`); event `refund` (invoice_id 1002, amount 0.50, pulled_from_vault 0) di Aktivitas; catatan refund menaut ke tx yang dikirim; saldo konsisten (op 300.00 → 304.00 = +4.50 − 0.50; API = rantai) | LULUS | refund [`4fcdfce2…`](https://stellar.expert/explorer/testnet/tx/4fcdfce2fc41481368f3e43385e8c1ecba7b2085c7947e91924264078078ea0a) |
+| 5a. Withdraw 2 USDC ke alamat owner: owner +2.00, op treasury −2.00, event `withdraw` | LULUS | [`8788c357…`](https://stellar.expert/explorer/testnet/tx/8788c357aaa61a0f692961559b06a92ae7aa6b57e2b58a7d49acd6a998c1c3e8) |
+| 5b. Jeda autopilot: `config().paused = true` di rantai dan di API | LULUS | [`71231187…`](https://stellar.expert/explorer/testnet/tx/712311876ee82d96a823daf7e17d17cad7f682f74066ec565a29949cf9c642c5) |
+| 5c. Lanjutkan autopilot: `config().paused = false` | LULUS | [`50ae9379…`](https://stellar.expert/explorer/testnet/tx/50ae937917d5e2af5ad64447fe1d5c71e0fbc7d98a6a809817fd9dfc401b34f1) |
+| 6. UI (Playwright, tanpa dompet, halaman `/invoices/1002` di :3000): kartu refund menampilkan 0.50 USDC, status akhir `done`, tautan tx = stellar.expert/…/tx refund, tombol refund tanda-tangan-dompet sudah hilang, badge `paid`, 1 pembayaran; tx refund ada & sukses di Horizon | LULUS | `scripts/live-refund-ui.ts 1002 4fcdfce2…` (7/7), tangkapan `data/live-refund-invoice-1002.png` (lokal) |
+| 7. State dipulihkan: tidak dijeda, preset tetap **Agresif**, kelima parameter sama seperti sebelum tes | LULUS | cek 6 di skrip (12/12 cek) |
+
+Perubahan state treasury pemilik akibat tes ini (disengaja, kecil): op 300.00 → **302.00** USDC (+4.50 invoice 1002 − 0.50 refund − 2.00 withdraw), 1 invoice baru (1002, `paid`); 2.00 USDC kembali ke akun owner. Tidak ada perubahan parameter/jeda.
+
+Temuan dari tes ini: tidak ada error. Catatan: status akhir refund di API/UI bernama `done` (bukan `confirmed` seperti tertulis di panduan lama); `docs/owner-wallet-test.md` memakai kata "confirmed" secara longgar.
+
+### 7b. Yang tetap hanya bisa dites pemilik dengan Freighter
+
 Semua memakai Freighter Account 1 di **Testnet** (lihat `docs/owner-wallet-test.md` untuk persiapan). Akun harus = owner treasury, kalau tidak aplikasi menolak ("Dompet terhubung … bukan owner treasury"). Batas waktu tanda tangan ≈ 10 menit.
 
 | ID | Fitur | Status | Langkah singkat | Hasil yang diharapkan |
 |---|---|---|---|---|
-| T-WEB-05 | **Refund via dompet** | **BELUM DITES** | 1) Buat invoice 4 USDC, salin W-address-nya. 2) Kirim 4.5 USDC ke W-address itu (Stellar Lab → Invoke `transfer`, amount `45000000`, tanda tangan Freighter; atau skrip 🧪 `pnpm tsx scripts/demo-payer.ts <id> 4.5`). 3) Buka detail invoice → kartu **Refund** (`proposed`, 0.50) → **Refund (tanda tangan dompet owner)** → setujui di Freighter. | "Terkirim & terkonfirmasi"; status refund `confirmed`; saldo penerima +0.50; event refund di Aktivitas; invoice jadi Lunas. Catat tx hash. |
-| W-1 | **Withdraw via dompet** | **BELUM DITES** | `/settings` → "Tarik dana": tujuan (default = owner) + jumlah mis. `2` → **Tarik (tanda tangan dompet owner)** → setujui. | "Terkirim & terkonfirmasi"; penerima +2.00 USDC; event `withdraw` di Aktivitas; bila saldo operasional kurang, kekurangan ditarik dari vault dalam tx yang sama. |
-| W-2 | Jeda / lanjut autopilot via dompet | BELUM DITES (logika kontrak sudah teruji C-06) | `/settings` → **Jeda autopilot** → setujui; lalu **Lanjutkan autopilot**. | Status "DIJEDA" ↔ "Aktif"; saat dijeda keeper tidak sweep. |
+| T-WEB-05 | **Refund via dompet** | **BELUM DITES via Freighter** (jalur backend→kontrak→UI sudah LULUS dengan kunci owner di skrip, 7a) | 1) Buat invoice 4 USDC, salin W-address-nya. 2) Kirim 4.5 USDC ke W-address itu (Stellar Lab → Invoke `transfer`, amount `45000000`, tanda tangan Freighter; atau skrip 🧪 `pnpm tsx scripts/demo-payer.ts <id> 4.5`). 3) Buka detail invoice → kartu **Refund** (`proposed`, 0.50) → **Refund (tanda tangan dompet owner)** → setujui di Freighter. | "Terkirim & terkonfirmasi"; status refund `confirmed`; saldo penerima +0.50; event refund di Aktivitas; invoice jadi Lunas. Catat tx hash. |
+| W-1 | **Withdraw via dompet** | **BELUM DITES via Freighter** (jalur skrip LULUS, 7a) | `/settings` → "Tarik dana": tujuan (default = owner) + jumlah mis. `2` → **Tarik (tanda tangan dompet owner)** → setujui. | "Terkirim & terkonfirmasi"; penerima +2.00 USDC; event `withdraw` di Aktivitas; bila saldo operasional kurang, kekurangan ditarik dari vault dalam tx yang sama. |
+| W-2 | Jeda / lanjut autopilot via dompet | BELUM DITES via Freighter (jalur skrip LULUS, 7a; logika kontrak teruji C-06) | `/settings` → **Jeda autopilot** → setujui; lalu **Lanjutkan autopilot**. | Status "DIJEDA" ↔ "Aktif"; saat dijeda keeper tidak sweep. |
 | W-3 | Kembalikan preset ke Seimbang via dompet (opsional) | opsional | `/settings` → Seimbang → **Simpan (tanda tangan dompet owner)**. | "On-chain sekarang" kembali 500/250/750. |
 | W-4 | Dompet lain (xBull dll.) membayar ke `W…` | BELUM DITES | Ulangi G5 dengan dompet lain. | Hanya Freighter yang terbukti (G5, `docs/gates.md`). |
 
@@ -103,6 +126,7 @@ Sudah dites pemilik sebelumnya (2026-12-19, `docs/owner-wallet-test.md` §10): G
 ## 8. Cara mengulang
 
 ```
+# tes langsung pada stack & treasury pemilik (butuh izin; mengubah state sedikit): pnpm tsx scripts/live-refund-test.ts --extras ; pnpm tsx scripts/live-refund-ui.ts <invoiceId> <refundTx>
 export DOTENV_CONFIG_PATH=<path ke .env utama>   # bila menjalankan dari git worktree
 pnpm typecheck && pnpm test && cargo test -p treasury
 TEST_API_PORT=8797 TEST_WEB_PORT=3100 pnpm test:web          # Playwright 17 tes (aman di samping :8787/:3000)

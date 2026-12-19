@@ -18,7 +18,7 @@ export function Footer() {
       ) : <p className="mt-1">Memuat contract ID…</p>}
       <p className="mt-1" data-testid="mock-label">
         Mock/fallback: {c ? (c.mocks.length ? c.mocks.join(", ") : "tidak ada mock") : "…"}
-        {c?.demo_pay_enabled ? " · 🧪 tombol “Bayar via skrip demo” aktif (fallback gate G5: dompet belum terverifikasi untuk W-address; bukan dompet)." : ""}
+        {c?.demo_pay_enabled ? " · 🧪 tombol “Bayar via skrip demo” aktif (fallback tanpa dompet — bukan dompet; G5 lulus hanya untuk Freighter)." : ""}
       </p>
     </footer>
   );

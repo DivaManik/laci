@@ -2,7 +2,7 @@
 
 > ⚠️ **HANYA TESTNET.** Semua langkah di sini memakai jaringan **Stellar Testnet** dan USDC tes (tanpa nilai). Pastikan Freighter berada di **Testnet** sebelum menandatangani apa pun. Jangan pernah memakai akun/kunci mainnet untuk Laci versi ini. Dokumen ini tidak memuat dan tidak meminta secret/seed phrase: **kunci pribadi Anda tidak pernah masuk repo, `.env`, atau backend** — yang menandatangani adalah Freighter.
 
-> **Status:** G5 (dompet browser bisa menandatangani transfer ke alamat `W…`) dan tes manual T-WEB-03, T-WEB-05, serta separuh-tanda-tangan T-WEB-04 **BELUM terbukti** sampai Anda menjalankannya dan mencatat hasilnya (bagian "Catat hasil" di bawah). Jangan menulis "lulus" di README sebelum itu.
+> **Status (dicatat 2026-12-19):** G5, T-WEB-03 dan T-WEB-04 (tanda tangan dompet) **LULUS** — dites pemilik dengan Freighter Account 1 di Testnet, bukti tx ada di bagian 10. **T-WEB-05 (refund tertanda dompet) BELUM dites.**
 
 ## 1. Apa yang sudah disiapkan (tidak perlu Anda lakukan)
 
@@ -86,15 +86,15 @@ Kembalikan ke **Seimbang** sesudahnya bila ingin treasury kembali ke keadaan awa
 - Keeper otomatis (sweep/refill) jalan sendiri tanpa tanda tangan Anda; di treasury kosong ini tidak ada yang dilakukan sampai saldo operasional melewati batas sweep (> target×1.5).
 - Bila mengulang tes sampai saldo treasury besar: `pnpm tsx scripts/recycle.ts CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD` (memerlukan `OWNER_SECRET` di `.env` lokal) menarik semuanya kembali ke owner.
 
-## 10. Catat hasil
+## 10. Hasil (dites pemilik, 2026-12-19)
 
-Tulis hasilnya di `docs/gates.md` (bagian G5) dan README baris T-WEB-03/04/05. Format:
+Akun penanda tangan untuk semua tx di bawah: Account 1 `GAYOVAQX…TVEG` (Freighter, Testnet). Semua tx di bawah diverifikasi agent lewat Horizon testnet (`successful = true`, source = akun itu).
 
-| ID | Hasil (LULUS / GAGAL + pesan) | tx hash | Tanggal |
+| ID | Hasil | tx hash | Tanggal |
 |---|---|---|---|
-| G5 (Lab, `transfer` ke W-address) | | | |
-| T-WEB-03 bayar dengan dompet | | | |
-| T-WEB-04 set_params tertanda dompet | | | |
-| T-WEB-05 refund tertanda dompet | | | |
+| G5 (Lab, `transfer` ke W-address `WA75GOLI…D5EXZS`, 1 USDC) | **LULUS** — Freighter menandatangani, tx SUCCESS (ledger 6325086, 02:58:05Z) | [`7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058`](https://stellar.expert/explorer/testnet/tx/7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058) | 2026-12-19 |
+| T-WEB-03 bayar dengan dompet | **LULUS** — invoice **1001 = 300 USDC** ("test") pada treasury final dibayar dari Account 1 ke W-address-nya (`WDGYEFUF…D5GYUU`), 3.000.000.000 raw = 300 USDC (ledger 6325020, 02:52:35Z). Backend: invoice 1001 `paid` (paid_total = amount_due), pembayaran `matched` (muxed id 1001, tak ada yang "unmatched") | [`005fd80a483fe868e308adf1f32477c81cf39e72d2218a5897a99d3023789909`](https://stellar.expert/explorer/testnet/tx/005fd80a483fe868e308adf1f32477c81cf39e72d2218a5897a99d3023789909) | 2026-12-19 |
+| T-WEB-04 set_params tertanda dompet | **LULUS** (tanda tangan + efek on-chain) — preset **Agresif** W=500; `config()` on-chain kini target 250 / refill < 125 / sweep > 375 / min 10 / maks-vault 0 (ledger 6325032, 02:53:35Z). Backend mencatat event `params` dengan tx ini dan preset `aggressive` | [`1ef9598fadaebbd4282ba485b811af025f4531b47d88149d884bc7154c2a61cc`](https://stellar.expert/explorer/testnet/tx/1ef9598fadaebbd4282ba485b811af025f4531b47d88149d884bc7154c2a61cc) | 2026-12-19 |
+| T-WEB-05 refund tertanda dompet | **BELUM DITES** oleh pemilik | — | — |
 
-Sampai tabel ini terisi oleh Anda, status resmi: **G5 belum terbukti**.
+Catatan kejujuran: batas waktu "≈ 10 detik tanpa refresh" (T-WEB-03/04) tidak diukur agent; yang diverifikasi adalah hasil akhir (status `paid`, params on-chain). Setelah tes, treasury final tidak lagi kosong (op = 300 USDC, belum melewati batas sweep 375, jadi keeper memutuskan `none`) dan preset-nya Agresif, bukan Seimbang.

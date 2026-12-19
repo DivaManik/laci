@@ -89,7 +89,7 @@ Earlier proofs: gate G2 payment to a `W…` with `to_muxed_id` in the event `e0d
 - **No mock in the product path.** The vault, USDC and treasury used in every test above are the real testnet contracts.
 - 🧪 `contracts/mock-vault` exists **only for Rust unit tests** of the treasury (T-C-01..20). It is never deployed.
 - 🧪 **"Bayar via skrip demo" / `scripts/demo-payer.ts`** pays from a plain Stellar key stored in the local `.env`. It is a **demo payer script, not a wallet**. All payments in the E2E runs came from it. It is the labelled fallback for **gate G5** (below). It is disabled by default (`DEMO_PAY_ENABLED=0`) and labelled in the UI and footer.
-- **Gate G5 (browser wallet signing a transfer to a `W…` address) is NOT verified.** The SDK half passed (the XDR encodes/decodes). Whether Freighter/xBull/etc. can show and sign it needs a human with the extension: [`scripts/gates/g5-wallet.md`](scripts/gates/g5-wallet.md). Until that is recorded in `docs/gates.md`, treat "pay with a wallet" as **unproven**; the manual web tests T-WEB-03, T-WEB-05 and the signing half of T-WEB-04 ([`docs/web-tests.md`](docs/web-tests.md)) are pending for the same reason. Step-by-step for the owner (Freighter Account 1, Testnet only): [`docs/owner-wallet-test.md`](docs/owner-wallet-test.md).
+- **Gate G5 (browser wallet signing a transfer to a `W…` address): PASSED with Freighter on 2026-12-19** (manual test by the owner, Freighter "Account 1", Testnet, via Stellar Lab): tx [`7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058`](https://stellar.expert/explorer/testnet/tx/7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058) — `USDC.transfer` to a `W…` address signed by the wallet. Only Freighter was tested (xBull and other wallets are untested). Owner-run manual web tests ([`docs/owner-wallet-test.md`](docs/owner-wallet-test.md), results in section 10): **T-WEB-03 passed** (invoice 1001 = 300 USDC paid with the wallet, tx [`005fd80a483fe868e308adf1f32477c81cf39e72d2218a5897a99d3023789909`](https://stellar.expert/explorer/testnet/tx/005fd80a483fe868e308adf1f32477c81cf39e72d2218a5897a99d3023789909); backend shows it `paid`/`matched`), **T-WEB-04 passed** (wallet-signed `set_params`, preset Agresif, tx [`1ef9598fadaebbd4282ba485b811af025f4531b47d88149d884bc7154c2a61cc`](https://stellar.expert/explorer/testnet/tx/1ef9598fadaebbd4282ba485b811af025f4531b47d88149d884bc7154c2a61cc); on-chain config changed), **T-WEB-05 (wallet-signed refund) NOT tested yet**. The "Bayar via skrip demo" 🧪 button remains as a labelled fallback.
 
 ## How to run (local, against Stellar testnet)
 
@@ -129,7 +129,7 @@ There are similar-looking projects (e.g. TroqPay, and some SCF proposals). We ha
 ## Limitations (honest list)
 
 - **Testnet only, unaudited.** Do not use with real funds.
-- **G5 unverified** (wallet signing for `W…` addresses) — see above; the demo payer script is the fallback. Not every wallet/exchange supports CAP-84 addresses yet.
+- **Wallet support:** G5 passed with Freighter only; other wallets (xBull, …) and exchanges are untested and may not support CAP-84 `W…` addresses yet. The demo payer script (🧪) is the fallback.
 - **Invoice master data (amount, due date, description) lives only in SQLite.** Re-index rebuilds *derived* state (payments, actions, statuses, refund proposals) from the chain, not the invoice records themselves. An on-chain invoice registry is a P1 item that is **not** built.
 - **Third-party vault risk.** The DeFindex vault is upgradable by its manager, and yield comes from a Blend strategy; yield and share price are not guaranteed (share price ≈ 1.0005 USDC/share at test time; about 1 stroop lost per deposit→withdraw round trip, within our 0.1 % tolerance).
 - **Demo auth:** one shared `x-api-key`, one merchant, one treasury per backend. No SEP-10.
@@ -138,7 +138,7 @@ There are similar-looking projects (e.g. TroqPay, and some SCF proposals). We ha
 - **Single asset (testnet USDC) and a single vault.** CSV export, schedule-based buffers, a multi-merchant factory and the on-chain registry (P1: F-14..F-17) are not implemented.
 - **Refunds** go back to the address that made the last (over)payment; multi-payer refund policies are not implemented.
 - **Not deployed publicly yet:** there is no hosted demo URL or hosted backend; run it locally (above).
-- **Manual tests still pending:** T-WEB-03, T-WEB-05, T-WEB-04 (signing half) — they need a browser wallet (guide: [`docs/owner-wallet-test.md`](docs/owner-wallet-test.md); the owner account is Freighter Account 1, nothing to import).
+- **Manual test still pending:** T-WEB-05 (refund signed by the browser wallet) — not tested by the owner yet (the refund logic itself is covered by the contract tests and by the E2E, where the owner key signs in a script). T-WEB-03/04 and G5 passed on 2026-12-19 (see above; guide and results: [`docs/owner-wallet-test.md`](docs/owner-wallet-test.md)).
 
 ## Repository map
 

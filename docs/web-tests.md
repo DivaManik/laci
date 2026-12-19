@@ -11,9 +11,9 @@ pnpm tsx scripts/web-test.ts        # = pnpm test:web
 |---|---|---|---|
 | T-WEB-01 | angka dashboard = `balances()` on-chain | ✅ otomatis | `web.spec.ts` membandingkan UI dengan `balances()` on-chain (helper `onChainBalances`) |
 | T-WEB-02 | buat invoice dari UI → QR terbaca → `/pay/:id` | ✅ otomatis | QR di-decode dengan `jsqr` dari screenshot; URL hasil decode dibuka |
-| T-WEB-03 | bayar dari `/pay/:id` dengan Freighter | ⚠️ **MANUAL** | langkah di bawah. Varian otomatis **T-WEB-03d** 🧪 memakai tombol "Bayar via skrip demo" (bukan dompet) dan memverifikasi status berubah ke Lunas tanpa refresh |
-| T-WEB-04 | ganti preset → 5 angka sesuai tabel 7.10; setelah tanda tangan `config()` berubah | ◐ separuh | angka preview (separuh pertama) otomatis; **tanda tangan = MANUAL** |
-| T-WEB-05 | refund: penerima menerima selisih, event refund | ⚠️ **MANUAL** | tanda tangan owner di dompet browser; logika refund-nya sudah diuji end-to-end (D3 smoke, T-C-17, dan e2e Kopi Nusantara memakai kunci owner di skrip, tanpa dompet) |
+| T-WEB-03 | bayar dari `/pay/:id` dengan Freighter | ✅ **LULUS manual 2026-12-19** (tx `005fd80a…9909`, lihat `owner-wallet-test.md` §10) | langkah di bawah. Varian otomatis **T-WEB-03d** 🧪 memakai tombol "Bayar via skrip demo" (bukan dompet) dan memverifikasi status berubah ke Lunas tanpa refresh |
+| T-WEB-04 | ganti preset → 5 angka sesuai tabel 7.10; setelah tanda tangan `config()` berubah | ✅ pratinjau otomatis; **tanda tangan LULUS manual 2026-12-19** (tx `1ef9598f…61cc`) | angka preview (separuh pertama) otomatis; **tanda tangan = MANUAL** |
+| T-WEB-05 | refund: penerima menerima selisih, event refund | ⚠️ **MANUAL — BELUM dites pemilik** | tanda tangan owner di dompet browser; logika refund-nya sudah diuji end-to-end (D3 smoke, T-C-17, dan e2e Kopi Nusantara memakai kunci owner di skrip, tanpa dompet) |
 | T-WEB-06 | link stellar.expert tiap aksi | ✅ otomatis | setiap link tx di Aktivitas dicek berpola `stellar.expert/explorer/testnet/tx/<64 hex>` dan tx itu benar-benar ada di testnet (Horizon mengembalikan 200) |
 | T-WEB-07 | `/pay` di 375px | ✅ otomatis (+ cek mata) | tanpa scroll horizontal, tombol ≥ 44px, W-address terbaca. Screenshot: `data/pay-375.png` |
 

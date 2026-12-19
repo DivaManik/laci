@@ -40,6 +40,6 @@ Sebelum commit: `pnpm typecheck && pnpm test && cargo test -p treasury`, lalu pi
 Aturan tambahan yang sudah berlaku di repo ini:
 - **Backend tidak pernah memegang kunci owner.** Aksi owner (refund, withdraw, set_params, pause) = backend mengembalikan XDR *belum ditandatangani*; dompet owner yang menandatangani; `POST /tx/submit` hanya mengirim.
 - **Tombol "Bayar via skrip demo"** (`DEMO_PAY_ENABLED=1`, default `0`) = 🧪 fallback gate G5, berlabel di UI. Jangan menyebutnya "bayar dengan dompet".
-- **Gate G5 (dompet browser) belum lulus** sampai pemilik menjalankan `scripts/gates/g5-wallet.md` dan mencatatnya di `docs/gates.md`. Jangan menulis "lulus" sebelum itu. Begitu juga tes manual T-WEB-03/05 dan separuh tanda tangan T-WEB-04.
+- **Gate G5 lulus untuk Freighter (2026-12-19, dicatat di `docs/gates.md`).** T-WEB-03 dan separuh tanda tangan T-WEB-04 juga lulus (`docs/owner-wallet-test.md` §10). **T-WEB-05 (refund tertanda dompet) belum dites** — jangan menulis lulus sebelum pemilik mencatatnya. Dompet lain (xBull dll.) belum dites; jangan mengklaim dukungan umum.
 - Tes testnet memakai USDC tes yang terbatas (faucet Blend 1.000/akun): jalankan `scripts/recycle.ts <treasury>` sesudahnya; tambah USDC via `scripts/gates/g4b-faucet-farm.ts`.
 - Setiap deploy treasury menambah entri nyata ke `docs/deployments.testnet.json`; jangan menghapus/mengedit entri.

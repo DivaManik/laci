@@ -21,6 +21,6 @@ Tujuan: juri melihat **(1)** invoice dengan alamat bayar unik yang otomatis coco
 | 2:40–3:00 | README bagian "Keterbatasan" | "Yang belum: tes dompet browser untuk W-address, vault DeFindex pihak ketiga bisa di-upgrade manajernya, invoice masih di database (registry on-chain = P1), auth demo. Semuanya tertulis di README." |
 
 ## Hal yang TIDAK boleh diklaim di video
-- "Bisa bayar pakai Freighter/xBull" — hanya bila `docs/gates.md` G5 sudah mencatat lulus.
+- "Bisa bayar pakai Freighter" — boleh (G5 lulus untuk Freighter, 2026-12-19, `docs/gates.md`). "xBull / dompet lain" — jangan diklaim, belum dites.
 - "Aman untuk uang sungguhan" — ini testnet; kontrak belum diaudit.
 - "AI memutuskan" — keeper deterministik, tanpa LLM.

@@ -9,9 +9,9 @@ Dijalankan 2026-12-18/19 (UTC) di **Stellar testnet**. Semua hash di bawah nyata
 | **G2** | ✅ LULUS | Transfer ke W-address menghasilkan event dengan `to_muxed_id` (u64) di data map |
 | **G3** | ✅ LULUS | Kontrak (spike) bisa `deposit` lalu `withdraw` ke vault DeFindex asli |
 | **G4** | ✅ LULUS | 2.901 USDC (owner) + 999 USDC (payer) lewat faucet resmi Blend testnet |
-| **G5** | 🟡 SEBAGIAN | Bagian SDK ✅ lulus. Bagian dompet browser (Freighter/xBull) **belum bisa dites oleh agent** → butuh tes manual pemilik |
+| **G5** | ✅ LULUS (2026-12-19) | Bagian SDK ✅. Bagian dompet: Freighter (Account 1, Testnet) menandatangani `USDC.transfer` ke W-address via Stellar Lab, tx sukses: `7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058` (dicatat pemilik; diverifikasi di Horizon) |
 
-Keputusan: **jalur utama (tanpa mock)**. Tidak ada fallback Bagian 14 yang dipicu. Satu-satunya yang menunggu = tes dompet G5 (fallback sudah siap: `demo-payer.ts`).
+Keputusan: **jalur utama (tanpa mock)**. Tidak ada fallback Bagian 14 yang dipicu. Tes dompet G5 sudah lulus (lihat bawah); `demo-payer.ts` tetap ada sebagai fallback berlabel 🧪 untuk demo tanpa dompet.
 
 ---
 
@@ -66,14 +66,18 @@ Kontrak `spike-vault` (`contracts/spike-vault`, soroban-sdk =30.0.0) memanggil v
 - Saldo terukur (`g4-balance.ts`, SAC `balance`): **owner 2.901,0000000 USDC**, **payer 999,0000000 USDC** (setelah G2/G3 memakai 100). ≥ 2.000 ✅.
 - Cadangan jika perlu lebih banyak USDC: buat akun faucet baru (`g4b-faucet-farm.ts <N> <TARGET_VAR>`); atau swap XLM→USDC (Soroswap) — belum dicoba, tidak diperlukan.
 
-## G5 — SDK & dompet 🟡
+## G5 — SDK & dompet ✅ (dompet lulus 2026-12-19)
 **Bagian SDK ✅** (`g5-sdk-encode.ts`, `@stellar/stellar-sdk` 17.4.0):
 - ⚠️ API tidak seperti dugaan spec: `Address.muxedContract(buffer)` menerima **40 byte mentah** (32 byte contract id + 8 byte big-endian mux id), bukan `(C, id)`. Tidak ada helper `(C,id)`; kita tulis `encode/decode` sendiri (di `packages/shared/muxed.ts`, D4) memakai `StrKey.decodeContract` + `Address.muxedContract` / `StrKey.decodeMuxedContract`.
 - Round-trip lulus untuk id 0, 1, 1001, 2^64−1. `Address.fromString(W).toScVal()` → `ScAddress` tipe `scAddressTypeMuxedContract`; `Address.fromScVal` mengembalikan W yang sama.
 - Transfer SAC dengan `to = W` berhasil di-simulate, di-prepare, ditandatangani **kunci lokal** dan dikirim (tx G2 di atas). Itu = jalur `scripts/demo-payer.ts` (fallback G5 siap pakai).
 - XDR tx belum-ditandatangani untuk tes dompet: `docs/gates/g5-unsigned-transfer.xdr` (dari `GBKJPRX4…TRXW`, 1 USDC → W(spike,1001)).
 
-**Bagian dompet 🟡 BELUM TERVERIFIKASI** — butuh browser + ekstensi Freighter/xBull (interaktif, tak bisa dilakukan agent headless). Pencarian web tidak menemukan pernyataan dukungan CAP-84 untuk Freighter. Panduan tes manual: `scripts/gates/g5-wallet.md`. Hasil yang diminta dari pemilik: apakah dompet menampilkan & menandatangani tx dengan `to=W`. Jika gagal → fallback Bagian 14 (G5): tombol "Bayar via skrip demo" berlabel + catatan README.
+**Bagian dompet ✅ LULUS — 2026-12-19, dites manual oleh pemilik** (Freighter, akun "Account 1" `GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG`, jaringan Testnet, lewat Stellar Lab, panduan `scripts/gates/g5-wallet.md`):
+- Tx [`7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058`](https://stellar.expert/explorer/testnet/tx/7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058) — `USDC.transfer(from = Account 1, to = W-address WA75GOLI…D5EXZS, amount = 10000000)` (1 USDC ke W-address spike dengan mux id 1001), ditandatangani Freighter. Status SUCCESS, ledger 6325086, 2026-12-19 02:58:05Z, source `GAYOVAQX…TVEG`.
+- Diverifikasi agent lewat Horizon testnet (`successful = true`, source akun owner). Argumen `to` pada operasi = alamat muxed-contract dengan id `1001` (didekode dari XDR). Menurut pemilik, simulasi di Lab menunjukkan event `to_muxed_id = 1001`; agent tidak membaca ulang event itu di rantai pada pencatatan ini.
+- Yang BELUM dibuktikan oleh tes ini: xBull / dompet lain (hanya Freighter yang dites); tombol "Bayar dengan dompet" di app untuk G5 sendiri — itu dicatat sebagai T-WEB-03 di `docs/owner-wallet-test.md`.
+- Kesimpulan: tidak ada fallback Bagian 14 (G5) yang dipicu; tombol "Bayar via skrip demo" 🧪 tetap berlabel sebagai cadangan.
 
 ---
 

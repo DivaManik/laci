@@ -21,7 +21,7 @@ pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; t
 ## Known limitations / decisions (feed into README "Keterbatasan")
 - Invoice master data (amount_due, due_at, description) lives only in SQLite; the "wipe DB and re-index" test (T-IDX-08) wipes the *derived* tables (payments, treasury_actions, cursors, refunds, invoice status) and rebuilds them from chain; invoice master rows are kept. On-chain invoice registry = P1 (F-17).
 - Vault is third-party (DeFindex) and upgradable by its manager; Blend strategy yield/loss rounding: 1 stroop per deposit->withdraw round trip observed.
-- Wallet signing of W-address transfers (gate G5) is not verified; `scripts/demo-payer.ts` is the labelled fallback.
+- Wallet signing of W-address transfers (gate G5) passed with Freighter on 2026-12-19 (`docs/gates.md`); other wallets untested. `scripts/demo-payer.ts` stays as the labelled 🧪 fallback.
 - Blend faucet: 1000 USDC once per account; more USDC = more throwaway accounts (`g4b-faucet-farm.ts`).
 - Auth is a shared API key (demo auth). Backend never holds the owner key: owner actions return unsigned XDR.
 

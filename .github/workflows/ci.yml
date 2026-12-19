@@ -17,8 +17,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Unit tests (T-C-01..20)
         run: cargo test -p treasury -p mock-vault --locked
-      - name: Build treasury to wasm
-        run: cargo build -p treasury --release --target wasm32v1-none --locked
+      # soroban-sdk 30 refuses plain `cargo build` for contracts: it must be built with stellar-cli >= 30 (pinned, official release binary).
+      - name: Install stellar-cli 30.0.1
+        run: |
+          curl -fsSL -o stellar-cli.tar.gz https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz
+          mkdir -p "$HOME/.local/bin" stellar-cli-extract
+          tar -xzf stellar-cli.tar.gz -C stellar-cli-extract
+          install -m 755 "$(find stellar-cli-extract -type f -name stellar | head -n 1)" "$HOME/.local/bin/stellar"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build treasury to wasm (stellar contract build)
+        run: |
+          stellar --version
+          stellar contract build --package treasury
+          sha256sum target/wasm32v1-none/release/treasury.wasm
 
   typescript:
     runs-on: ubuntu-latest

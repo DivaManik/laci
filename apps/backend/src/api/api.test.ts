@@ -120,6 +120,13 @@ describe("web support endpoints", () => {
     expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: PAYER, amount: "0" } })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/demo/pay/1001" })).statusCode).toBe(404);
   });
+  it("owner-action XDR that fails in simulation (e.g. withdraw more than held) -> 422 simulation_failed, not 500", async () => {
+    const { app, chain } = await setup();
+    (chain as any).buildUnsigned = async () => { throw new Error("HostError: Error(Contract, #5)"); };
+    const r = await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: PAYER, amount: "999999" } });
+    expect(r.statusCode).toBe(422); expect(r.json()).toMatchObject({ error: "simulation_failed" });
+    expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: "nope", amount: "5" } })).statusCode).toBe(400); // validation errors stay 400
+  });
   it("demo pay (enabled) pays the remaining amount and is labelled", async () => {
     const { db } = freshDb(); const chain = new FakeChain(); let paid: any = null;
     const app = await buildApp({ db, cfg: testCfg({ DEMO_PAY_ENABLED: "1" }), chain, now: () => T0, demoPay: async (i) => { paid = i; return { hash: "d".repeat(64) }; }, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 1, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }) });

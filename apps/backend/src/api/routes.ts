@@ -36,6 +36,13 @@ const CreateInvoice = z.object({
 export async function buildApp(d: Deps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   await app.register(cors, { origin: true });
+  // A contract call that fails in simulation (e.g. withdrawing more than the treasury holds -> Error(Contract, #5)) is a client-side problem, not a server crash.
+  app.setErrorHandler((err: any, _req, reply) => {
+    const m = String(err?.message ?? err);
+    if (/^HostError|^simulate/.test(m)) return reply.code(422).send({ error: "simulation_failed", detail: m });
+    const code = Number(err?.statusCode) >= 400 ? Number(err.statusCode) : 500;
+    return reply.code(code).send({ statusCode: code, error: code >= 500 ? "Internal Server Error" : "Bad Request", message: m });
+  });
   const guard = apiKeyGuard(d.cfg.MERCHANT_API_KEY);
   const merchant = () => repo.getMerchant(d.db)!;
   const invoiceView = (i: repo.InvoiceRow) => ({ ...i, amount_due_usdc: formatUsdc(BigInt(i.amount_due)), paid_total_usdc: formatUsdc(BigInt(i.paid_total)) });

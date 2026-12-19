@@ -20,7 +20,9 @@
       "deployed_at": "2026-12-18T19:03:25.864Z",
       "wasm_upload_tx": "8930564ee2f6a42cafe09524ff59a634e3c1d0b1b992063ee4a0dbf76b29c52a",
       "wasm_hash": "5875ae73c9fba3af3c6f2f4ae2ad3f3f79c697772645582c72790532e0178315",
-      "note": "D3 first run (partial smoke, drained back to owner via recycle.ts tx d8f9c79e73157c568503a7ef97d36a8ce79a9a236adadf19082154bee83bf021). Superseded by treasuries[1]."
+      "note": "D3 first run (partial smoke, drained back to owner via recycle.ts tx d8f9c79e73157c568503a7ef97d36a8ce79a9a236adadf19082154bee83bf021). Superseded by treasuries[1].",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CAI4OD5FQVCUUTZEDOVNNWAF7WAVCWEIACR5SPGPU3V3AAVLGT3QP3S5",
@@ -40,7 +42,10 @@
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:05:51.079Z",
       "wasm_hash": "5875ae73c9fba3af3c6f2f4ae2ad3f3f79c697772645582c72790532e0178315",
-      "note": "D3 full smoke: docs/d3-smoke-2026-12-18.md"
+      "note": "D3 full smoke: docs/d3-smoke-2026-12-18.md",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD",
+      "drained_to_owner_tx": "b2461f7732d2204ffdf4841e4d359fa43dde7dd7bf68de1b1bbca70bf6328582"
     },
     {
       "treasury_id": "CDKVWV4KRO5B3LYAGVAPJULMSO6J6XCWJY3A3XP73AAWHS3QE7X6Q2ER",
@@ -58,7 +63,10 @@
       },
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
-      "deployed_at": "2026-12-18T19:13:31.459Z"
+      "deployed_at": "2026-12-18T19:13:31.459Z",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD",
+      "drained_to_owner_tx": "b3f9083da12868a0d229f49058dd396882051ef937900b16f5cfb16b5cc02198"
     },
     {
       "treasury_id": "CARTV6RNWCAX3FLFBZ52SYVVRGMQMKZOZZSROHK6JJ2HUMYX7CR7ICDR",
@@ -77,7 +85,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:27:56.352Z",
-      "note": "web tests (scripts/web-test.ts)"
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CDGK5T2UCB2RLLXLI42QA65FZIQHSYI63SHOVV6GPUJRD3YSXNMMDOHC",
@@ -96,7 +106,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:29:35.589Z",
-      "note": "web tests (scripts/web-test.ts)"
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CBDMNFBPIKEJP73ANGQ6FMM27VZC6Z2HWD5ZD4QTCRSQARBFUBTELFLJ",
@@ -115,7 +127,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:30:40.578Z",
-      "note": "web tests (scripts/web-test.ts)"
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CBV3W4BV5OIY7GPJDEYG4Z5OFRM62ZLZSYZPH7AI354ZR4X2QDS27SOU",
@@ -134,7 +148,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:39:46.364Z",
-      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)"
+      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CDR77E7DQZOK5GKKXLUOQ24OBVGEV2X6PG3TVDECDBZJBENSPTH7C6PS",
@@ -153,7 +169,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:44:01.186Z",
-      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)"
+      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CBTFI2ZK7X7FS4FHGKEM7JRSTKOPLPD5FQSRQXIUMNMTFIPSFBNS23F5",
@@ -172,7 +190,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:47:54.733Z",
-      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)"
+      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CAIQLV2CIBRNCQ7HFJRVF3WCZOGFRHKW5HBB2OS3T75M2IKRJM24FLUE",
@@ -191,7 +211,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:52:10.605Z",
-      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)"
+      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CDAMKJUENQEX7XLVMBVHUXO5EIHOS6JQPHYE5PJX7GAAJ656WAIZRCHI",
@@ -210,7 +232,9 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T19:58:41.152Z",
-      "note": "web tests (scripts/web-test.ts)"
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
     },
     {
       "treasury_id": "CBVJZHFFPOA7LYARHOBKDYXQ7PHVO2TWRT3C6X7F72RIITK25WNL3JQ3",
@@ -229,8 +253,92 @@
       "preset": "balanced",
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-18T20:00:21.088Z",
-      "note": "web tests (scripts/web-test.ts)"
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
+    },
+    {
+      "treasury_id": "CDJCSGDSTPMHUMVLPVRRWKXE34SZ3AGOV25SNHOAUSMW3OSS4CWMDHPH",
+      "deploy_tx": "80010aebc8e25dc5debe3d50668e533e42f47fdbed491d6cb5b10f956695c450",
+      "start_ledger": 6323368,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T00:35:06.293Z",
+      "note": "ABANDONED test: owner = Freighter Account 1 (same owner as the final treasury) but deployed by a temporary test key before the owner became the deployer. Never funded, never used. Superseded by the final treasury deployed by the owner itself.",
+      "status": "superseded",
+      "superseded_by": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD"
+    },
+    {
+      "treasury_id": "CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD",
+      "deploy_tx": "2f804400d5adb92d549698e3915ca808c81d292d37779078395ea74656b5bcdb",
+      "start_ledger": 6323914,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T01:20:36.539Z",
+      "note": "FINAL: owner = Freighter Account 1 = deployer; wallet tests (G5, T-WEB-03/04/05)",
+      "status": "active"
+    },
+    {
+      "treasury_id": "CBZW4ZTKKTOA4SNO32JY5DXUP52LK6LXEPUZJQ4FZBBOHQP5PYAFFE6T",
+      "deploy_tx": "c9f17f2cbdc046e8504fb13b89dde6d279695906d1e3bc0dfa3a33278bb1bdfd",
+      "start_ledger": 6323930,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T01:21:55.278Z",
+      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CDOQLNUVT632YIZZRPTA67F7J3DWUXVVLWKWSZO43T7DG3UNVVWGR37Y",
+      "deploy_tx": "9de709463809cb70fdb87ecb7e38a73604decd865b29b9e7f4bbc71b49e65300",
+      "start_ledger": 6323982,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T01:26:16.396Z",
+      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "e2e"
     }
   ],
-  "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)"
+  "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",
+  "note": "Entries are never deleted. status: active = the one treasury the app/.env points to; superseded = old owner key (GCXUBGS7…) or abandoned test; e2e = fresh treasury deployed by scripts/e2e-kopi-nusantara.ts with the current owner."
 }

@@ -3,6 +3,8 @@
 Tujuan: apakah Freighter / xBull / dompet lain bisa **menampilkan dan menandatangani** transaksi `USDC.transfer(from, to=W…, amount)`.
 Agent tidak bisa menjalankan ini (ekstensi browser interaktif). Hasilnya dicatat pemilik di `docs/gates.md` (bagian G5).
 
+> Versi lengkap untuk pemilik (G5 + T-WEB-03/04/05, akun Freighter "Account 1"): `docs/owner-wallet-test.md`.
+
 ## Cara paling cepat (tanpa kode): Stellar Lab
 1. Buka https://lab.stellar.org, ganti jaringan ke **Testnet**.
 2. Di dompet (Freighter, jaringan Testnet) impor akun uji payer — ATAU gunakan akun Freighter Anda sendiri (jangan impor secret dari `.env` kalau tidak mau; alternatifnya bangun ulang tx di bawah dengan akun Anda).

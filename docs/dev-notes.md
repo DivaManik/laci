@@ -47,6 +47,7 @@ pnpm setup:local     # idempotent: .env, keys + friendbot, test USDC (Blend fauc
 pnpm dev:all         # backend :8787 + web :3000 (next dev); --prod = build+start; --no-demo-pay = disable 🧪 endpoint
 ```
 - On this Windows machine export `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` and put `~/.cargo/bin` on PATH before `setup:local` (the `stellar` CLI is found at `E:/Hackaton/tools/stellar-cli` automatically; elsewhere use `STELLAR_BIN`).
-- Deploy takes the source account from `OWNER_SECRET` (env `STELLAR_ACCOUNT`), so no `stellar keys add` identity is needed.
+- Deploy takes the source account from `OWNER_SECRET` (env `STELLAR_ACCOUNT`), so no `stellar keys add` identity is needed. **Guard:** `scripts/lib/deploy.ts` refuses to deploy unless the key derived from `OWNER_SECRET` equals `OWNER_PUBLIC` (owner = deployer).
+- Owner = Freighter Account 1 (`OWNER_PUBLIC`); the same key is in the local `.env` as `OWNER_SECRET` only so scripts (e2e, recycle, top-up) can sign owner actions on testnet. It must never reach the backend host. A git worktree can reuse the main checkout's `.env` without copying it: `DOTENV_CONFIG_PATH=<path to main>/.env pnpm tsx scripts/...`.
 - Backend-down test: `pnpm tsx scripts/demo-payer.ts <id> <amount>` works with the API stopped (computes the W-address from `TREASURY_ID`).
 - Evidence of a clean-clone run: `docs/local-deploy-test-2026-12-19.md`. Deploy configs (not executed): `docs/deploy.md`.

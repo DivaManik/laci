@@ -22,7 +22,7 @@ pnpm tsx scripts/web-test.ts        # = pnpm test:web
 - **G5 dulu**: ikuti `scripts/gates/g5-wallet.md`. T-WEB-03 hanya berarti bila dompet bisa menandatangani transfer ke alamat `W…`. Bila G5 gagal, T-WEB-03 dinyatakan GAGAL-DIKETAHUI dan fallback 🧪 (tombol demo) tetap dipakai — jangan dicatat sebagai lulus.
 - Backend + web jalan lokal: `cd apps/backend && pnpm tsx src/index.ts` (port 8787) dan `cd apps/web && pnpm dev` (port 3000, `NEXT_PUBLIC_API_URL=http://localhost:8787`).
 - Akun dompet untuk T-WEB-03: punya XLM + trustline + USDC testnet (`USDC:GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56`; faucet Blend).
-- Akun dompet untuk T-WEB-04/05: **kunci owner** treasury (`OWNER_PUBLIC` di `.env`) — impor ke Freighter. Hanya untuk testnet; jangan pernah impor kunci mainnet.
+- Akun dompet untuk T-WEB-04/05: **akun owner** treasury (`OWNER_PUBLIC` di `.env` = **Account 1** di Freighter pemilik, tanpa impor secret apa pun). Hanya testnet; jangan pernah memakai akun mainnet. Panduan lengkap + hasil yang diharapkan: [`owner-wallet-test.md`](owner-wallet-test.md).
 
 ### T-WEB-03 — bayar dengan dompet
 1. Buka `/invoices`, buat invoice 5 USDC.

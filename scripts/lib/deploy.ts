@@ -3,6 +3,7 @@
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { Keypair } from "@stellar/stellar-sdk";
 import { server } from "../gates/_common.js";
 
 const OUT = new URL("../../docs/deployments.testnet.json", import.meta.url);
@@ -19,6 +20,8 @@ export async function deployTreasury(opts: { weekly?: bigint; note?: string } = 
   const minAction = twoPct > 10n * U ? twoPct : 10n * U;
   const params = { target_op: String(W * U), refill_below: String((W * U) / 2n), sweep_above: String((W * U * 3n) / 2n), min_action: String(minAction), max_in_vault: "0" };
   const owner = process.env.OWNER_PUBLIC!, usdc = process.env.USDC_SAC!, vault = process.env.DEFINDEX_VAULT!;
+  // Guard: the deployer (source account = OWNER_SECRET) must be the owner (OWNER_PUBLIC). Refuse otherwise; never prints the secret.
+  if (!process.env.OWNER_SECRET || !owner || Keypair.fromSecret(process.env.OWNER_SECRET).publicKey() !== owner) throw new Error("REFUSED: source account (derived from OWNER_SECRET) != OWNER_PUBLIC; the owner must be the deployer");
   const startLedger = (await server.getLatestLedger()).sequence;
   const res = spawnSync(stellarBin(), ["contract", "deploy", "--wasm", "target/wasm32v1-none/release/treasury.wasm", "--network", "testnet", "--",
     "--owner", owner, "--usdc", usdc, "--vault", vault, "--params", JSON.stringify(params)], { encoding: "utf8", env: { ...process.env, STELLAR_ACCOUNT: process.env.OWNER_SECRET! } }); // source account from .env (no CLI identity needed)

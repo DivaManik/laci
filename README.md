@@ -53,31 +53,34 @@ Stellar pieces used: **CAP-84 muxed contract addresses**, Stellar Asset Contract
 
 | What | ID |
 |---|---|
-| Treasury — reference deployment (live-run D4/D5, Seimbang W=500) | `CDKVWV4KRO5B3LYAGVAPJULMSO6J6XCWJY3A3XP73AAWHS3QE7X6Q2ER` (deploy tx `959c1f39d9ea08de1add11f8813dfdf381d88798a496893d352e1ccbaea863f2`) |
-| Treasury — E2E run 1 / run 2 (fresh each) | `CBTFI2ZK7X7FS4FHGKEM7JRSTKOPLPD5FQSRQXIUMNMTFIPSFBNS23F5` / `CAIQLV2CIBRNCQ7HFJRVF3WCZOGFRHKW5HBB2OS3T75M2IKRJM24FLUE` |
+| **Treasury — active / final** (Seimbang W=500, owner = deployer = Freighter Account 1) | `CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD` (deploy tx `2f804400d5adb92d549698e3915ca808c81d292d37779078395ea74656b5bcdb`, start ledger 6323914) |
+| Owner (G account) | `GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG` — the only account that can `withdraw` / `refund` / `set_params` / `set_paused` |
+| Treasury — E2E run 1 / run 2 (fresh each, 2026-12-19) | `CBZW4ZTKKTOA4SNO32JY5DXUP52LK6LXEPUZJQ4FZBBOHQP5PYAFFE6T` / `CDOQLNUVT632YIZZRPTA67F7J3DWUXVVLWKWSZO43T7DG3UNVVWGR37Y` |
+| Earlier treasuries (old owner key, superseded; still on chain) | e.g. reference deployment `CDKVWV4KRO5B3LYAGVAPJULMSO6J6XCWJY3A3XP73AAWHS3QE7X6Q2ER` (tx `959c1f39d9ea08de1add11f8813dfdf381d88798a496893d352e1ccbaea863f2`, drained), E2E 2026-12-18 `CBTFI2ZK…` / `CAIQLV2C…` |
 | USDC (Blend testnet) SAC | `CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU` (issuer `GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56`) |
 | DeFindex vault | `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` (strategy `USDC Blend Strategy`: `CALLOM5I7XLQPPOPQMYAHUWW4N7O3JKT42KQ4ASEEVBXDJQNJOALFSUY`) |
 | Spike contract (gates G2/G3 only, not part of the product) | `CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2` |
 
-Every treasury ever deployed (with deploy tx, start ledger, params) is in [`docs/deployments.testnet.json`](docs/deployments.testnet.json). Addresses were read from the chain / official repos, not guessed (gate G1).
+Every treasury ever deployed (with deploy tx, start ledger, params, and a `status`: `active` / `e2e` / `superseded`) is in [`docs/deployments.testnet.json`](docs/deployments.testnet.json). Addresses were read from the chain / official repos, not guessed (gate G1).
 
 ## Proof: real transactions
 
 Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`
 
-**E2E "Kopi Nusantara" — passed twice in a row, each from a fresh treasury and an empty DB, 24/24 checks per run** ([full report](docs/e2e-run-2026-12-18.md)). Run 1:
+**E2E "Kopi Nusantara" — passed twice in a row (2026-12-19), each from a fresh treasury and an empty DB, 28/28 checks per run** ([full report](docs/e2e-run-2026-12-19.md); the earlier 2026-12-18 report with the previous owner key is [here](docs/e2e-run-2026-12-18.md)). The owner key signs refund / withdraw / set_params **in the script** (the backend only returns unsigned XDR, which the script decodes and asserts first) — no browser wallet is involved. Run 1:
 
 | Step | What | Tx |
 |---|---|---|
-| 1 | invoice 1001 = 300 USDC paid to its `W…` (🧪 demo payer script) | `1a4fcdce4a5e1f915e2fee015e52dc79820f49c2ba509d1be497798ef7468713` |
-| 2 | invoice 1002 = 1200 USDC paid → op 1500 → **keeper sweeps 1000 on its own** | pay `613103b07b6a7d845f3e643af87e0fa885b15ad19a681fd6b003e14a1bffbd87` · sweep `44fa443d4d55eb34222abad4bbfdb443c8f8badc33de6666cc135056389a85d0` |
-| 3 | invoice 1003 = 800: 600 (`partial`) then 200 (`paid`) | `f54bba5bc445ad4814cdb3f90d1b124a748832ae5e814f524570b78ce2c72b6e` · `1b7bc63ec73d3a8e63283b6c8d7c8348256a2bd0feb6734245838d87d180883b` |
-| 4 | invoice 1004 = 400, paid 450 → `overpaid` → owner **refund** of 50 | pay `6076adf82f6f2bb2fab6dac876222a3582984393518e714bfed9411c396b7451` · refund `c72eb3eb109a2b47ffa94233bedd19f310675ca9232bcc1879769cdc89851d0b` |
+| 1 | invoice 1001 = 300 USDC paid to its `W…` (🧪 demo payer script) | `a84e77b069c70f07d6b248112fad0ebb3aa76a937f95ced95fb54578a95c267b` |
+| 2 | invoice 1002 = 1200 USDC paid → op 1500 → **keeper sweeps 1000 on its own** | pay `0a3c3e54e80d680b665877bfd9b85e7e140b07fdec23467966fe472464411b03` · sweep `5dc1807dcc8e67ceebad62aea7cb7558373009ebf1c019fa2167c42720e3d3b9` |
+| 3 | invoice 1003 = 800: 600 (`partial`) then 200 (`paid`) | `9c0e749832535b7ec15b575e06039955fd16ff8365aee7330ffb95e709efb3d8` · `2fd2ee5e007b90c45bda9627f694813f08b4e4c6cd95c524d49cb3b137570376` |
+| 4 | invoice 1004 = 400, paid 450 → `overpaid` → owner **refund** of 50 | pay `98a6efd0d4598d6e23932abeca2ae5319d95afc887a978612340cd8855b366a1` · refund `ef1d60f9f0f8d78a704084391c024246dffd4b4553f41fe222c75722599c1cbe` |
 | 5 | invoice 1005 = 250, never paid → `expired` | — |
-| 6 | owner **withdraw** 1700 to a supplier (1200 pulled from the vault) | `f6d53e07cd66b36d1139131c5f5099d9c9783dd290f98775d71eac217ff24377` |
-| 7 | op fell below 250 → **keeper refill** back to ≈ 500 | `c28bfaa9b4f01a98a00fb08190e485c7abe869d73f8ff146eeeb2c1c19f1d77a` |
-| 8 | 10 USDC to the treasury **without** a muxed id → listed as *unmatched* | `0994e3fc45a3ab1fb55999a6b60e04c297022f350ff551c917166b1c1c31054e` |
+| 6 | owner **withdraw** 1700 to a supplier (1200 pulled from the vault) | `a0855297b099fae9663a9025a3c5c011bafd625fbb79307df638d54a84581906` |
+| 7 | op fell below 250 → **keeper refill** back to ≈ 500 | `b47f80a1cbfd79cbf8fa902156c0cc00b89d375548e6eda56f7167582747f6df` |
+| 8 | 10 USDC to the treasury **without** a muxed id → listed as *unmatched* | `ea301b5cc171b1924162cfa9cc39a6d0a46e42a1bfa567f419545dcdbe76735f` |
 | 9–10 | wipe DB → re-index → identical; `op + vault ≈ in − out` (1009.9999997 vs 1010) | (no tx) |
+| 11 | owner **set_params** (Konservatif, W=500 → 1000/500/1500), on-chain config checked | `e90aa2c5b676203c56cac4b3395821d9e2fa7f65b4fc46965adb026d78f726ec` |
 
 Earlier proofs: gate G2 payment to a `W…` with `to_muxed_id` in the event `e0d058fc24ba1a7cdb5509ec69ae775b566d870f7004c19d5a491c36f89bd820`; gate G3 vault deposit `11191d15c379ef4cbbc4e2f1149bbd29c85a662420673b1617628ec303efb909` and withdraw `8b91e2a33596f6b2bd9bd8c8ce007d3667e6785eef0f0fccede50b14097159f3` against the real DeFindex vault; D3 smoke of sweep / refill / withdraw / refund ([`docs/d3-smoke-2026-12-18.md`](docs/d3-smoke-2026-12-18.md)); live backend run ([`docs/d4-d5-live-2026-12-18.md`](docs/d4-d5-live-2026-12-18.md)). The first, pre-fix E2E attempt is kept as evidence of a bug the E2E found and we fixed (indexer listed vault→treasury pulls as "unknown payments"): [`docs/e2e-prefix-attempt-2026-12-18.md`](docs/e2e-prefix-attempt-2026-12-18.md).
 
@@ -86,7 +89,7 @@ Earlier proofs: gate G2 payment to a `W…` with `to_muxed_id` in the event `e0d
 - **No mock in the product path.** The vault, USDC and treasury used in every test above are the real testnet contracts.
 - 🧪 `contracts/mock-vault` exists **only for Rust unit tests** of the treasury (T-C-01..20). It is never deployed.
 - 🧪 **"Bayar via skrip demo" / `scripts/demo-payer.ts`** pays from a plain Stellar key stored in the local `.env`. It is a **demo payer script, not a wallet**. All payments in the E2E runs came from it. It is the labelled fallback for **gate G5** (below). It is disabled by default (`DEMO_PAY_ENABLED=0`) and labelled in the UI and footer.
-- **Gate G5 (browser wallet signing a transfer to a `W…` address) is NOT verified.** The SDK half passed (the XDR encodes/decodes). Whether Freighter/xBull/etc. can show and sign it needs a human with the extension: [`scripts/gates/g5-wallet.md`](scripts/gates/g5-wallet.md). Until that is recorded in `docs/gates.md`, treat "pay with a wallet" as **unproven**; the manual web tests T-WEB-03, T-WEB-05 and the signing half of T-WEB-04 ([`docs/web-tests.md`](docs/web-tests.md)) are pending for the same reason.
+- **Gate G5 (browser wallet signing a transfer to a `W…` address) is NOT verified.** The SDK half passed (the XDR encodes/decodes). Whether Freighter/xBull/etc. can show and sign it needs a human with the extension: [`scripts/gates/g5-wallet.md`](scripts/gates/g5-wallet.md). Until that is recorded in `docs/gates.md`, treat "pay with a wallet" as **unproven**; the manual web tests T-WEB-03, T-WEB-05 and the signing half of T-WEB-04 ([`docs/web-tests.md`](docs/web-tests.md)) are pending for the same reason. Step-by-step for the owner (Freighter Account 1, Testnet only): [`docs/owner-wallet-test.md`](docs/owner-wallet-test.md).
 
 ## How to run (local, against Stellar testnet)
 
@@ -135,7 +138,7 @@ There are similar-looking projects (e.g. TroqPay, and some SCF proposals). We ha
 - **Single asset (testnet USDC) and a single vault.** CSV export, schedule-based buffers, a multi-merchant factory and the on-chain registry (P1: F-14..F-17) are not implemented.
 - **Refunds** go back to the address that made the last (over)payment; multi-payer refund policies are not implemented.
 - **Not deployed publicly yet:** there is no hosted demo URL or hosted backend; run it locally (above).
-- **Manual tests still pending:** T-WEB-03, T-WEB-05, T-WEB-04 (signing half) — they need a browser wallet.
+- **Manual tests still pending:** T-WEB-03, T-WEB-05, T-WEB-04 (signing half) — they need a browser wallet (guide: [`docs/owner-wallet-test.md`](docs/owner-wallet-test.md); the owner account is Freighter Account 1, nothing to import).
 
 ## Repository map
 

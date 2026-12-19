@@ -7,8 +7,9 @@ import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Address, Transaction, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
-import { formatUsdc, parseUsdc } from "@laci/shared";
+import { formatUsdc, parseUsdc, presetParams } from "@laci/shared";
 import { deployTreasury } from "./lib/deploy.js";
+import { assertOwnerCall, decodeOwnerXdr } from "./lib/xdrcheck.js";
 import { start, stop, waitFor, type Managed } from "./lib/proc.js";
 import { PASSPHRASE, envKeypair, invoke, simulateRead } from "./gates/_common.js";
 import { openDb } from "../apps/backend/src/db/migrate.js";
@@ -59,7 +60,10 @@ async function pay(c: Ctx, step: string, what: string, to: string, amount: bigin
   const r = await invoke(payer, USDC, "transfer", [A(payer.publicKey()), Address.fromString(to).toScVal(), i128(amount)]);
   c.tx(step, `${what} (🧪 demo payer script, ${usd(amount)} USDC)`, r.hash); return r;
 }
-async function ownerSubmit(c: Ctx, step: string, what: string, unsigned: string) {
+/** Owner action: first assert the backend's UNSIGNED xdr (source = owner, no signatures, 1 call `fn` on the treasury, args if given), then sign with the owner key and submit via POST /tx/submit. */
+async function ownerSubmit(c: Ctx, step: string, what: string, unsigned: string, exp: { treasury: string; fn: string; args?: unknown[] }) {
+  assertOwnerCall(decodeOwnerXdr(unsigned, PASSPHRASE), { owner: owner.publicKey(), contract: exp.treasury, fn: exp.fn, args: exp.args });
+  c.check(step, `unsigned XDR for ${exp.fn}: source = owner, 0 signatures, 1 call on treasury${exp.args ? ", args as expected" : ""}`, true, `fn=${exp.fn}`);
   const tx = new Transaction(unsigned, PASSPHRASE); tx.sign(owner);
   const r = await api<{ hash: string }>("/tx/submit", { method: "POST", body: { xdr: tx.toXDR() } });
   c.tx(step, `${what} (owner key signed unsigned xdr from backend)`, r.hash); return r;
@@ -142,7 +146,7 @@ async function runOnce(n: number): Promise<string> {
     c.check("4", "1004 overpaid + refund of 50 proposed", d4.refund?.status === "proposed" && d4.refund.amount === String(50n * U) && d4.refund.to_addr === payer.publicKey(), `refund=${JSON.stringify(d4.refund)}`);
     const payerBeforeRefund = await usdcOf(payer.publicKey());
     const rf = await api<{ xdr: string }>("/invoices/1004/refund", { method: "POST", body: {} });
-    await ownerSubmit(c, "4", "refund 50 for invoice 1004", rf.xdr); totalOut += 50n * U;
+    await ownerSubmit(c, "4", "refund 50 for invoice 1004", rf.xdr, { treasury: T, fn: "refund" }); totalOut += 50n * U;
     const payerAfterRefund = await usdcOf(payer.publicKey());
     c.check("4", "payer received exactly +50", payerAfterRefund - payerBeforeRefund === 50n * U, `Δ=${usd(payerAfterRefund - payerBeforeRefund)}`);
     const rfEv = await until("refund event for 1004 + invoice settled", async () => { const it = (await api<any>("/activity?limit=200")).items.find((x: any) => x.source === "treasury" && x.detail === "refund"); return it && (await statusOf(1004)) === "paid" ? it : undefined; }, 60_000, 1500);
@@ -157,7 +161,7 @@ async function runOnce(n: number): Promise<string> {
     await settle(T);
     const b6 = await bal(T); const expectedPull = 1700n * U > b6.op ? 1700n * U - b6.op : 0n;
     const w = await api<{ xdr: string }>("/treasury/withdraw", { method: "POST", body: { to: supplier.publicKey(), amount: "1700", reference: 1 } });
-    await ownerSubmit(c, "6", "owner withdraw 1700 to supplier", w.xdr); totalOut += 1700n * U;
+    await ownerSubmit(c, "6", "owner withdraw 1700 to supplier", w.xdr, { treasury: T, fn: "withdraw", args: [supplier.publicKey(), 1700n * U, 1n] }); totalOut += 1700n * U;
     const supAfter = await usdcOf(supplier.publicKey());
     c.check("6", "supplier received exactly +1700", supAfter - sup0 === 1700n * U, `Δ=${usd(supAfter - sup0)}`);
     const wEv = await until("withdraw event", async () => (await api<any>("/activity?limit=200")).items.find((x: any) => x.source === "treasury" && x.detail === "withdraw"), 60_000, 1500);
@@ -195,6 +199,12 @@ async function runOnce(n: number): Promise<string> {
     // ---- 10: invariant
     const bf = await bal(T); const expected = totalIn - totalOut;
     c.check("10", "op + vault_value ≈ total in − total out (±0.1%)", within(bf.op + bf.vault_value, expected), `op ${usd(bf.op)} + vault ${usd(bf.vault_value)} = ${usd(bf.op + bf.vault_value)}; in ${usd(totalIn)} − out ${usd(totalOut)} = ${usd(expected)}`);
+    // ---- 11: owner changes the rules (set_params) via unsigned XDR -> on-chain config changes
+    const want = presetParams("conservative", 500n * U);
+    const sp = await api<{ xdr: string }>("/treasury/params", { method: "POST", body: { preset: "conservative", weekly_outflow: "500" } });
+    await ownerSubmit(c, "11", "owner set_params conservative (W=500 -> 1000/500/1500)", sp.xdr, { treasury: T, fn: "set_params" });
+    const P2 = ((await read(T, "config")) as { params: Record<string, bigint> }).params;
+    c.check("11", "on-chain params now Konservatif 1000/500/1500", (["target_op", "refill_below", "sweep_above", "min_action", "max_in_vault"] as const).every((k) => P2[k] === want[k]), `target=${usd(P2.target_op)} refill<${usd(P2.refill_below)} sweep>${usd(P2.sweep_above)} min_action=${usd(P2.min_action)}`);
     meta.payer_delta = usd((await usdcOf(payer.publicKey())) - payer0);
   } catch (e: any) { failure = String(e.message ?? e); console.error("RUN FAILED:", failure); }
   finally {
@@ -213,7 +223,7 @@ async function runOnce(n: number): Promise<string> {
     ...c.rows.map((r) => `| ${r.step} | ${r.check.replace(/\|/g, "/")} | ${r.ok ? "PASS" : "FAIL"} | ${r.detail.replace(/\|/g, "/")} |`), "",
     "| Step | Transaction |", "|---|---|", ...c.txs.map((t) => `| ${t.step} | ${t.what} — ${link(t.hash)} |`), "",
   ].filter((l) => l !== undefined).join("\n");
-  const head = existsSync(REPORT) ? readFileSync(REPORT, "utf8") : `# E2E Kopi Nusantara — ${date} (testnet, real transactions)\n\nScript: \`scripts/e2e-kopi-nusantara.ts\` (spec 12.1). Each run deploys a fresh treasury and starts from an EMPTY database.\n\n> 🧪 Payments come from the **demo payer script** (a plain Stellar key, not a wallet): gate G5 (wallet signing for W-addresses) is **not verified**. Refund and withdraw are signed by the owner key inside the script from the backend's unsigned XDR; no browser wallet is involved. No other mocks: the DeFindex vault, USDC SAC and treasury contract are the real testnet ones.\n\nTiming notes: "paid ≤ 15 s" is measured from when the script's own tx-confirmation polling returned (so 0.0 s = the indexer had already ingested it by then); the sweep time is measured from the invoice being paid. Run 1 of the earlier pre-fix attempt is kept in docs/e2e-prefix-attempt-2026-12-18.md.\n\n`;
+  const head = existsSync(REPORT) ? readFileSync(REPORT, "utf8") : `# E2E Kopi Nusantara — ${date} (testnet, real transactions)\n\nScript: \`scripts/e2e-kopi-nusantara.ts\` (spec 12.1). Each run deploys a fresh treasury and starts from an EMPTY database.\n\n> 🧪 Payments come from the **demo payer script** (a plain Stellar key, not a wallet): gate G5 (wallet signing for W-addresses) is **not verified**. Refund, withdraw and set_params are signed by the owner key inside the script from the backend's unsigned XDR (each XDR is decoded and asserted first: source = owner, unsigned, one call on the treasury); no browser wallet is involved. No other mocks: the DeFindex vault, USDC SAC and treasury contract are the real testnet ones.\n\nTiming notes: "paid ≤ 15 s" is measured from when the script's own tx-confirmation polling returned (so 0.0 s = the indexer had already ingested it by then); the sweep time is measured from the invoice being paid. Run 1 of the earlier pre-fix attempt is kept in docs/e2e-prefix-attempt-2026-12-18.md.\n\n`;
   writeFileSync(REPORT, head + md + "\n");
   console.log(`RUN ${n}: ${ok ? "PASS" : "FAIL"}`);
   return ok ? "PASS" : "FAIL";

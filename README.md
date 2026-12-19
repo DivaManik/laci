@@ -1,5 +1,7 @@
 # Laci — the cash drawer that pays itself interest
 
+[![ci](https://github.com/DivaManik/laci/actions/workflows/ci.yml/badge.svg)](https://github.com/DivaManik/laci/actions/workflows/ci.yml)
+
 > **Stellar testnet only.** Not audited. No real money. Built for *Stellar Hacks: Full Orbit*.
 > Rules of this repo: nothing is faked (every hash below is a real testnet transaction), every mock/fallback is labelled 🧪, keeper decisions are **numbers, not AI**.
 
@@ -115,7 +117,7 @@ pnpm test:web                        # Playwright vs real testnet (6 tests; depl
 pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # the E2E above, ~4.5 min per run
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the network-free parts (contract tests + wasm build, typecheck, TS tests, web build). The testnet suites need secrets and are run locally; their results are the reports in `docs/`. *(No CI badge yet: the repository has not been published.)*
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the network-free parts (contract tests + wasm build, typecheck, TS tests, web build). The testnet suites need secrets and are run locally; their results are the reports in `docs/`. The workflow builds the wasm with `stellar contract build` (stellar-cli 30.0.1 pinned; soroban-sdk 30 rejects plain `cargo build`). The CI runner's wasm hash differs from the one built locally on Windows (docs/local-deploy-test-2026-12-19.md), so wasm bytes are not claimed to be platform-reproducible; the deployed contracts are the ones listed above.
 
 ## What's new — "Apa yang baru"
 

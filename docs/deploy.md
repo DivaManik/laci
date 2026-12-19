@@ -1,4 +1,4 @@
-# Deploy notes (NOT executed)
+# Deploy notes (not executed on a public host; production mode verified locally)
 
 > **Status:** these configs are prepared but **nothing has been deployed**. The owner decided to test locally first (see [`local-deploy-test-2026-12-19.md`](local-deploy-test-2026-12-19.md)). `apps/web/vercel.json` and `apps/backend/Dockerfile` have **not been run on a real Vercel/Docker host**: there is no Docker on the dev machine and no deploy was made. Treat them as a starting point and expect to adjust.
 
@@ -44,3 +44,23 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 1. Deploy the backend with the env above; check `/health` (`rpc_ok: true`, `lag_ledgers` < 10) and `/config`.
 2. Deploy the web with `NEXT_PUBLIC_API_URL` = backend URL; set the backend's `PUBLIC_BASE_URL` to the web URL and restart it.
 3. Open the web, paste the API key, create an invoice, pay it (wallet only if gate G5 passed; otherwise the labelled fallback).
+
+## 4. Production mode verified locally (`scripts/prod-smoke.ts`)
+Without any hosting account, the production build and a production-mode backend were run on this machine (2026-12-19): the backend with plain Node (`node --import tsx apps/backend/src/index.ts`, `NODE_ENV=production`, `LACI_ENV_FILE=none` so no `.env` is read — everything comes from the process env, like on a host), the web with `next build` + `next start`. Result: **12/12 checks passed** — `/health` ok, `/config` has demo-pay off and no secret patterns, private endpoints give 401 without the key and 200 on `/auth/check` with it, an invoice's `pay_url` uses `PUBLIC_BASE_URL`, `/`, `/invoices`, `/settings`, `/pay/<id>` return 200 from `next start`, the public pay page shows amount + W-address, and no demo-pay button exists. The smoke is read-only on chain (it creates one invoice in its own DB and signs nothing). Rerun: `pnpm tsx scripts/prod-smoke.ts` (ports 8798/3198; `SMOKE_API_PORT`/`SMOKE_WEB_PORT`). **Not verified:** the Dockerfile, Vercel, and any real host/TLS/CORS setup.
+
+## 5. Step-by-step (1-to-1) once you have the accounts
+**A. Backend (any VM/container host with a persistent disk)**
+1. Create a service from this repo (root = repo root). Either Dockerfile `apps/backend/Dockerfile`, or Node ≥ 22.12 with build `pnpm install --frozen-lockfile` and start `pnpm exec tsx apps/backend/src/index.ts`.
+2. Add a persistent volume, mount at `/data`; set `DB_PATH=/data/app.db`.
+3. Set env from the table above. Set `LACI_ENV_FILE=none`. Take `TREASURY_ID`, `INDEXER_START_LEDGER` from `docs/deployments.testnet.json` (current treasury); `OWNER_PUBLIC` = the owner's public `G…`; pick a long random `MERCHANT_API_KEY`; set `KEEPER_SECRET` as a host secret; `DEMO_PAY_ENABLED=0`; leave `OWNER_SECRET` unset. Set `PUBLIC_BASE_URL` after step B.
+4. Run exactly one instance, expose port `8787` over HTTPS, health check `/health`.
+5. Check `https://<backend>/health` → `rpc_ok: true`, `lag_ledgers` small.
+
+**B. Web (Vercel)**
+1. Import the repo; **Root Directory** = `apps/web` (config in `apps/web/vercel.json`).
+2. Env var `NEXT_PUBLIC_API_URL` = `https://<backend>` (Production and Preview).
+3. Deploy; note the URL.
+4. Set the backend's `PUBLIC_BASE_URL` to that URL and restart the backend.
+5. Open the site → paste the API key (it is checked against `/auth/check`) → create an invoice → open its `/pay/<id>` link on a phone.
+
+**C. Owner wallet:** the connected Freighter must be the owner account (`OWNER_PUBLIC`) on Testnet; signing flows are still only verified for G5/T-WEB-03/T-WEB-04 (see `owner-wallet-test.md`).

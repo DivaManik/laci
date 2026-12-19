@@ -150,6 +150,7 @@ Semua dijalankan ulang berurutan setelah perubahan terakhir (testnet nyata, trea
 | `scripts/feature-test.ts` | LULUS — 31/31 (termasuk S-13 `/auth/check`) |
 | E2E Kopi Nusantara `--runs=2` | LULUS — Run 1 dan Run 2 PASS (`docs/e2e-run-2026-12-19-final.md`) |
 | `scripts/prod-smoke.ts` (backend Node produksi + `next build`/`next start`) | LULUS — 12/12 |
+| GitHub CI (job `contracts` dengan fmt+clippy, job `typescript` dengan lint) | LULUS — https://github.com/DivaManik/laci/actions/runs/50454092186 |
 
 Diperbaiki dalam putaran ini: ESLint/rustfmt/clippy dipasang + di CI; satu bug di skrip E2E (ditemukan lint); gerbang API key memvalidasi lewat `/auth/check`; istilah status refund `done`; README/AGENTS/dev-notes diperbarui (jumlah tes, perintah lint).
 

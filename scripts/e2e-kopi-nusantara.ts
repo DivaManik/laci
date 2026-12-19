@@ -22,7 +22,7 @@ const KEY = process.env.MERCHANT_API_KEY!;
 const KEEPER_MS = 5000;
 const runs = Number((process.argv.find((a) => a.startsWith("--runs=")) ?? "--runs=1").split("=")[1]);
 const date = new Date().toISOString().slice(0, 10);
-const REPORT = new URL(`../docs/e2e-run-${date}.md`, import.meta.url);
+const REPORT = new URL(`../docs/${process.env.E2E_REPORT ?? `e2e-run-${date}.md`}`, import.meta.url); // E2E_REPORT=<file in docs/> to keep a separate report
 
 const owner = envKeypair("OWNER_SECRET"), payer = envKeypair("DEMO_PAYER_SECRET"), supplier = envKeypair("SUPPLIER_SECRET");
 const A = (s: string) => new Address(s).toScVal();
@@ -223,7 +223,7 @@ async function runOnce(n: number): Promise<string> {
     ...c.rows.map((r) => `| ${r.step} | ${r.check.replace(/\|/g, "/")} | ${r.ok ? "PASS" : "FAIL"} | ${r.detail.replace(/\|/g, "/")} |`), "",
     "| Step | Transaction |", "|---|---|", ...c.txs.map((t) => `| ${t.step} | ${t.what} — ${link(t.hash)} |`), "",
   ].filter((l) => l !== undefined).join("\n");
-  const head = existsSync(REPORT) ? readFileSync(REPORT, "utf8") : `# E2E Kopi Nusantara — ${date} (testnet, real transactions)\n\nScript: \`scripts/e2e-kopi-nusantara.ts\` (spec 12.1). Each run deploys a fresh treasury and starts from an EMPTY database.\n\n> 🧪 Payments come from the **demo payer script** (a plain Stellar key, not a wallet): gate G5 (wallet signing for W-addresses) is **not verified**. Refund, withdraw and set_params are signed by the owner key inside the script from the backend's unsigned XDR (each XDR is decoded and asserted first: source = owner, unsigned, one call on the treasury); no browser wallet is involved. No other mocks: the DeFindex vault, USDC SAC and treasury contract are the real testnet ones.\n\nTiming notes: "paid ≤ 15 s" is measured from when the script's own tx-confirmation polling returned (so 0.0 s = the indexer had already ingested it by then); the sweep time is measured from the invoice being paid. Run 1 of the earlier pre-fix attempt is kept in docs/e2e-prefix-attempt-2026-12-18.md.\n\n`;
+  const head = existsSync(REPORT) ? readFileSync(REPORT, "utf8") : `# E2E Kopi Nusantara — ${date} (testnet, real transactions)\n\nScript: \`scripts/e2e-kopi-nusantara.ts\` (spec 12.1). Each run deploys a fresh treasury and starts from an EMPTY database.\n\n> 🧪 Payments come from the **demo payer script** (a plain Stellar key, not a wallet): wallet signing of W-address transfers was tested separately by the owner (G5 passed with Freighter on 2026-12-19, `docs/gates.md`), not by this script. Refund, withdraw and set_params are signed by the owner key inside the script from the backend's unsigned XDR (each XDR is decoded and asserted first: source = owner, unsigned, one call on the treasury); no browser wallet is involved. No other mocks: the DeFindex vault, USDC SAC and treasury contract are the real testnet ones.\n\nTiming notes: "paid ≤ 15 s" is measured from when the script's own tx-confirmation polling returned (so 0.0 s = the indexer had already ingested it by then); the sweep time is measured from the invoice being paid. Run 1 of the earlier pre-fix attempt is kept in docs/e2e-prefix-attempt-2026-12-18.md.\n\n`;
   writeFileSync(REPORT, head + md + "\n");
   console.log(`RUN ${n}: ${ok ? "PASS" : "FAIL"}`);
   return ok ? "PASS" : "FAIL";

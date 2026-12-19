@@ -337,6 +337,146 @@
       "deployed_at": "2026-12-19T01:26:16.396Z",
       "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)",
       "status": "e2e"
+    },
+    {
+      "treasury_id": "CDS2O5YDGPYDWFBYSEA37FW3KKJCJUI6TRQ57FUU7ZVIWWYCGGXH7EIJ",
+      "deploy_tx": "849ac7f6a7ecdc2239ebf9d7132764ab4b08f6f922088217466783a66aaa7607",
+      "start_ledger": 6325153,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:03:52.354Z",
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "test"
+    },
+    {
+      "treasury_id": "CA7ECVRYKHUD35LRUWASZ2F7YB73QQ6RQUS3YYSEJNHRTWABVNZU3HM3",
+      "deploy_tx": "fe85397b0021b69f3824a3e6512940bfac524ba3e86da1f1cbe92ec11b84d2e9",
+      "start_ledger": 6325176,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:05:45.565Z",
+      "note": "feature tests (scripts/feature-test.ts)",
+      "status": "test"
+    },
+    {
+      "treasury_id": "CCSSFVCC6MJ4OJVJYLFUZDVUSVADKAZKGLZ6LJOPZN2TR2V7XUCF5WG5",
+      "deploy_tx": "d7b9ca17b6279df944480e58a3560559adbd7552e682120151a69a84635296af",
+      "start_ledger": 6325205,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:08:05.639Z",
+      "note": "feature tests (scripts/feature-test.ts)",
+      "status": "test"
+    },
+    {
+      "treasury_id": "CCP64W2ZF3RYFXOXIWEV5V5NGMOZEAR3DUPIECC3FEZDAWONLC6TL4D6",
+      "deploy_tx": "0f67a19916adc4c22348ff6013ffabcbff82331af0baab10bcc96e1a24d8d023",
+      "start_ledger": 6325264,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:13:05.457Z",
+      "note": "web tests (scripts/web-test.ts)",
+      "status": "test"
+    },
+    {
+      "treasury_id": "CDCXTF2EJJ44AECUGPH72FMF6MDYVU3VYONSNHUECFVS35A5PI4LWTUG",
+      "deploy_tx": "4f21f01afef78d7b6bb16216f381ada8853b60bfd505e4a0905f3b91bfe55a5f",
+      "start_ledger": 6325317,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:17:31.532Z",
+      "note": "feature tests (scripts/feature-test.ts)",
+      "status": "test"
+    },
+    {
+      "treasury_id": "CAGWE7EGPN5VRQMG5GWV4HCDGHYRLKFYCA4K5ORAMMCNQQBKYKTA3KZW",
+      "deploy_tx": "a9fc784f883ef7c8e8c9cbda3062c3258da28c112f1f78d4d9db753179083651",
+      "start_ledger": 6325374,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:22:16.928Z",
+      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CAOOWVZDXID3WFLIRGPCI5Q7YW7N4ZNEIHLPRT7CXDXVZ2TQ5MUBVT6T",
+      "deploy_tx": "9e68e5b2f5d1353cbe8e7f700c2d72045a5e5c762511f4fce199a64f8efc3cb6",
+      "start_ledger": 6325426,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T03:26:35.516Z",
+      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)",
+      "status": "e2e"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",

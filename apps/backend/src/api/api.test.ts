@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Address, Transaction, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { buildApp } from "./routes.js";
 import { ingestEvents } from "../indexer/ingest.js";
@@ -119,6 +119,11 @@ describe("web support endpoints", () => {
     expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: "nope", amount: "5" } })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: PAYER, amount: "0" } })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/demo/pay/1001" })).statusCode).toBe(404);
+  });
+  it("GET /auth/check: 200 with the right key, 401 with a wrong/empty/missing key (web login gate)", async () => {
+    const { app } = await setup();
+    expect((await app.inject({ method: "GET", url: "/auth/check", headers: H })).json()).toEqual({ ok: true });
+    for (const h of [{}, { "x-api-key": "" }, { "x-api-key": "nope" }]) expect((await app.inject({ method: "GET", url: "/auth/check", headers: h })).statusCode).toBe(401);
   });
   it("owner-action XDR that fails in simulation (e.g. withdraw more than held) -> 422 simulation_failed, not 500", async () => {
     const { app, chain } = await setup();

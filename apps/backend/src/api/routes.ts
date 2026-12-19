@@ -75,6 +75,9 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
   app.register(async (priv) => {
     priv.addHook("onRequest", guard);
 
+    /** Cheap key check for the web login gate (no chain/DB access): 200 with a valid x-api-key, else 401 from the guard. */
+    priv.get("/auth/check", async () => ({ ok: true }));
+
     priv.post("/invoices", async (req, reply) => {
       const body = CreateInvoice.safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: "bad_request", detail: body.error.issues });

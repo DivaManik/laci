@@ -1,6 +1,7 @@
 // Single process: API + indexer (+ keeper in D5). Secrets only from env/.env.
 import { config as loadEnv } from "dotenv";
-loadEnv({ path: new URL("../../../.env", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") });
+// LACI_ENV_FILE=none -> do not read any .env file (hosted deployments / production smoke test: configuration comes only from the real environment)
+if (process.env.LACI_ENV_FILE !== "none") loadEnv({ path: process.env.LACI_ENV_FILE ?? new URL("../../../.env", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") });
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/migrate.js";
 import { upsertMerchant, recomputeOpenInvoices } from "./db/repo.js";

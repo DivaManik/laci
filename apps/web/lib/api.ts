@@ -29,6 +29,14 @@ export interface TreasuryView {
 }
 export interface ActivityItem { source: "payment" | "treasury" | "keeper"; id: string; ts: number; tx_hash: string | null; amount: string | null; detail: string; reason: string | null; ref: string | null; data_json: string | null }
 
+/** Validate an API key against the backend without storing it: "ok" | "invalid" (401) | "unreachable" (network / server error). */
+export async function checkKey(key: string): Promise<"ok" | "invalid" | "unreachable"> {
+  try {
+    const r = await fetch(`${API}/auth/check`, { headers: { "x-api-key": key }, cache: "no-store" });
+    return r.ok ? "ok" : r.status === 401 ? "invalid" : "unreachable";
+  } catch { return "unreachable"; }
+}
+
 export const api = {
   config: () => req<Config>("/config"),
   health: () => req<{ rpc_ok: boolean; last_indexed_ledger: number; lag_ledgers: number; keeper_state: string; last_keeper_run: { ts: number; decision: string; ok: boolean } | null }>("/health"),

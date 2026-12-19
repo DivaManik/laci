@@ -87,6 +87,8 @@ async function main() {
   const pub = await Promise.all([http("/health", { key: null }), http("/config", { key: null }), http("/pay/999999", { key: null })]);
   check("S-03", "public endpoints stay public (/health 200, /config 200, /pay/<unknown> 404, not 401)", pub[0].status === 200 && pub[1].status === 200 && pub[2].status === 404, pub.map((r) => r.status).join("/"));
   check("S-04", "demo-pay endpoint is disabled by default (DEMO_PAY_ENABLED=0 -> 404)", (await http("/demo/pay/1001", { key: null, method: "POST", body: {} })).status === 404);
+  const ac = [await http("/auth/check"), await http("/auth/check", { key: null }), await http("/auth/check", { key: "wrong" })];
+  check("S-13", "login-gate endpoint /auth/check: 200 with the right key, 401 with none / wrong key", ac[0].status === 200 && ac[1].status === 401 && ac[2].status === 401, ac.map((r) => r.status).join("/"));
   const inv0 = await mk("100", "S-05 probe"); // also gives the public pay view something to show
   const bodies = [await http("/health", { key: null }), await http("/config", { key: null }), await http(`/pay/${inv0.id}`, { key: null }), await http("/invoices"), await http(`/invoices/${inv0.id}`), await http("/treasury"), await http("/activity?limit=300"),
     await http("/invoices", { key: "bad" }), await http("/pay/zzz", { key: null }), await http("/tx/submit", { method: "POST", body: { xdr: "not-xdr-not-xdr" } })];

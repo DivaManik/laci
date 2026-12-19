@@ -109,20 +109,34 @@ test.describe("feature tests (per page, no wallet)", () => {
     for (const t of ["save-params", "toggle-pause", "withdraw-btn"]) await expect(page.getByTestId(t)).toBeVisible();
   });
 
-  test("F-UI-05 API key: empty -> login gate; wrong -> error shown, no data leaked; correct -> works", async ({ page }) => {
+  test("F-UI-05 API key gate: empty/wrong key rejected with a clear message and NOT stored; correct key stored and works", async ({ page }) => {
     await page.goto("/"); await page.evaluate(() => localStorage.clear()); await page.goto("/");
     await expect(page.getByTestId("apikey-gate")).toBeVisible();
     await expect(page.getByTestId("bal-op")).toHaveCount(0);
-    await page.getByTestId("apikey-input").fill("wrong-key-123");
+    await page.getByTestId("apikey-save").click();                                   // empty
+    await expect(page.getByTestId("apikey-error")).toContainText("kosong");
+    await page.getByTestId("apikey-input").fill("wrong-key-123");                    // wrong
     await page.getByTestId("apikey-save").click();
-    await expect(page.getByTestId("error")).toContainText("401");
-    await expect(page.getByTestId("bal-op")).toHaveCount(0);
-    await page.goto("/invoices");
-    await expect(page.getByTestId("invoice-row")).toHaveCount(0);
-    await expect(page.getByText(/401/)).toBeVisible();
-    await page.evaluate((k) => localStorage.setItem("laci_api_key", k), KEY);
-    await page.goto("/");
+    await expect(page.getByTestId("apikey-error")).toContainText("salah");
+    expect(await page.evaluate(() => localStorage.getItem("laci_api_key"))).toBeNull();   // wrong key is not saved
+    await expect(page.getByTestId("apikey-gate")).toBeVisible(); await expect(page.getByTestId("bal-op")).toHaveCount(0);
+    await page.getByTestId("apikey-input").fill(KEY);                                // correct
+    await page.getByTestId("apikey-save").click();
     await expect(page.getByTestId("bal-op")).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("laci_api_key"))).toBe(KEY);
+    await page.goto("/invoices");
+    await expect(page.getByTestId("invoice-table")).toBeVisible();
+  });
+
+  test("F-UI-05b stale stored key (rotated) -> removed and the gate explains why; unreachable backend -> distinct message", async ({ page }) => {
+    await page.goto("/"); await page.evaluate(() => localStorage.setItem("laci_api_key", "stale-key-999")); await page.goto("/invoices");
+    await expect(page.getByTestId("apikey-error")).toContainText("tidak valid");
+    expect(await page.evaluate(() => localStorage.getItem("laci_api_key"))).toBeNull();
+    await expect(page.getByTestId("invoice-row")).toHaveCount(0);
+    await page.route("**/auth/check", (r) => r.abort());
+    await page.getByTestId("apikey-input").fill(KEY); await page.getByTestId("apikey-save").click();
+    await expect(page.getByTestId("apikey-error")).toContainText("tidak dapat dihubungi");
+    expect(await page.evaluate(() => localStorage.getItem("laci_api_key"))).toBeNull();
   });
 
   test("F-UI-06 partial payment: partial -> remaining shown -> paid after the rest", async ({ page, request }) => {

@@ -40,3 +40,13 @@ pnpm typecheck                                   # shared + backend + web
 pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # fresh treasury + EMPTY DB each run; real testnet; ~4.5 min/run; appends to docs/e2e-run-<date>.md
 ```
 Needs ≈ 2.8k test USDC at the owner (payer is topped up from the owner; `recycle.ts` returns everything at the end) and a supplier USDC trustline. Backend runs on :8788. Finding from the first attempt (indexer stored vault→treasury pulls as "unmatched") → fixed, T-IDX-09; see `docs/e2e-prefix-attempt-2026-12-18.md`.
+
+## One-command local run (D10)
+```
+pnpm setup:local     # idempotent: .env, keys + friendbot, test USDC (Blend faucet), build wasm, deploy treasury -> .env
+pnpm dev:all         # backend :8787 + web :3000 (next dev); --prod = build+start; --no-demo-pay = disable 🧪 endpoint
+```
+- On this Windows machine export `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` and put `~/.cargo/bin` on PATH before `setup:local` (the `stellar` CLI is found at `E:/Hackaton/tools/stellar-cli` automatically; elsewhere use `STELLAR_BIN`).
+- Deploy takes the source account from `OWNER_SECRET` (env `STELLAR_ACCOUNT`), so no `stellar keys add` identity is needed.
+- Backend-down test: `pnpm tsx scripts/demo-payer.ts <id> <amount>` works with the API stopped (computes the W-address from `TREASURY_ID`).
+- Evidence of a clean-clone run: `docs/local-deploy-test-2026-12-19.md`. Deploy configs (not executed): `docs/deploy.md`.

@@ -101,7 +101,7 @@ pnpm dev:all                                   # 4  backend :8787 (API + indexer
 pnpm tsx scripts/demo-payer.ts 1001            # 6  🧪 pay it from the demo payer script (or use the on-page 🧪 button)
 ```
 
-Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (750 USDC with the default preset), the keeper's reason appear in *Aktivitas*. Secrets live only in the gitignored `.env`. `pnpm dev:all --prod` runs the production build of the web app; `--no-demo-pay` turns the 🧪 demo-pay endpoint off. Deployment configs (not run): [`docs/deploy.md`](docs/deploy.md). A real local run with evidence: [`docs/local-deploy-test-2026-12-18.md`](docs/local-deploy-test-2026-12-18.md).
+Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (750 USDC with the default preset), the keeper's reason appear in *Aktivitas*. Secrets live only in the gitignored `.env`. `pnpm dev:all --prod` runs the production build of the web app; `--no-demo-pay` turns the 🧪 demo-pay endpoint off. Deployment configs (not run): [`docs/deploy.md`](docs/deploy.md). A real local run with evidence: [`docs/local-deploy-test-2026-12-19.md`](docs/local-deploy-test-2026-12-19.md).
 
 Tests:
 

@@ -1,5 +1,8 @@
+import { fileURLToPath } from "node:url";
+
 /** @type {import('next').NextConfig} */
 export default {
+  outputFileTracingRoot: fileURLToPath(new URL("../../", import.meta.url)), // monorepo root (also silences the "multiple lockfiles" warning)
   transpilePackages: ["@laci/shared"],
   reactStrictMode: true,
   eslint: { ignoreDuringBuilds: true },

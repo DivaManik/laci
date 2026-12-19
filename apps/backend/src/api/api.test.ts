@@ -3,7 +3,7 @@ import { Address, Transaction, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { buildApp } from "./routes.js";
 import { ingestEvents } from "../indexer/ingest.js";
 import { FakeChain, freshDb, testCfg, transferEvent, OWNER, PAYER, TREASURY, USDC, U, T0 } from "../testkit.js";
-import { decodeW } from "@laci/shared";
+import { decodeW, encodeW } from "@laci/shared";
 
 const H = { "x-api-key": "test-api-key-123" };
 async function setup() {
@@ -22,6 +22,7 @@ describe("invoices API", () => {
     expect(bodies.map((b) => b.id)).toEqual([1001, 1002, 1003]);
     expect(new Set(bodies.map((b) => b.w_address)).size).toBe(3);
     bodies.forEach((b) => expect(decodeW(b.w_address)).toEqual({ contractId: TREASURY, id: BigInt(b.id) }));
+    bodies.forEach((b) => expect(b.w_address).toBe(encodeW(TREASURY, BigInt(b.id)))); // offline demo-payer relies on this (spec 12.2)
     expect(bodies[0].pay_url).toBe("http://localhost:3000/pay/1001"); expect(bodies[0].qr_png_data_url).toMatch(/^data:image\/png;base64,/);
   });
   it.each([["0"], ["-5"], ["abc"], ["1.00000001"], [""], ["1e3"]])("T-INV-03 bad amount %j -> 400", async (a) => {

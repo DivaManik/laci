@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+**/node_modules
+target
+data
+.env
+.env.*
+!.env.example
+apps/web/.next
+test-results
+playwright-report
+*.db
+*.db-wal
+*.db-shm

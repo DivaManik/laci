@@ -1,5 +1,5 @@
 // G2 addendum: verify the getEvents topic filter planned for the indexer (spec 8.3) matches the muxed transfer event.
-import { Address, xdr, nativeToScVal } from "@stellar/stellar-sdk";
+import { Address, xdr } from "@stellar/stellar-sdk";
 import { RPC_URL, log } from "./_common.js";
 const j = JSON.parse((await import("node:fs")).readFileSync(new URL("../../docs/gates/g2-event.json", import.meta.url), "utf8"));
 const USDC = process.env.USDC_SAC!;

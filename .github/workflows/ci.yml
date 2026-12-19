@@ -14,7 +14,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32v1-none
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Rust format (cargo fmt --check)
+        run: cargo fmt --all --check
+      - name: Rust lint (clippy, warnings are errors)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Unit tests (T-C-01..20)
         run: cargo test -p treasury -p mock-vault --locked
       # soroban-sdk 30 refuses plain `cargo build` for contracts: it must be built with stellar-cli >= 30 (pinned, official release binary).
@@ -43,8 +48,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Typecheck (shared, backend, web)
+      - name: Typecheck (shared, backend, web, scripts)
         run: pnpm typecheck
+      - name: Lint (ESLint, warnings are errors)
+        run: pnpm lint
       - name: Unit + integration tests (shared, backend, web lib)
         run: pnpm test
       - name: Build web

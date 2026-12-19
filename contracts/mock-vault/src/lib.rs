@@ -4,6 +4,7 @@
 //!  * single asset, share token, shares minted pro-rata to managed funds (price per share != 1 once yield exists)
 //!  * `deposit` pulls USDC with `asset.transfer(from -> vault)` (needs `from` auth, like the real vault)
 //!  * all divisions floor (rounding can lose 1 stroop)
+//!
 //! "Yield" is simulated in tests by minting extra asset directly to the vault address.
 #![no_std]
 use soroban_sdk::{contract, contractimpl, contracttype, token, vec, Address, Env, Vec};
@@ -56,30 +57,55 @@ impl MockVault {
         amounts_min: Vec<i128>,
         from: Address,
         _invest: bool,
-    ) -> (Vec<i128>, i128, Option<Vec<Option<AssetInvestmentAllocation>>>) {
+    ) -> (
+        Vec<i128>,
+        i128,
+        Option<Vec<Option<AssetInvestmentAllocation>>>,
+    ) {
         from.require_auth();
         let amount = amounts_desired.get(0).unwrap();
         assert!(amount > 0, "mock: amount");
         assert!(amount >= amounts_min.get(0).unwrap(), "mock: min");
         let ta = total_assets(&e);
         let s = supply(&e);
-        let shares = if s == 0 || ta == 0 { amount } else { amount * s / ta };
+        let shares = if s == 0 || ta == 0 {
+            amount
+        } else {
+            amount * s / ta
+        };
         assert!(shares > 0, "mock: shares");
-        token::Client::new(&e, &asset(&e)).transfer(&from, &e.current_contract_address(), &amount);
+        token::Client::new(&e, &asset(&e)).transfer(&from, e.current_contract_address(), &amount);
         e.storage().instance().set(&Key::Supply, &(s + shares));
-        let b: i128 = e.storage().persistent().get(&Key::Bal(from.clone())).unwrap_or(0);
+        let b: i128 = e
+            .storage()
+            .persistent()
+            .get(&Key::Bal(from.clone()))
+            .unwrap_or(0);
         e.storage().persistent().set(&Key::Bal(from), &(b + shares));
         (vec![&e, amount], shares, None)
     }
 
-    pub fn withdraw(e: Env, withdraw_shares: i128, min_amounts_out: Vec<i128>, from: Address) -> Vec<i128> {
+    pub fn withdraw(
+        e: Env,
+        withdraw_shares: i128,
+        min_amounts_out: Vec<i128>,
+        from: Address,
+    ) -> Vec<i128> {
         from.require_auth();
-        let b: i128 = e.storage().persistent().get(&Key::Bal(from.clone())).unwrap_or(0);
+        let b: i128 = e
+            .storage()
+            .persistent()
+            .get(&Key::Bal(from.clone()))
+            .unwrap_or(0);
         assert!(withdraw_shares > 0 && withdraw_shares <= b, "mock: shares");
         let out = withdraw_shares * total_assets(&e) / supply(&e);
         assert!(out >= min_amounts_out.get(0).unwrap(), "mock: min out");
-        e.storage().persistent().set(&Key::Bal(from.clone()), &(b - withdraw_shares));
-        e.storage().instance().set(&Key::Supply, &(supply(&e) - withdraw_shares));
+        e.storage()
+            .persistent()
+            .set(&Key::Bal(from.clone()), &(b - withdraw_shares));
+        e.storage()
+            .instance()
+            .set(&Key::Supply, &(supply(&e) - withdraw_shares));
         token::Client::new(&e, &asset(&e)).transfer(&e.current_contract_address(), &from, &out);
         vec![&e, out]
     }
@@ -94,7 +120,11 @@ impl MockVault {
 
     pub fn get_asset_amounts_per_shares(e: Env, vault_shares: i128) -> Vec<i128> {
         let s = supply(&e);
-        let v = if s == 0 { 0 } else { vault_shares * total_assets(&e) / s };
+        let v = if s == 0 {
+            0
+        } else {
+            vault_shares * total_assets(&e) / s
+        };
         vec![&e, v]
     }
 }

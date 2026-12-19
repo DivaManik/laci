@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "types": ["node"], "skipLibCheck": true },
+  "include": ["scripts/**/*.ts", "apps/web/e2e/**/*.ts", "playwright.config.ts"]
+}

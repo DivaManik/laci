@@ -1,7 +1,7 @@
 // Shared helpers for gate scripts. Reads secrets ONLY from .env (gitignored). Never prints secrets.
 import "dotenv/config";
-import { Keypair, rpc, Networks, TransactionBuilder, Operation, Account, xdr, Address, scValToNative, nativeToScVal, Contract } from "@stellar/stellar-sdk";
-import { writeFileSync, readFileSync, existsSync, appendFileSync } from "node:fs";
+import { Keypair, rpc, Networks, TransactionBuilder, Operation, xdr, Address, scValToNative, nativeToScVal, Contract } from "@stellar/stellar-sdk";
+import { appendFileSync } from "node:fs";
 
 export const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 export const PASSPHRASE = Networks.TESTNET;
@@ -15,7 +15,7 @@ export function envKeypair(name: string): Keypair {
 }
 
 /** Build, simulate, prepare, sign, send and wait for a single-op contract call. Returns {hash, ledger, returnValue}. */
-export async function invoke(kp: Keypair, contractId: string, fn: string, args: xdr.ScVal[], opts: { extraSigners?: Keypair[]; auth?: boolean } = {}) {
+export async function invoke(kp: Keypair, contractId: string, fn: string, args: xdr.ScVal[], _opts: { extraSigners?: Keypair[]; auth?: boolean } = {}) {
   const acct = await server.getAccount(kp.publicKey());
   const tx = new TransactionBuilder(acct, { fee: "1000000", networkPassphrase: PASSPHRASE })
     .addOperation(new Contract(contractId).call(fn, ...args))

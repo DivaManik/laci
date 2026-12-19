@@ -47,17 +47,29 @@ pub fn decide(p: &Params, op: i128, v: i128) -> Action {
     if op > p.sweep_above {
         let mut x = op - p.target_op;
         if p.max_in_vault > 0 {
-            let room = if p.max_in_vault > v { p.max_in_vault - v } else { 0 };
+            let room = if p.max_in_vault > v {
+                p.max_in_vault - v
+            } else {
+                0
+            };
             if room < x {
                 x = room;
             }
         }
-        return if x >= p.min_action { Action::Sweep(x) } else { Action::None };
+        return if x >= p.min_action {
+            Action::Sweep(x)
+        } else {
+            Action::None
+        };
     }
     if op < p.refill_below {
         let need = p.target_op - op;
         let x = if need < v { need } else { v };
-        return if x >= p.min_action { Action::Refill(x) } else { Action::None };
+        return if x >= p.min_action {
+            Action::Refill(x)
+        } else {
+            Action::None
+        };
     }
     Action::None
 }

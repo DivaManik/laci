@@ -16,7 +16,13 @@ fn usd(n: i128) -> i128 {
 
 /// "Seimbang", W = 500: target 500, refill < 250, sweep > 750, min_action 10 (spec 7.10).
 fn balanced() -> Params {
-    Params { target_op: usd(500), refill_below: usd(250), sweep_above: usd(750), min_action: usd(10), max_in_vault: 0 }
+    Params {
+        target_op: usd(500),
+        refill_below: usd(250),
+        sweep_above: usd(750),
+        min_action: usd(10),
+        max_in_vault: 0,
+    }
 }
 
 struct Ctx<'a> {
@@ -36,7 +42,10 @@ fn setup_with<'a>(p: Params) -> Ctx<'a> {
     let sac_contract = env.register_stellar_asset_contract_v2(admin);
     let usdc_addr = sac_contract.address();
     let vault = env.register(MockVault, (usdc_addr.clone(),));
-    let id = env.register(Treasury, (owner.clone(), usdc_addr.clone(), vault.clone(), p));
+    let id = env.register(
+        Treasury,
+        (owner.clone(), usdc_addr.clone(), vault.clone(), p),
+    );
     Ctx {
         sac: StellarAssetClient::new(&env, &usdc_addr),
         usdc: TokenClient::new(&env, &usdc_addr),
@@ -80,7 +89,13 @@ fn last_event(env: &Env) -> (std::string::String, Option<u64>) {
         xdr::ScVal::Symbol(s) => std::string::String::from_utf8(s.0.to_vec()).unwrap(),
         other => panic!("topic0 not symbol: {other:?}"),
     };
-    let id = b.topics.get(1).and_then(|t| if let xdr::ScVal::U64(n) = t { Some(*n) } else { None });
+    let id = b.topics.get(1).and_then(|t| {
+        if let xdr::ScVal::U64(n) = t {
+            Some(*n)
+        } else {
+            None
+        }
+    });
     (sym, id)
 }
 
@@ -99,23 +114,37 @@ fn t_c_01_constructor_valid_params() {
         }
     );
     assert_eq!(c.t.owner(), c.owner);
-    assert_eq!(c.bal(), Balances { op: 0, vault_shares: 0, vault_value: 0, total: 0 });
+    assert_eq!(
+        c.bal(),
+        Balances {
+            op: 0,
+            vault_shares: 0,
+            vault_value: 0,
+            total: 0
+        }
+    );
 }
 
 fn p(target: i128, refill: i128, sweep: i128, min: i128, max: i128) -> Params {
-    Params { target_op: target, refill_below: refill, sweep_above: sweep, min_action: min, max_in_vault: max }
+    Params {
+        target_op: target,
+        refill_below: refill,
+        sweep_above: sweep,
+        min_action: min,
+        max_in_vault: max,
+    }
 }
 
 #[test]
 fn t_c_02_invalid_params_rejected() {
     let bad = [
-        p(usd(500), usd(500), usd(750), usd(10), 0),  // refill == target
-        p(usd(500), usd(600), usd(750), usd(10), 0),  // refill > target
-        p(usd(500), usd(250), usd(500), usd(10), 0),  // target == sweep
-        p(usd(500), usd(250), usd(400), usd(10), 0),  // target > sweep
-        p(usd(500), usd(250), usd(750), 0, 0),        // min_action = 0
-        p(usd(500), usd(250), usd(750), -1, 0),       // min_action < 0
-        p(usd(500), -1, usd(750), usd(10), 0),        // negative refill_below
+        p(usd(500), usd(500), usd(750), usd(10), 0), // refill == target
+        p(usd(500), usd(600), usd(750), usd(10), 0), // refill > target
+        p(usd(500), usd(250), usd(500), usd(10), 0), // target == sweep
+        p(usd(500), usd(250), usd(400), usd(10), 0), // target > sweep
+        p(usd(500), usd(250), usd(750), 0, 0),       // min_action = 0
+        p(usd(500), usd(250), usd(750), -1, 0),      // min_action < 0
+        p(usd(500), -1, usd(750), usd(10), 0),       // negative refill_below
         p(usd(500), usd(250), usd(750), usd(10), -1), // negative max_in_vault
     ];
     let c = setup();
@@ -123,11 +152,22 @@ fn t_c_02_invalid_params_rejected() {
         // pure validation
         assert_eq!(params::validate(b), Err(Error::InvalidParams), "case {i}");
         // constructor path
-        let args = (c.owner.clone(), c.usdc.address.clone(), c.vault.clone(), b.clone());
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.env.register(Treasury, args)));
+        let args = (
+            c.owner.clone(),
+            c.usdc.address.clone(),
+            c.vault.clone(),
+            b.clone(),
+        );
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            c.env.register(Treasury, args)
+        }));
         assert!(r.is_err(), "constructor accepted bad params, case {i}");
         // owner set_params path
-        assert_eq!(c.t.try_set_params(b), Err(Ok(Error::InvalidParams)), "case {i}");
+        assert_eq!(
+            c.t.try_set_params(b),
+            Err(Ok(Error::InvalidParams)),
+            "case {i}"
+        );
     }
     // refill_below = 0 is allowed
     assert!(params::validate(&p(usd(500), 0, usd(750), usd(10), 0)).is_ok());
@@ -183,8 +223,7 @@ fn t_c_06_preview_refill_100_with_1000_in_vault() {
     let c = setup();
     c.pay(usd(1500));
     c.t.sweep(); // op 500, vault 1000
-    let r = c.t.withdraw(&Address::generate(&c.env), &usd(400), &1);
-    let _ = r;
+    c.t.withdraw(&Address::generate(&c.env), &usd(400), &1);
     assert_eq!(c.bal().op, usd(100));
     assert_eq!(c.bal().vault_value, usd(1000));
     assert_eq!(c.t.preview(), Action::Refill(usd(400)));
@@ -209,7 +248,7 @@ fn t_c_08_action_below_min_action_ignored() {
     c2.pay(usd(1500));
     c2.t.sweep(); // vault 1000, op 500
     c2.t.withdraw(&Address::generate(&c2.env), &usd(500), &2); // op 0
-    // refill x = min(500, 1000) = 500 >= 10 -> Refill
+                                                               // refill x = min(500, 1000) = 500 >= 10 -> Refill
     assert_eq!(c2.t.preview(), Action::Refill(usd(500)));
     // tiny vault: vault 5 USDC < min_action -> None
     let c3 = setup();
@@ -257,7 +296,9 @@ fn t_c_11_refill_brings_op_to_target_within_tolerance() {
     c.yield_(usd(100)); // price per share > 1 (vault 1100 for 1000 deposited)
     c.t.withdraw(&Address::generate(&c.env), &usd(450), &7); // op 50
     assert_eq!(c.bal().op, usd(50));
-    let Action::Refill(x) = c.t.preview() else { panic!("expected refill") };
+    let Action::Refill(x) = c.t.preview() else {
+        panic!("expected refill")
+    };
     assert_eq!(x, usd(450)); // target 500 - op 50
     c.no_mock_auth(); // permissionless
     let got = c.t.refill();
@@ -330,7 +371,10 @@ fn t_c_15_withdraw_more_than_total_is_insufficient() {
     c.pay(usd(1500));
     c.t.sweep();
     let before = c.bal();
-    assert_eq!(c.t.try_withdraw(&Address::generate(&c.env), &(before.total + 1), &1), Err(Ok(Error::Insufficient)));
+    assert_eq!(
+        c.t.try_withdraw(&Address::generate(&c.env), &(before.total + 1), &1),
+        Err(Ok(Error::Insufficient))
+    );
     assert_eq!(c.bal(), before);
 }
 
@@ -343,7 +387,7 @@ fn t_c_16_withdraw_still_works_when_paused() {
     let to = Address::generate(&c.env);
     c.t.withdraw(&to, &usd(700), &1); // pulls 200 from the vault even though paused
     assert_eq!(c.usdc.balance(&to), usd(700));
-    assert_eq!(c.t.vault_withdraw_all() > 0, true); // emergency exit also allowed while paused
+    assert!(c.t.vault_withdraw_all() > 0); // emergency exit also allowed while paused
 }
 
 #[test]
@@ -406,7 +450,10 @@ fn extra_vault_withdraw_all_and_params_event() {
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         self.0 >> 33
     }
 }
@@ -453,7 +500,11 @@ fn t_c_20_property_conservation_over_200_random_steps() {
         let b = c.bal();
         let expected = total_in + yield_in - total_out;
         let tol = expected / 1000 + 3; // 0.1% + dust
-        assert!((b.total - expected).abs() <= tol, "step {step}: total={} expected={expected}", b.total);
+        assert!(
+            (b.total - expected).abs() <= tol,
+            "step {step}: total={} expected={expected}",
+            b.total
+        );
         assert!(b.op >= 0 && b.vault_value >= 0);
     }
 }

@@ -51,8 +51,8 @@ try { await bal(supplier.publicKey()); } catch {
   const t = new TransactionBuilder(acct, { fee: "10000", networkPassphrase: PASSPHRASE }).addOperation(Operation.changeTrust({ asset: new Asset("USDC", "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56") })).setTimeout(60).build();
   t.sign(supplier); const r = await submit(t); tx("0b supplier USDC trustline", r.hash, "changeTrust");
 }
-const supplier0 = await bal(supplier.publicKey());
-const payer0 = await bal(payer.publicKey());
+await bal(supplier.publicKey());
+await bal(payer.publicKey());
 
 // 1. payment of 1500 USDC to W(T, 1001)
 const W = wAddress(T, 1001n);

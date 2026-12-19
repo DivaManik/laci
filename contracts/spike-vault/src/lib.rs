@@ -3,8 +3,8 @@
 #![no_std]
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contractclient, contractimpl, contracttype, symbol_short, token, vec, Address, Env, IntoVal, Symbol,
-    Val, Vec,
+    contract, contractclient, contractimpl, contracttype, symbol_short, token, vec, Address, Env,
+    IntoVal, Symbol, Val, Vec,
 };
 
 #[contracttype]
@@ -31,8 +31,17 @@ pub trait DefindexVault {
         amounts_min: Vec<i128>,
         from: Address,
         invest: bool,
-    ) -> (Vec<i128>, i128, Option<Vec<Option<AssetInvestmentAllocation>>>);
-    fn withdraw(env: Env, withdraw_shares: i128, min_amounts_out: Vec<i128>, from: Address) -> Vec<i128>;
+    ) -> (
+        Vec<i128>,
+        i128,
+        Option<Vec<Option<AssetInvestmentAllocation>>>,
+    );
+    fn withdraw(
+        env: Env,
+        withdraw_shares: i128,
+        min_amounts_out: Vec<i128>,
+        from: Address,
+    ) -> Vec<i128>;
     fn balance(env: Env, id: Address) -> i128;
     fn get_asset_amounts_per_shares(env: Env, vault_shares: i128) -> Vec<i128>;
 }
@@ -65,7 +74,13 @@ impl SpikeVault {
 
     /// G3: deposit `amount` of `usdc` held by this contract into the DeFindex vault. Returns minted shares.
     /// `auth_to` = address the nested `usdc.transfer(self, auth_to, amount)` goes to (vault or strategy; found by G3).
-    pub fn vault_deposit(env: Env, vault: Address, usdc: Address, amount: i128, auth_to: Address) -> i128 {
+    pub fn vault_deposit(
+        env: Env,
+        vault: Address,
+        usdc: Address,
+        amount: i128,
+        auth_to: Address,
+    ) -> i128 {
         Self::owner(&env);
         let me = env.current_contract_address();
         env.authorize_as_current_contract(vec![

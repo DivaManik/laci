@@ -31,8 +31,17 @@ pub trait DefindexVault {
         amounts_min: Vec<i128>,
         from: Address,
         invest: bool,
-    ) -> (Vec<i128>, i128, Option<Vec<Option<AssetInvestmentAllocation>>>);
-    fn withdraw(env: Env, withdraw_shares: i128, min_amounts_out: Vec<i128>, from: Address) -> Vec<i128>;
+    ) -> (
+        Vec<i128>,
+        i128,
+        Option<Vec<Option<AssetInvestmentAllocation>>>,
+    );
+    fn withdraw(
+        env: Env,
+        withdraw_shares: i128,
+        min_amounts_out: Vec<i128>,
+        from: Address,
+    ) -> Vec<i128>;
     fn balance(env: Env, id: Address) -> i128;
     fn get_asset_amounts_per_shares(env: Env, vault_shares: i128) -> Vec<i128>;
 }
@@ -75,7 +84,13 @@ pub fn deposit(env: &Env, usdc: &Address, vault: &Address, x: i128) -> Result<i1
 
 /// Pull `need` USDC (asset stroops) out of the vault into this contract.
 /// `shares_owned`/`value` describe the current position. Returns (assets received, shares burned).
-pub fn pull(env: &Env, vault: &Address, need: i128, shares_owned: i128, value: i128) -> Result<(i128, i128), Error> {
+pub fn pull(
+    env: &Env,
+    vault: &Address,
+    need: i128,
+    shares_owned: i128,
+    value: i128,
+) -> Result<(i128, i128), Error> {
     if need <= 0 || shares_owned <= 0 || value <= 0 {
         return Err(Error::VaultError);
     }
@@ -93,7 +108,11 @@ pub fn pull(env: &Env, vault: &Address, need: i128, shares_owned: i128, value: i
     };
     let min_out = need.checked_mul(999).ok_or(Error::Overflow)? / 1000;
     let out = DefindexVaultClient::new(env, vault)
-        .withdraw(&shares, &vec![env, min_out], &env.current_contract_address())
+        .withdraw(
+            &shares,
+            &vec![env, min_out],
+            &env.current_contract_address(),
+        )
         .get(0)
         .unwrap_or(0);
     Ok((out, shares))

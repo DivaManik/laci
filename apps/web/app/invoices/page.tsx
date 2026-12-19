@@ -31,7 +31,7 @@ function Invoices() {
             {err && <p className="text-sm text-rose-700 sm:col-span-3" data-testid="create-error">{String(err)}</p>}
           </div>) : (
             <div className="flex flex-col items-start gap-4 sm:flex-row" data-testid="created">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+              { }
               <img src={created.qr_png_data_url} alt={`QR invoice ${created.id}`} className="h-40 w-40" data-testid="qr" />
               <div className="space-y-2 text-sm">
                 <p>Invoice <b>#{created.id}</b> dibuat. QR membuka halaman bayar:</p>

@@ -2,11 +2,10 @@
 // Path used: Blend's official testnet faucet (same endpoint the Blend UI uses) returns a tx envelope
 // (changeTrust + issuer payment). We DECODE and print it, check it only touches our account, sign it, submit it.
 // Usage: tsx scripts/gates/g4-fund.ts [ROLE_PUBLIC_VAR ...]   (default: OWNER_PUBLIC DEMO_PAYER_PUBLIC)
-import { Transaction, Keypair, Networks } from "@stellar/stellar-sdk";
+import { Transaction, Keypair } from "@stellar/stellar-sdk";
 import { envKeypair, log, server, PASSPHRASE, submit } from "./_common.js";
 
 const FAUCET = process.env.BLEND_FAUCET_URL ?? "https://ewqw4hx7oa.execute-api.us-east-1.amazonaws.com";
-const ISSUER = "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56";
 const roles = process.argv.slice(2).length ? process.argv.slice(2) : ["OWNER", "DEMO_PAYER"];
 
 for (const role of roles) {

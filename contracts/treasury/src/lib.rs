@@ -49,7 +49,9 @@ fn get<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(e: &Env, k: &Key) -> T
 }
 
 fn bump(e: &Env) {
-    e.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+    e.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 fn require_owner(e: &Env) -> Address {
@@ -73,7 +75,12 @@ fn read_balances(e: &Env) -> Balances {
     let op = usdc_balance(e);
     let vault_shares = vault::shares_of(e, &vault);
     let vault_value = vault::value_of(e, &vault, vault_shares);
-    Balances { op, vault_shares, vault_value, total: op + vault_value }
+    Balances {
+        op,
+        vault_shares,
+        vault_value,
+        total: op + vault_value,
+    }
 }
 
 fn decide(e: &Env) -> Action {
@@ -105,7 +112,13 @@ pub struct Treasury;
 
 #[contractimpl]
 impl Treasury {
-    pub fn __constructor(e: Env, owner: Address, usdc: Address, vault: Address, params: Params) -> Result<(), Error> {
+    pub fn __constructor(
+        e: Env,
+        owner: Address,
+        usdc: Address,
+        vault: Address,
+        params: Params,
+    ) -> Result<(), Error> {
         params::validate(&params)?;
         let s = e.storage().instance();
         s.set(&Key::Owner, &owner);
@@ -156,8 +169,14 @@ impl Treasury {
         let op_before = usdc_balance(&e);
         vault::deposit(&e, &usdc, &vault, x)?;
         let after = read_balances(&e);
-        events::Swept { nonce: next_nonce(&e), amount: x, op_before, op_after: after.op, vault_value_after: after.vault_value }
-            .publish(&e);
+        events::Swept {
+            nonce: next_nonce(&e),
+            amount: x,
+            op_before,
+            op_after: after.op,
+            vault_value_after: after.vault_value,
+        }
+        .publish(&e);
         bump(&e);
         Ok(x)
     }
@@ -175,8 +194,14 @@ impl Treasury {
         let b = read_balances(&e);
         let (out, shares) = vault::pull(&e, &vault, x, b.vault_shares, b.vault_value)?;
         let op_after = usdc_balance(&e);
-        events::Refilled { nonce: next_nonce(&e), amount: out, shares_burned: shares, op_before: b.op, op_after }
-            .publish(&e);
+        events::Refilled {
+            nonce: next_nonce(&e),
+            amount: out,
+            shares_burned: shares,
+            op_before: b.op,
+            op_after,
+        }
+        .publish(&e);
         bump(&e);
         Ok(out)
     }
@@ -207,7 +232,13 @@ impl Treasury {
         let pulled = pull_for_payout(&e, amount)?;
         let usdc: Address = get(&e, &Key::Usdc);
         token::Client::new(&e, &usdc).transfer(&e.current_contract_address(), &to, &amount);
-        events::Withdraw { reference, to, amount, pulled_from_vault: pulled }.publish(&e);
+        events::Withdraw {
+            reference,
+            to,
+            amount,
+            pulled_from_vault: pulled,
+        }
+        .publish(&e);
         bump(&e);
         Ok(())
     }
@@ -221,7 +252,13 @@ impl Treasury {
         let pulled = pull_for_payout(&e, amount)?;
         let usdc: Address = get(&e, &Key::Usdc);
         token::Client::new(&e, &usdc).transfer(&e.current_contract_address(), &to, &amount);
-        events::Refund { invoice_id, to, amount, pulled_from_vault: pulled }.publish(&e);
+        events::Refund {
+            invoice_id,
+            to,
+            amount,
+            pulled_from_vault: pulled,
+        }
+        .publish(&e);
         bump(&e);
         Ok(())
     }
@@ -235,7 +272,12 @@ impl Treasury {
             return Err(Error::NothingToDo);
         }
         let (out, shares) = vault::pull(&e, &vault, b.vault_value, b.vault_shares, b.vault_value)?;
-        events::Exit { nonce: next_nonce(&e), amount: out, shares_burned: shares }.publish(&e);
+        events::Exit {
+            nonce: next_nonce(&e),
+            amount: out,
+            shares_burned: shares,
+        }
+        .publish(&e);
         bump(&e);
         Ok(out)
     }

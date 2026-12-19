@@ -58,7 +58,7 @@ function Pay({ id }: { id: string }) {
         <details className="card text-sm" open>
           <summary className="cursor-pointer font-medium">Bayar manual dari dompet apa pun</summary>
           <p className="mt-2 text-slate-600">Kirim <b>{formatUsdc(remaining, 2)} USDC</b> (aset <code>USDC</code> testnet) ke alamat unik invoice ini. Alamat ini mengenali invoice otomatis — tidak perlu memo.</p>
-          {qr && /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt="QR alamat bayar" className="mx-auto my-2 h-44 w-44" data-testid="w-qr" />}
+          {qr &&   <img src={qr} alt="QR alamat bayar" className="mx-auto my-2 h-44 w-44" data-testid="w-qr" />}
           <p className="mono rounded bg-slate-50 p-2" data-testid="w-address">{v.w_address}</p>
           <button className="btn-sec mt-2 w-full" onClick={() => { navigator.clipboard.writeText(v.w_address); setCopied(true); }}>{copied ? "Tersalin ✓" : "Salin alamat"}</button>
           <p className="mt-2 text-xs text-slate-500">Catatan: tidak semua dompet sudah mendukung alamat W (CAP-84). Jika dompet menolak, gunakan tombol di atas atau hubungi merchant.</p>

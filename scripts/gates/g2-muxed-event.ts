@@ -1,8 +1,8 @@
 // G2: does a SAC transfer to a W-address (muxed contract address) emit an event carrying to_muxed_id?
 // Receiver = the spike contract (CONTRACT env or docs/gates/g2-contract.txt). Payer = DEMO_PAYER. id = 1001, amount = 1 USDC.
 // Saves the RAW getEvents JSON-RPC response to docs/gates/g2-event.json (fixture for T-IDX-02).
-import { Address, StrKey, Keypair, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { envKeypair, invoke, log, RPC_URL, server } from "./_common.js";
+import { Address, StrKey, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { envKeypair, invoke, log, RPC_URL } from "./_common.js";
 import { writeFileSync } from "node:fs";
 
 const USDC = process.env.USDC_SAC || "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU";

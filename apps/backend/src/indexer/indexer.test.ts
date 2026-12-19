@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { parseTransferEvent, parseTreasuryEvent, normalizeMuxId, type RawEvent } from "./parse.js";
 import { ingestEvents } from "./ingest.js";
 import { Indexer } from "./poller.js";

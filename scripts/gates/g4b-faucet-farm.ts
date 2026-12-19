@@ -30,7 +30,6 @@ for (let i = 1; i <= N; i++) {
   if (sent.status === "ERROR") { log("G4", `faucet#${i} claim ERROR ${JSON.stringify(sent.errorResult)}`); continue; }
   log("G4", `faucet#${i} claim hash=${sent.hash} ledger=${await waitTx(sent.hash)}`);
   // forward the USDC
-  const acct = await server.getAccount(kp.publicKey());
   const b = new TransactionBuilder(await server.getAccount(kp.publicKey()), { fee: "10000", networkPassphrase: PASSPHRASE })
     .addOperation(Operation.payment({ destination: TARGET, asset: USDC, amount: "1000" })).setTimeout(60).build();
   b.sign(kp);

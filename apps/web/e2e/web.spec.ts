@@ -3,7 +3,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
-import { Address, Contract, TransactionBuilder, Account, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Contract, TransactionBuilder, Account, rpc, scValToNative } from "@stellar/stellar-sdk";
 import "dotenv/config";
 
 const API = process.env.API_URL ?? "http://localhost:8787";

@@ -7,7 +7,7 @@ import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Address, Transaction, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
-import { formatUsdc, parseUsdc, presetParams } from "@laci/shared";
+import { formatUsdc, presetParams } from "@laci/shared";
 import { deployTreasury } from "./lib/deploy.js";
 import { assertOwnerCall, decodeOwnerXdr } from "./lib/xdrcheck.js";
 import { start, stop, waitFor, type Managed } from "./lib/proc.js";
@@ -118,7 +118,7 @@ async function runOnce(n: number): Promise<string> {
     // ---- 2: 1002 = 1200 -> op 1500 -> keeper sweep 1000
     const bBefore = await bal(T); const expectSweep = bBefore.op + 1200n * U - P.target_op;
     const i2 = await mk("1200", "Kopi Nusantara #2");
-    const p2 = await pay(c, "2", "pay invoice 1002 to W-address", i2.w_address, 1200n * U); totalIn += 1200n * U;
+    await pay(c, "2", "pay invoice 1002 to W-address", i2.w_address, 1200n * U); totalIn += 1200n * U;
     await waitStatus(1002, "paid", 45_000);
     const sw = await until("keeper sweep", async () => (await api<any>("/activity?limit=200")).items.find((x: any) => x.source === "treasury" && x.detail === "swept"), 90_000, 1500);
     c.tx("2", "keeper sweep (autonomous, no click)", sw.v.tx_hash);
@@ -223,7 +223,7 @@ async function runOnce(n: number): Promise<string> {
     ...c.rows.map((r) => `| ${r.step} | ${r.check.replace(/\|/g, "/")} | ${r.ok ? "PASS" : "FAIL"} | ${r.detail.replace(/\|/g, "/")} |`), "",
     "| Step | Transaction |", "|---|---|", ...c.txs.map((t) => `| ${t.step} | ${t.what} — ${link(t.hash)} |`), "",
   ].filter((l) => l !== undefined).join("\n");
-  const head = existsSync(REPORT) ? readFileSync(REPORT, "utf8") : `# E2E Kopi Nusantara — ${date} (testnet, real transactions)\n\nScript: \`scripts/e2e-kopi-nusantara.ts\` (spec 12.1). Each run deploys a fresh treasury and starts from an EMPTY database.\n\n> 🧪 Payments come from the **demo payer script** (a plain Stellar key, not a wallet): wallet signing of W-address transfers was tested separately by the owner (G5 passed with Freighter on 2026-12-19, `docs/gates.md`), not by this script. Refund, withdraw and set_params are signed by the owner key inside the script from the backend's unsigned XDR (each XDR is decoded and asserted first: source = owner, unsigned, one call on the treasury); no browser wallet is involved. No other mocks: the DeFindex vault, USDC SAC and treasury contract are the real testnet ones.\n\nTiming notes: "paid ≤ 15 s" is measured from when the script's own tx-confirmation polling returned (so 0.0 s = the indexer had already ingested it by then); the sweep time is measured from the invoice being paid. Run 1 of the earlier pre-fix attempt is kept in docs/e2e-prefix-attempt-2026-12-18.md.\n\n`;
+  const head = existsSync(REPORT) ? readFileSync(REPORT, "utf8") : `# E2E Kopi Nusantara — ${date} (testnet, real transactions)\n\nScript: \`scripts/e2e-kopi-nusantara.ts\` (spec 12.1). Each run deploys a fresh treasury and starts from an EMPTY database.\n\n> 🧪 Payments come from the **demo payer script** (a plain Stellar key, not a wallet): wallet signing of W-address transfers was tested separately by the owner (G5 passed with Freighter on 2026-12-19, see docs/gates.md), not by this script. Refund, withdraw and set_params are signed by the owner key inside the script from the backend's unsigned XDR (each XDR is decoded and asserted first: source = owner, unsigned, one call on the treasury); no browser wallet is involved. No other mocks: the DeFindex vault, USDC SAC and treasury contract are the real testnet ones.\n\nTiming notes: "paid ≤ 15 s" is measured from when the script's own tx-confirmation polling returned (so 0.0 s = the indexer had already ingested it by then); the sweep time is measured from the invoice being paid. Run 1 of the earlier pre-fix attempt is kept in docs/e2e-prefix-attempt-2026-12-18.md.\n\n`;
   writeFileSync(REPORT, head + md + "\n");
   console.log(`RUN ${n}: ${ok ? "PASS" : "FAIL"}`);
   return ok ? "PASS" : "FAIL";

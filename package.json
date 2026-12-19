@@ -14,9 +14,10 @@
     "gate:g5": "tsx scripts/gates/g5-sdk-encode.ts",
     "test": "vitest run",
     "test:web": "tsx scripts/web-test.ts",
-    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/backend --noEmit && tsc -p apps/web --noEmit",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p apps/backend --noEmit && tsc -p apps/web --noEmit && tsc -p tsconfig.scripts.json",
     "setup:local": "tsx scripts/setup-local.ts",
-    "dev:all": "tsx scripts/dev-all.ts"
+    "dev:all": "tsx scripts/dev-all.ts",
+    "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
     "@laci/shared": "workspace:*",
@@ -24,12 +25,18 @@
     "dotenv": "^16.4.5"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@next/eslint-plugin-next": "^15.5.31",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.10.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^17.15.0",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^2.1.0"
   },
   "pnpm": {

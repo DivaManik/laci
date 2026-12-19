@@ -1,6 +1,6 @@
 // G5 (SDK half): @stellar/stellar-sdk 17.4.0 can encode/decode W-addresses, convert to ScVal and back, and build a
 // SAC transfer tx whose `to` is a W-address. Also writes an UNSIGNED tx XDR for the manual wallet test (g5-wallet.md).
-import { Address, StrKey, Account, TransactionBuilder, Contract, nativeToScVal, xdr, scValToNative } from "@stellar/stellar-sdk";
+import { Address, StrKey, TransactionBuilder, Contract, nativeToScVal } from "@stellar/stellar-sdk";
 import { writeFileSync } from "node:fs";
 import { log, PASSPHRASE, server } from "./_common.js";
 import { strict as assert } from "node:assert";
@@ -14,7 +14,7 @@ for (const id of [0n, 1n, 1001n, 2n ** 64n - 1n]) {
   assert(StrKey.isValidMuxedContract(w) && w.startsWith("W"));
   const d = dec(w); assert.equal(d.contract, C); assert.equal(d.id, id);
   const sc = Address.fromString(w).toScVal();
-  assert.equal(sc.address!.type, "scAddressTypeMuxedContract");
+  assert.equal((sc as any).address.type, "scAddressTypeMuxedContract");
   assert.equal(Address.fromScVal(sc).toString(), w);
   log("G5", `roundtrip OK id=${id} W=${w}`);
 }

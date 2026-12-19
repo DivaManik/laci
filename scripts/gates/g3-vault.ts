@@ -2,7 +2,7 @@
 // Steps: (0) owner funds spike with USDC via plain SAC transfer  (1) spike.vault_deposit  (2) read shares + value
 // (3) spike.vault_withdraw all shares  (4) read balances again. Every step logs tx hash. No secrets printed.
 // Usage: tsx scripts/gates/g3-vault.ts <SPIKE_CONTRACT_ID> [amount_usdc=100]
-import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
 import { envKeypair, invoke, log, simulateRead } from "./_common.js";
 
 const SPIKE = process.argv[2];
@@ -31,7 +31,7 @@ if (s0.usdcBal < amount) {
   const r0 = await invoke(owner, USDC, "transfer", [A(src), A(SPIKE), i128(amount - s0.usdcBal)]);
   log("G3", `fund spike: hash=${r0.hash} ledger=${r0.ledger}`);
 }
-const s1 = await state("funded");
+await state("funded");
 // (1) deposit: nested usdc.transfer(spike -> vault, amount) is authorised by the spike via authorize_as_current_contract
 const r1 = await invoke(owner, SPIKE, "vault_deposit", [A(VAULT), A(USDC), i128(amount), A(VAULT)]);
 log("G3", `vault_deposit: hash=${r1.hash} ledger=${r1.ledger} minted_shares=${r1.returnValue ? scValToNative(r1.returnValue) : "?"}`);

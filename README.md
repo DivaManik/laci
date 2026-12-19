@@ -93,7 +93,7 @@ Earlier proofs: gate G2 payment to a `W…` with `to_muxed_id` in the event `e0d
 Prerequisites: Node ≥ 22.12, pnpm 10, Rust stable + target `wasm32v1-none`, `stellar` CLI 30.x on PATH (or `STELLAR_BIN`). Windows notes: [`docs/dev-notes.md`](docs/dev-notes.md). No hosted demo exists yet; everything runs on your machine.
 
 ```bash
-git clone <repo-url> laci && cd laci          # 1
+git clone https://github.com/DivaManik/laci.git laci && cd laci          # 1
 pnpm install                                   # 2
 pnpm setup:local                               # 3  .env + keys (friendbot) + test USDC (Blend faucet) + build + deploy treasury -> TREASURY_ID in .env
 pnpm dev:all                                   # 4  backend :8787 (API + indexer + keeper) and web :3000 together; prints the API key to paste

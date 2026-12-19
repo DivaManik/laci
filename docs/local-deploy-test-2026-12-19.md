@@ -4,7 +4,7 @@ Goal (owner decision: backend not deployed externally yet): prove the whole syst
 
 ## 1. Clean clone → README steps
 ```
-git clone E:\Hackaton\Laci %TEMP%\laci-clean        # main @ 692c972 (later pulled 7cc6744)
+git clone E:\Hackaton\Laci %TEMP%\laci-clean        # main at the time of the test
 pnpm install                                        # "Done in 11.5s"; pnpm test in the clone: 78 passed (better-sqlite3 binding OK, no manual fix needed)
 pnpm setup:local                                    # NEW (this task); new keys, so this exercised the full first-time path
 pnpm dev:all                                        # NEW (this task)

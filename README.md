@@ -111,13 +111,14 @@ Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (7
 Tests:
 
 ```bash
-pnpm typecheck && pnpm test          # 78 TS tests (shared, backend, web lib) — no network
+pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + 80 TS tests (shared, backend, web lib) — no network
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p treasury               # 22 contract tests (T-C-01..20 + extras)
-pnpm test:web                        # Playwright vs real testnet (6 tests; deploys + recycles a treasury)
+pnpm test:web                        # Playwright vs real testnet (18 tests incl. the API-key login gate; deploys + recycles a treasury)
 pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # the E2E above, ~4.5 min per run
 ```
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the network-free parts (contract tests + wasm build, typecheck, TS tests, web build). The testnet suites need secrets and are run locally; their results are the reports in `docs/`. The workflow builds the wasm with `stellar contract build` (stellar-cli 30.0.1 pinned; soroban-sdk 30 rejects plain `cargo build`). The CI runner's wasm hash differs from the one built locally on Windows (docs/local-deploy-test-2026-12-19.md), so wasm bytes are not claimed to be platform-reproducible; the deployed contracts are the ones listed above.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the network-free parts (`cargo fmt --check`, `cargo clippy -D warnings`, contract tests + wasm build, typecheck, ESLint, TS tests, web build). The testnet suites need secrets and are run locally; their results are the reports in `docs/`. The workflow builds the wasm with `stellar contract build` (stellar-cli 30.0.1 pinned; soroban-sdk 30 rejects plain `cargo build`). The CI runner's wasm hash differs from the one built locally on Windows (docs/local-deploy-test-2026-12-19.md), so wasm bytes are not claimed to be platform-reproducible; the deployed contracts are the ones listed above.
 
 ## What's new — "Apa yang baru"
 

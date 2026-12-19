@@ -30,9 +30,9 @@ Bug ditemukan dan diperbaiki: **1 kecil** (bagian 6). Tidak ada bug besar.
 | Fitur / suite | Hasil | Bukti |
 |---|---|---|
 | Kontrak treasury (Rust): T-C-01..20 + tes ekstra | LULUS | `cargo test -p treasury` → `22 passed; 0 failed` (termasuk `t_c_20_property_conservation_over_200_random_steps`) |
-| Backend + shared (vitest): invoice API, indexer, reconcile, keeper, shared, web lib | LULUS | `pnpm test` → 6 file, **79 passed** (api 20, indexer 13, keeper 8, reconcile 11, shared 25, web lib 2); termasuk tes baru 422 di bawah |
+| Backend + shared (vitest): invoice API, indexer, reconcile, keeper, shared, web lib | LULUS | `pnpm test` → 6 file, **80 passed** (api 21, indexer 13, keeper 8, reconcile 11, shared 25, web lib 2); termasuk tes baru 422 di bawah |
 | Typecheck (shared, backend, web) | LULUS | `pnpm typecheck` exit 0 |
-| Lint | TIDAK ADA | tidak ada skrip/konfigurasi lint di repo; typecheck `tsc` yang dipakai. Tidak diklaim lulus. |
+| Lint & format | LULUS | `pnpm lint` (ESLint flat config, warning = error) bersih; `pnpm typecheck` mencakup `scripts/` dan e2e; `cargo fmt --all --check` dan `cargo clippy --workspace --all-targets -- -D warnings` bersih. Semuanya juga berjalan di CI. |
 | Build web (`next build`) | LULUS | dijalankan oleh `scripts/web-test.ts`; runner berhenti bila build gagal, 17 tes Playwright berjalan di atas hasil build itu |
 | Playwright (testnet nyata): T-WEB-01/02/03d/04(pratinjau)/06/07 + 11 tes fitur baru | LULUS | `pnpm test:web` (port diganti lewat `TEST_API_PORT=8797 TEST_WEB_PORT=3100`) → `17 passed (2.7m)`; log di sesi agent |
 | E2E Kopi Nusantara, 2×, DB kosong tiap run | LULUS | [`docs/e2e-run-2026-12-19-regression.md`](e2e-run-2026-12-19-regression.md): Run 1 PASS (4.4 mnt) treasury `CAGWE7EG…`, Run 2 PASS (4.3 mnt) treasury `CAOOWVZD…`; 56 baris PASS, 0 FAIL; tx hash nyata di file itu |
@@ -50,7 +50,7 @@ Spec: `apps/web/e2e/zz-features.spec.ts` (+ tes lama di `web.spec.ts`).
 | Bayar via skrip demo: status berubah ke Lunas tanpa refresh | LULUS | T-WEB-03d (🧪, bukan dompet) |
 | Settings: pratinjau 5 angka per preset (Konservatif/Seimbang/Agresif/Custom), W tidak valid, status jeda, form tarik | LULUS | F-UI-04; T-WEB-04 (separuh pratinjau) |
 | Aktivitas: baris pembayaran + keputusan keeper, link stellar.expert nyata | LULUS | F-UI-10; T-WEB-06 (setiap link tx ada di testnet) |
-| API key kosong → layar masuk; salah → error 401 dan tidak ada data; benar → jalan | LULUS | F-UI-05 |
+| API key kosong/salah → ditolak saat Simpan, pesan jelas, tidak disimpan; benar → jalan; kunci tersimpan basi dihapus; backend mati → pesan "tidak dapat dihubungi" | LULUS | F-UI-05, F-UI-05b |
 | Bayar kurang → `partial`, sisa ditampilkan, lunas setelah sisanya | LULUS | F-UI-06 |
 | Bayar lebih → `overpaid` + kartu refund `proposed` dengan selisih (10.00) ke alamat pembayar | LULUS | F-UI-07 (tanda tangan refund = bagian 7) |
 | Bayar ganda → invoice `paid` lalu pembayaran kedua menjadi `overpaid` dengan refund penuh duplikat (20.00); `demo/pay` menolak 409 | LULUS | F-UI-08 |
@@ -83,8 +83,8 @@ Detail lengkap + semua tx hash: [`docs/feature-test-run-2026-12-19.md`](feature-
 
 1. **Bug kecil — diperbaiki** (commit `0d5c2ec`): `POST /treasury/withdraw` (dan endpoint pembuat XDR lain) yang gagal di simulasi kontrak, mis. tarik lebih dari saldo → `Error(Contract, #5)`, menjawab **HTTP 500 + HostError mentah**. Sekarang **422** `{error:"simulation_failed", detail}`; validasi tetap 400. Tes: `api.test.ts` ("… -> 422 simulation_failed, not 500"). Ditemukan oleh S-11.
 2. **Perilaku desain, bukan bug:** `/tx/submit` meneruskan XDR bertanda tangan apa pun milik siapa pun (butuh API key); tidak memeriksa penanda tangan. Keamanan dana bergantung pada kontrak (`require_auth(owner)`), yang terbukti menolak non-owner (C-10). Bagian dari "demo auth" (satu API key bersama).
-3. **Catatan:** panggilan non-owner lolos simulasi (mode rekam) dan baru **gagal di rantai** (tx FAILED, memakai fee) — uang tetap aman. Antarmuka tidak memeriksa kunci API sampai ada panggilan API (layar masuk menerima teks apa saja; error 401 baru tampil di halaman; diverifikasi F-UI-05, tidak ada data bocor).
-4. **Tidak ada lint** terkonfigurasi (ditandai di atas).
+3. **Catatan:** panggilan non-owner lolos simulasi (mode rekam) dan baru **gagal di rantai** (tx FAILED, memakai fee) — uang tetap aman. ~~Antarmuka tidak memeriksa kunci API saat "Simpan"~~ — diperbaiki: layar masuk kini memanggil `GET /auth/check` (endpoint privat ringan); kunci salah ditolak dengan pesan jelas dan tidak disimpan, kunci tersimpan yang sudah tidak valid dihapus, backend mati menampilkan "tidak dapat dihubungi" (F-UI-05, F-UI-05b; backend S-13).
+4. ~~Tidak ada lint~~ — diperbaiki: ESLint + rustfmt + clippy dipasang dan dijalankan di CI (lint juga menemukan satu bug nyata di `scripts/e2e-kopi-nusantara.ts`: backtick di dalam template literal; sudah diperbaiki).
 5. `scripts/web-test.ts` sebelumnya memaku port 8787/3000 (bentrok dengan server pemilik). Sekarang bisa diatur lewat `TEST_API_PORT` / `TEST_WEB_PORT` (default tidak berubah); `scripts/e2e-kopi-nusantara.ts` punya `E2E_REPORT=<nama file>` agar laporan ulang tidak menimpa laporan sebelumnya.
 
 ## 7. Perlu dites pemilik dengan dompet (TIDAK BISA DIUJI AGENT)
@@ -107,7 +107,7 @@ Atas izin pemilik, agent menjalankan `scripts/live-refund-test.ts --extras` terh
 
 Perubahan state treasury pemilik akibat tes ini (disengaja, kecil): op 300.00 → **302.00** USDC (+4.50 invoice 1002 − 0.50 refund − 2.00 withdraw), 1 invoice baru (1002, `paid`); 2.00 USDC kembali ke akun owner. Tidak ada perubahan parameter/jeda.
 
-Temuan dari tes ini: tidak ada error. Catatan: status akhir refund di API/UI bernama `done` (bukan `confirmed` seperti tertulis di panduan lama); `docs/owner-wallet-test.md` memakai kata "confirmed" secara longgar.
+Temuan dari tes ini: tidak ada error. Istilah status refund diseragamkan menjadi `proposed` → `done` di API, UI, dan semua panduan/tes (sebelumnya sebagian dokumen menulis `confirmed`).
 
 ### 7b. Yang tetap hanya bisa dites pemilik dengan Freighter
 
@@ -115,7 +115,7 @@ Semua memakai Freighter Account 1 di **Testnet** (lihat `docs/owner-wallet-test.
 
 | ID | Fitur | Status | Langkah singkat | Hasil yang diharapkan |
 |---|---|---|---|---|
-| T-WEB-05 | **Refund via dompet** | **BELUM DITES via Freighter** (jalur backend→kontrak→UI sudah LULUS dengan kunci owner di skrip, 7a) | 1) Buat invoice 4 USDC, salin W-address-nya. 2) Kirim 4.5 USDC ke W-address itu (Stellar Lab → Invoke `transfer`, amount `45000000`, tanda tangan Freighter; atau skrip 🧪 `pnpm tsx scripts/demo-payer.ts <id> 4.5`). 3) Buka detail invoice → kartu **Refund** (`proposed`, 0.50) → **Refund (tanda tangan dompet owner)** → setujui di Freighter. | "Terkirim & terkonfirmasi"; status refund `confirmed`; saldo penerima +0.50; event refund di Aktivitas; invoice jadi Lunas. Catat tx hash. |
+| T-WEB-05 | **Refund via dompet** | **BELUM DITES via Freighter** (jalur backend→kontrak→UI sudah LULUS dengan kunci owner di skrip, 7a) | 1) Buat invoice 4 USDC, salin W-address-nya. 2) Kirim 4.5 USDC ke W-address itu (Stellar Lab → Invoke `transfer`, amount `45000000`, tanda tangan Freighter; atau skrip 🧪 `pnpm tsx scripts/demo-payer.ts <id> 4.5`). 3) Buka detail invoice → kartu **Refund** (`proposed`, 0.50) → **Refund (tanda tangan dompet owner)** → setujui di Freighter. | "Terkirim & terkonfirmasi"; status refund `done`; saldo penerima +0.50; event refund di Aktivitas; invoice jadi Lunas. Catat tx hash. |
 | W-1 | **Withdraw via dompet** | **BELUM DITES via Freighter** (jalur skrip LULUS, 7a) | `/settings` → "Tarik dana": tujuan (default = owner) + jumlah mis. `2` → **Tarik (tanda tangan dompet owner)** → setujui. | "Terkirim & terkonfirmasi"; penerima +2.00 USDC; event `withdraw` di Aktivitas; bila saldo operasional kurang, kekurangan ditarik dari vault dalam tx yang sama. |
 | W-2 | Jeda / lanjut autopilot via dompet | BELUM DITES via Freighter (jalur skrip LULUS, 7a; logika kontrak teruji C-06) | `/settings` → **Jeda autopilot** → setujui; lalu **Lanjutkan autopilot**. | Status "DIJEDA" ↔ "Aktif"; saat dijeda keeper tidak sweep. |
 | W-3 | Kembalikan preset ke Seimbang via dompet (opsional) | opsional | `/settings` → Seimbang → **Simpan (tanda tangan dompet owner)**. | "On-chain sekarang" kembali 500/250/750. |
@@ -129,8 +129,28 @@ Sudah dites pemilik sebelumnya (2026-12-19, `docs/owner-wallet-test.md` §10): G
 # tes langsung pada stack & treasury pemilik (butuh izin; mengubah state sedikit): pnpm tsx scripts/live-refund-test.ts --extras ; pnpm tsx scripts/live-refund-ui.ts <invoiceId> <refundTx>
 export DOTENV_CONFIG_PATH=<path ke .env utama>   # bila menjalankan dari git worktree
 pnpm typecheck && pnpm test && cargo test -p treasury
-TEST_API_PORT=8797 TEST_WEB_PORT=3100 pnpm test:web          # Playwright 17 tes (aman di samping :8787/:3000)
-pnpm tsx scripts/feature-test.ts                              # 30 cek on-chain/keamanan/pemulihan (port 8790)
+TEST_API_PORT=8797 TEST_WEB_PORT=3100 pnpm test:web          # Playwright 18 tes (aman di samping :8787/:3000)
+pnpm tsx scripts/feature-test.ts                              # 31 cek on-chain/keamanan/pemulihan (port 8790)
 E2E_REPORT=e2e-run-<tgl>-regression.md pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # port 8788
 ```
 Jalankan **berurutan, bukan paralel**: semuanya memakai akun owner/payer/keeper testnet yang sama (sequence number).
+
+## 9. Putaran akhir "test semua sampai sempurna" (2026-12-19)
+
+Semua dijalankan ulang berurutan setelah perubahan terakhir (testnet nyata, treasury uji sendiri; stack pemilik tidak disentuh):
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` | LULUS (bersih) |
+| `cargo test -p treasury` | LULUS — 22 |
+| `pnpm typecheck` (shared, backend, web, scripts) | LULUS |
+| `pnpm lint` (ESLint, warning = error) | LULUS — 0 temuan |
+| `pnpm test` (vitest) | LULUS — 80 |
+| Playwright (`scripts/web-test.ts`, port 8797/3100) | LULUS — 18/18 (termasuk F-UI-05, F-UI-05b gerbang API key) |
+| `scripts/feature-test.ts` | LULUS — 31/31 (termasuk S-13 `/auth/check`) |
+| E2E Kopi Nusantara `--runs=2` | LULUS — Run 1 dan Run 2 PASS (`docs/e2e-run-2026-12-19-final.md`) |
+| `scripts/prod-smoke.ts` (backend Node produksi + `next build`/`next start`) | LULUS — 12/12 |
+
+Diperbaiki dalam putaran ini: ESLint/rustfmt/clippy dipasang + di CI; satu bug di skrip E2E (ditemukan lint); gerbang API key memvalidasi lewat `/auth/check`; istilah status refund `done`; README/AGENTS/dev-notes diperbarui (jumlah tes, perintah lint).
+
+Belum bisa dikerjakan agent (hanya pemilik): refund/withdraw/pause bertanda tangan Freighter (T-WEB-05, W-1, W-2), dompet selain Freighter (W-4), hosting publik (butuh akun Vercel + host backend; langkah di `docs/deploy.md`), dan **restart stack lokal :8787/:3000** agar memuat kode terbaru (backend pemilik masih kode lama: tanpa perbaikan 422 dan tanpa `/auth/check`).

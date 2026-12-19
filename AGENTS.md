@@ -34,7 +34,7 @@ Baca dulu: `docs/spec.md` (sumber kebenaran) → `docs/gates.md` (hasil gate) �
 | E2E Kopi Nusantara | `scripts/e2e-kopi-nusantara.ts` | spec 12.1 | `pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2` |
 | Gate | `scripts/gates/*` | `docs/gates.md` | `pnpm gate:g1` … |
 
-Sebelum commit: `pnpm typecheck && pnpm test && cargo test -p treasury`, lalu pindai secret:
+Sebelum commit: `pnpm typecheck && pnpm lint && pnpm test && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test -p treasury`, lalu pindai secret:
 `git diff --cached | grep -E '^\+' | grep -E 'S[A-Z2-7]{55}'` harus kosong.
 
 Aturan tambahan yang sudah berlaku di repo ini:

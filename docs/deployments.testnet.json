@@ -477,6 +477,82 @@
       "deployed_at": "2026-12-19T03:26:35.516Z",
       "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)",
       "status": "e2e"
+    },
+    {
+      "treasury_id": "CDARK5W65B2DYOF43YIOILWG7MSL7HAW2SJLYMQYPBA7DO5YQLESRF3V",
+      "deploy_tx": "9ed70dc8cc82825c532022f6d2cbe6bd1bd3d078c4bd6f50fe2ef3995af157b8",
+      "start_ledger": 6327282,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T06:01:16.186Z",
+      "note": "web tests (scripts/web-test.ts)"
+    },
+    {
+      "treasury_id": "CCJDID75EPZVGKNAWX4UMVU5UVWMSZ6XVMNKJYXANASJF3RDKMGZWSOY",
+      "deploy_tx": "59b89fc7ce4e4557c3b7435306cfbc2379e08814e942911f3b72848e93f7782e",
+      "start_ledger": 6327367,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T06:08:22.305Z",
+      "note": "feature tests (scripts/feature-test.ts)"
+    },
+    {
+      "treasury_id": "CA4MUHJGBOR3JI5Q4MU3YCG7MNY5IMHJAWGOLDKV5SULTLACYQ662HLW",
+      "deploy_tx": "e2fbc707905e3c49f570a52fa920fc49ce18aef70a135269890c35092082d7de",
+      "start_ledger": 6327413,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T06:12:11.243Z",
+      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)"
+    },
+    {
+      "treasury_id": "CCO5PICKJOTCKL4HRP5TEGT3RBRVW2NIWOI67WWEXTU5KPPFATJRMHZZ",
+      "deploy_tx": "a6be8ea79be4ae7732946210e134283725707ad2392b64855b3979450a71aae2",
+      "start_ledger": 6327466,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-19T06:16:36.575Z",
+      "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",

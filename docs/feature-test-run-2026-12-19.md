@@ -1,6 +1,6 @@
 # Feature test run — 2026-12-19 (ALL PASS)
 
-Script: `scripts/feature-test.ts` · own treasury `CDCXTF2EJJ44AECUGPH72FMF6MDYVU3VYONSNHUECFVS35A5PI4LWTUG` · own DB `data/feature-test.db` · backend port 8790 · real testnet. 🧪 payer = demo payer script (not a wallet).
+Script: `scripts/feature-test.ts` · own treasury `CCJDID75EPZVGKNAWX4UMVU5UVWMSZ6XVMNKJYXANASJF3RDKMGZWSOY` · own DB `data/feature-test.db` · backend port 8790 · real testnet. 🧪 payer = demo payer script (not a wallet).
 
 | ID | Check | Result | Detail |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Script: `scripts/feature-test.ts` · own treasury `CDCXTF2EJJ44AECUGPH72FMF6MDYV
 | S-02 | wrong and empty API key -> 401 on all private endpoints | PASS | all 401 |
 | S-03 | public endpoints stay public (/health 200, /config 200, /pay/<unknown> 404, not 401) | PASS | 200/200/404 |
 | S-04 | demo-pay endpoint is disabled by default (DEMO_PAY_ENABLED=0 -> 404) | PASS |  |
+| S-13 | login-gate endpoint /auth/check: 200 with the right key, 401 with none / wrong key | PASS | 200/401/401 |
 | S-05 | no secret in API responses/headers (exact env secret values: 0 hits; S… secret-key pattern: 0 hits) across 10 responses | PASS | values=0, pattern=0, responses=10 |
 | S-06 | /tx/submit with garbage -> error, nothing sent (non-2xx) | PASS | status 502 |
 | C-01 | SWEEP: keeper moved the excess (1200 -> op 500, vault ≈ 700) | PASS | op=500.0000000 vault=699.9999999 |
@@ -26,31 +27,31 @@ Script: `scripts/feature-test.ts` · own treasury `CDCXTF2EJJ44AECUGPH72FMF6MDYV
 | C-06 | keeper log during pause shows no action decision | PASS | skipped (Aksi dilewati oleh kontrak: autopilot dijeda.) / skipped (Aksi dilewati oleh kontrak: autopilot dijeda.) / skipped (Aksi dilewati oleh kontrak: autopilot dijeda.) |
 | C-07 | contract refuses a (permissionless) sweep while paused (Error Paused) | PASS | HostError: Error(Contract, #3) |
 | C-08 | WITHDRAW is not blocked by pause (owner can always take money out) | PASS | tx above succeeded |
-| C-10 | NON-OWNER REJECTED on withdraw / refund / set_params / set_paused / vault_withdraw_all (rejected: simulation error or on-chain tx FAILED for missing owner auth), state unchanged | PASS | withdraw (payer): REJECTED tx FAILED 0dd003ebf3648358c05b70f64c914b0fac6e57dc55fd47780c66e70d7caf // withdraw (supplier): REJECTED tx FAILED e6f1a257aee45dca89a754b76a053c20fa0035810ed0e15089d553ade9ca // refund (payer): REJECTED tx FAILED d6bf35264bb23727439f3975c6f6a6560d24f49bb637ac27f36bc6900280 // set_params (payer): REJECTED tx FAILED f1cdba42717b25c0a985c1754809688dd51ab341c385d8808a9d7857e703 // set_paused(false) (payer): REJECTED tx FAILED 7175395cd179db2426cdea0d51bd5790baa42477e5ff2d44d463ba139014 // vault_withdraw_all (payer): REJECTED tx FAILED 388dfd5858eaf94dfe76a738c19aca3822356093f18da64bd863de130cd9 |
+| C-10 | NON-OWNER REJECTED on withdraw / refund / set_params / set_paused / vault_withdraw_all (rejected: simulation error or on-chain tx FAILED for missing owner auth), state unchanged | PASS | withdraw (payer): REJECTED tx FAILED 89d98309ca1477100f8b2fcd0e823b56d49bf07067b3e63228f25bfe18d5 // withdraw (supplier): REJECTED tx FAILED 919e41bf33ca3925ba05c56e87b2c74e6b11caa7736ac9ae764232da9700 // refund (payer): REJECTED tx FAILED 1f9b4c0f243ae216d4756901b007b9d7a4cbed3f2fc0d2f5aa19b4f53bc9 // set_params (payer): REJECTED tx FAILED 9a8d2b238e63832d33b814cef4b5a9a13458e27be9a606046198a65c7e24 // set_paused(false) (payer): REJECTED tx FAILED 7b82e8d2f095bac087320efaae80ac2358221e5e3b1701ccb9a76180c81b // vault_withdraw_all (payer): REJECTED tx FAILED af34b97aeed1bc01b91f179401d50776d88c1b520cd929841bfc90d95f40 |
 | C-09 | VAULT_WITHDRAW_ALL (owner): vault emptied into op; total conserved (±0.1%) | PASS | vault 299.9999998 -> 0.0000000, op 1590.0000000 -> 1889.9999998, total 1889.9999998 -> 1889.9999998 |
 | C-09 | second vault_withdraw_all with nothing in the vault is rejected (NothingToDo) | PASS | HostError: Error(Contract, #4) |
-| C-06 | UNPAUSE: keeper resumes and sweeps the excess | PASS | 10 s after unpause |
+| C-06 | UNPAUSE: keeper resumes and sweeps the excess | PASS | 12 s after unpause |
 | R-01 | backend killed (health no longer answers) | PASS |  |
-| R-01 | INDEXER RECOVERY: payment made while the backend was down is picked up after restart (B -> paid), A not double-counted | PASS | B payment ledger 6325351 > last indexed ledger at kill 6325349 (so it can only have been indexed after the restart); B paid 0.0 s after restart; A payments=1, B payments=1 |
-| R-02 | health after recovery: lag small, rpc ok | PASS | {"rpc_ok":true,"last_indexed_ledger":6325355,"lag_ledgers":0,"keeper_state":"ok","last_keeper_run":{"ts":1797650396,"decision":"sweep","ok":true}} |
+| R-01 | INDEXER RECOVERY: payment made while the backend was down is picked up after restart (B -> paid), A not double-counted | PASS | B payment ledger 6327402 > last indexed ledger at kill 6327400 (so it can only have been indexed after the restart); B paid 0.0 s after restart; A payments=1, B payments=1 |
+| R-02 | health after recovery: lag small, rpc ok | PASS | {"rpc_ok":true,"last_indexed_ledger":6327406,"lag_ledgers":0,"keeper_state":"ok","last_keeper_run":{"ts":1797660645,"decision":"sweep","ok":true}} |
 | C-11 | CONSERVATION: op + vault ≈ total in − total out (±0.1%) | PASS | op 630.0000000 + vault 1389.9999997 = 2019.9999997; in 2460.0000000 − out 440.0000000 |
 
 | ID | Transaction |
 |---|---|
-| 0 | deploy test treasury CDCXTF2EJJ44AECUGPH72FMF6MDYVU3VYONSNHUECFVS35A5PI4LWTUG (Seimbang W=500) — [4f21f01afef78d7b6bb16216f381ada8853b60bfd505e4a0905f3b91bfe55a5f](https://stellar.expert/explorer/testnet/tx/4f21f01afef78d7b6bb16216f381ada8853b60bfd505e4a0905f3b91bfe55a5f) |
-| C-01 | pay invoice 1200 (🧪 demo payer) — [893d471b2233ea52ed521cf233dc8fe29d41b149864f95b4a7d4564699119677](https://stellar.expert/explorer/testnet/tx/893d471b2233ea52ed521cf233dc8fe29d41b149864f95b4a7d4564699119677) |
-| C-01 | keeper sweep (autonomous) — [de3b8d0885550792b97bf460c8f529ddd3070db4ee55fe81dfe2d8830c45932f](https://stellar.expert/explorer/testnet/tx/de3b8d0885550792b97bf460c8f529ddd3070db4ee55fe81dfe2d8830c45932f) |
-| C-02 | owner withdraw 400 to supplier (owner-signed unsigned XDR) — [08a8bb35109032e6039ef6dc9cfed56a83eb237056e81aaa424fd64b922d4d57](https://stellar.expert/explorer/testnet/tx/08a8bb35109032e6039ef6dc9cfed56a83eb237056e81aaa424fd64b922d4d57) |
-| C-02 | keeper refill (autonomous) — [61acfd224c9ea39204e5c379f7f9a30d7ed6fc4e95afdd83012c7944880237e8](https://stellar.expert/explorer/testnet/tx/61acfd224c9ea39204e5c379f7f9a30d7ed6fc4e95afdd83012c7944880237e8) |
-| C-03 | pay 130 on invoice 100 (over-payment) — [ca27c9d455161ec5c4b2af07442985bfead65a2f2847907d73801cf683354419](https://stellar.expert/explorer/testnet/tx/ca27c9d455161ec5c4b2af07442985bfead65a2f2847907d73801cf683354419) |
-| C-03 | owner refund 30 (owner-signed unsigned XDR) — [af0fbc2e7c13ec29047d20f8b964557ffce4cd53089d1106a0e0cba924789f84](https://stellar.expert/explorer/testnet/tx/af0fbc2e7c13ec29047d20f8b964557ffce4cd53089d1106a0e0cba924789f84) |
-| C-04 | owner set_params conservative — [5021ff15d2d866158a3a0de04d797dacd1e157c90ebbd7c16db40c1744918a69](https://stellar.expert/explorer/testnet/tx/5021ff15d2d866158a3a0de04d797dacd1e157c90ebbd7c16db40c1744918a69) |
-| C-04 | owner set_params back to balanced — [b3f9bfa8f564028a42f0c9458f9f5e6176782dcc645dcb28ad90e4b6a21979ab](https://stellar.expert/explorer/testnet/tx/b3f9bfa8f564028a42f0c9458f9f5e6176782dcc645dcb28ad90e4b6a21979ab) |
-| C-06 | owner set_paused(true) — [2020233932e33436cdb9fd3edbddd88c67be7322a63eac7761c9051b4e715b92](https://stellar.expert/explorer/testnet/tx/2020233932e33436cdb9fd3edbddd88c67be7322a63eac7761c9051b4e715b92) |
-| C-06 | pay 1000 while paused (op would exceed the sweep limit) — [3acbfe2581d2a9de3c27fcb7b35bbeea06928e9573255c826d6394b0882e1e6b](https://stellar.expert/explorer/testnet/tx/3acbfe2581d2a9de3c27fcb7b35bbeea06928e9573255c826d6394b0882e1e6b) |
-| C-08 | owner withdraw 10 WHILE PAUSED — [62cd6060009c49f9b273d7f478147b1183df7791010fd988840885a52f9e3ee3](https://stellar.expert/explorer/testnet/tx/62cd6060009c49f9b273d7f478147b1183df7791010fd988840885a52f9e3ee3) |
-| C-09 | owner vault_withdraw_all (still paused) — [c85d2f01babdca87968f691d2fa51651b49299c2cf788d7b76ea63c867da5537](https://stellar.expert/explorer/testnet/tx/c85d2f01babdca87968f691d2fa51651b49299c2cf788d7b76ea63c867da5537) |
-| C-06 | owner set_paused(false) — [69cfd748a24b54039becd4fc387e5fe39ec27bfab4ca9752356c33320def567d](https://stellar.expert/explorer/testnet/tx/69cfd748a24b54039becd4fc387e5fe39ec27bfab4ca9752356c33320def567d) |
-| C-06 | keeper sweep after unpause (autonomous) — [041eac9af4b4b5b8fc1e07eb9e9eecba120a300f57f3824455dda0a28cb3f23e](https://stellar.expert/explorer/testnet/tx/041eac9af4b4b5b8fc1e07eb9e9eecba120a300f57f3824455dda0a28cb3f23e) |
-| R-01 | pay A=60 while backend is up — [7ea812e2716bae872630c1ca415aeef0e0e93cbaa95da7daf661ff6cd327af2c](https://stellar.expert/explorer/testnet/tx/7ea812e2716bae872630c1ca415aeef0e0e93cbaa95da7daf661ff6cd327af2c) |
-| R-01 | pay B=70 while the backend is DOWN — [1b67a232f7ee6b84959584462c27523bffe39017ac68446a6364101b5c83daed](https://stellar.expert/explorer/testnet/tx/1b67a232f7ee6b84959584462c27523bffe39017ac68446a6364101b5c83daed) |
+| 0 | deploy test treasury CCJDID75EPZVGKNAWX4UMVU5UVWMSZ6XVMNKJYXANASJF3RDKMGZWSOY (Seimbang W=500) — [59b89fc7ce4e4557c3b7435306cfbc2379e08814e942911f3b72848e93f7782e](https://stellar.expert/explorer/testnet/tx/59b89fc7ce4e4557c3b7435306cfbc2379e08814e942911f3b72848e93f7782e) |
+| C-01 | pay invoice 1200 (🧪 demo payer) — [f2029573ea9ae605b4b0ed4f31d10d79356b0dc6a57be807394b78d219a08bb7](https://stellar.expert/explorer/testnet/tx/f2029573ea9ae605b4b0ed4f31d10d79356b0dc6a57be807394b78d219a08bb7) |
+| C-01 | keeper sweep (autonomous) — [16caffb70604536ab60d20c69f4357065b7bbd4d02595b8bb7c9b66664b56d23](https://stellar.expert/explorer/testnet/tx/16caffb70604536ab60d20c69f4357065b7bbd4d02595b8bb7c9b66664b56d23) |
+| C-02 | owner withdraw 400 to supplier (owner-signed unsigned XDR) — [a6adc81d715fabb62d89c3cd6c23645ead815fd266934ccbc3fb0e459eb23ef7](https://stellar.expert/explorer/testnet/tx/a6adc81d715fabb62d89c3cd6c23645ead815fd266934ccbc3fb0e459eb23ef7) |
+| C-02 | keeper refill (autonomous) — [c22ec9eae85e990541cff5406cc5cce42bfb4942618479e16b36ce42837ec41e](https://stellar.expert/explorer/testnet/tx/c22ec9eae85e990541cff5406cc5cce42bfb4942618479e16b36ce42837ec41e) |
+| C-03 | pay 130 on invoice 100 (over-payment) — [e4f05abb78b8cbbc88c496494fd266a38daf11835cf902c72852abb4cc12447e](https://stellar.expert/explorer/testnet/tx/e4f05abb78b8cbbc88c496494fd266a38daf11835cf902c72852abb4cc12447e) |
+| C-03 | owner refund 30 (owner-signed unsigned XDR) — [dabe548eda1d9f94814f99ef6c6d3b0057e02ebd8c50c88aa32f4a6b9a24b718](https://stellar.expert/explorer/testnet/tx/dabe548eda1d9f94814f99ef6c6d3b0057e02ebd8c50c88aa32f4a6b9a24b718) |
+| C-04 | owner set_params conservative — [702e44034cdb122687105ea6f0d2d7524ce1dd94bac156f5979c4e55719b48bb](https://stellar.expert/explorer/testnet/tx/702e44034cdb122687105ea6f0d2d7524ce1dd94bac156f5979c4e55719b48bb) |
+| C-04 | owner set_params back to balanced — [1682663fb33c53ab2ab11f7565dc5ddd7f88aa3eb4d2d122f8b669188a183457](https://stellar.expert/explorer/testnet/tx/1682663fb33c53ab2ab11f7565dc5ddd7f88aa3eb4d2d122f8b669188a183457) |
+| C-06 | owner set_paused(true) — [873ae629595dcedb0a04157400c1585a3b550e6e6c3235b6b346ed86655de7e8](https://stellar.expert/explorer/testnet/tx/873ae629595dcedb0a04157400c1585a3b550e6e6c3235b6b346ed86655de7e8) |
+| C-06 | pay 1000 while paused (op would exceed the sweep limit) — [328ca5f5c7e40c264a921f2e0c44bf45f1e689ca8160cb75fd67edb6f60330f5](https://stellar.expert/explorer/testnet/tx/328ca5f5c7e40c264a921f2e0c44bf45f1e689ca8160cb75fd67edb6f60330f5) |
+| C-08 | owner withdraw 10 WHILE PAUSED — [3ea7d561878172dd9eee64adaea524ea0912adc1d35aba7100b24d084cb8df69](https://stellar.expert/explorer/testnet/tx/3ea7d561878172dd9eee64adaea524ea0912adc1d35aba7100b24d084cb8df69) |
+| C-09 | owner vault_withdraw_all (still paused) — [986cdde6e4e2d02e8ad22ab822db55235fae92e3bcf8cf6ee215deb0157f69ba](https://stellar.expert/explorer/testnet/tx/986cdde6e4e2d02e8ad22ab822db55235fae92e3bcf8cf6ee215deb0157f69ba) |
+| C-06 | owner set_paused(false) — [4f3bd1f9975d056a24e99f494fb5ce3412da30672b163daff8858f937f70a000](https://stellar.expert/explorer/testnet/tx/4f3bd1f9975d056a24e99f494fb5ce3412da30672b163daff8858f937f70a000) |
+| C-06 | keeper sweep after unpause (autonomous) — [45317ecb5e4b8de2858eb6281e90fe4a54a4aa4f7f2873f6bf9ba253bb26226c](https://stellar.expert/explorer/testnet/tx/45317ecb5e4b8de2858eb6281e90fe4a54a4aa4f7f2873f6bf9ba253bb26226c) |
+| R-01 | pay A=60 while backend is up — [723e1d402dbc9810da38b613841df125f2dc6982dadf60e717130117cbdd4c4b](https://stellar.expert/explorer/testnet/tx/723e1d402dbc9810da38b613841df125f2dc6982dadf60e717130117cbdd4c4b) |
+| R-01 | pay B=70 while the backend is DOWN — [e4e0888bae11d1ed38b33e34fc8802bc3307fd4c0b1722b0daa199c7fbb33a9c](https://stellar.expert/explorer/testnet/tx/e4e0888bae11d1ed38b33e34fc8802bc3307fd4c0b1722b0daa199c7fbb33a9c) |

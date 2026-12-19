@@ -72,7 +72,7 @@ Kembalikan ke **Seimbang** sesudahnya bila ingin treasury kembali ke keadaan awa
 2. Invoice berstatus **Kelebihan**; di detail invoice muncul kartu **Refund** (status `proposed`, 0.50).
 3. Klik **Refund (tanda tangan dompet owner)** → Freighter → fungsi `refund` pada `CDGYEFUF…` → **Approve**.
 
-**Hasil yang diharapkan:** "Terkirim & terkonfirmasi"; refund `confirmed`; link tx terbuka di stellar.expert; penerima (alamat pembayar) menerima **+0.50 USDC**; Aktivitas memuat event **refund** untuk invoice itu; invoice menjadi **Lunas**.
+**Hasil yang diharapkan:** "Terkirim & terkonfirmasi"; refund `done`; link tx terbuka di stellar.expert; penerima (alamat pembayar) menerima **+0.50 USDC**; Aktivitas memuat event **refund** untuk invoice itu; invoice menjadi **Lunas**.
 
 ## 8. Tes opsional: tarik dana (withdraw)
 

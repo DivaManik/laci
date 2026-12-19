@@ -38,4 +38,7 @@ pnpm tsx scripts/web-test.ts        # = pnpm test:web
 ### T-WEB-05 — refund
 1. Buat invoice 4 USDC, bayar 4.5 (lewat dompet, atau `pnpm tsx scripts/demo-payer.ts <id> 4.5` 🧪).
 2. Detail invoice → kartu **Refund** (status `proposed`, 0.50) → **Refund (tanda tangan dompet owner)** → setujui.
-3. **Lulus bila** status refund `confirmed`, tx link terbuka di stellar.expert, saldo payer naik 0.50, dan Aktivitas memuat event refund untuk invoice itu.
+3. **Lulus bila** status refund `done` (nilai status refund: `proposed` → `done`), tx link terbuka di stellar.expert, saldo payer naik 0.50, dan Aktivitas memuat event refund untuk invoice itu.
+
+## Gerbang API key (F-UI-05, F-UI-05b — `apps/web/e2e/zz-features.spec.ts`)
+Tombol "Simpan" memanggil `GET /auth/check` dengan key yang diketik. Kosong → ditolak di klien; 401 → "API key salah… Key tidak disimpan"; backend mati → "Backend tidak dapat dihubungi" (key tidak disimpan); 200 → key disimpan di `localStorage`. Key tersimpan divalidasi lagi saat halaman dibuka; yang tidak valid dihapus. Playwright total sekarang 18 tes.

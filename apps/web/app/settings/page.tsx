@@ -74,6 +74,17 @@ export default function SettingsPage() {
     toast(pausing ? "Autopilot paused" : "Autopilot resumed", pausing ? "warn" : "ok");
     await t.reload(); act.reload();
   }
+  async function withdrawVault() {
+    const v = BigInt(T!.balances.vault_value);
+    const r = await a.signTx({
+      title: "Withdraw from vault", approve: "Approve withdrawal", expectAddress: a.address ?? undefined,
+      rows: [["Contract", <>Treasury <span className="mono">{short(T!.treasury_id, 6, 6)}</span></>], ["Call", <span className="mono" key="c">vault_withdraw_all</span>], ["Amount", `About ${fmt(v)} USDC`], ["Effect", "All vault money returns to your treasury cash"]],
+      run: ownerRun(async () => (await api.vaultWithdrawXdr()).xdr),
+    });
+    if (!r) return;
+    toast(`Withdrew ${fmt(v)} USDC from the vault`);
+    await t.reload(); act.reload();
+  }
   async function withdraw(e: React.FormEvent) {
     e.preventDefault(); setWerr("");
     const d = dest.trim();
@@ -148,6 +159,7 @@ export default function SettingsPage() {
           {paused ? <div className="pause-banner"><Ico name="pause" />Autopilot paused{pausedAt ? ` at ${timeLabel(pausedAt.ts)}` : ""}. Cash stays where it is.</div>
             : <p className="muted" style={{ marginBottom: "var(--f2)" }}>Pause stops all sweeps and refills. Your cash stays where it is.</p>}
           <button className={`btn ${paused ? "btn-primary" : "btn-danger"} btn-block`} type="button" data-testid="toggle-pause" onClick={togglePause}>{paused ? "Resume autopilot" : "Pause autopilot"}</button>
+          <button className="btn btn-outline btn-block" type="button" data-testid="vault-withdraw" style={{ marginTop: "var(--f2)" }} disabled={BigInt(T.balances.vault_shares) <= 0n} onClick={withdrawVault}><span style={{ display: "grid", gap: 2, textAlign: "center" }}>Withdraw from vault<small className="muted" data-testid="vault-withdraw-value">{fmt(T.balances.vault_value)} USDC in vault</small></span></button>
           <hr />
           <h3>Withdraw funds</h3>
           <form className="form" id="withdraw" ref={wform} noValidate onSubmit={withdraw}>

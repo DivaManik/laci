@@ -19,12 +19,12 @@ export async function sendAndWait(signedXdr: string): Promise<string> {
   const s = server();
   const tx = TransactionBuilder.fromXDR(signedXdr, PASSPHRASE);
   const sent = await s.sendTransaction(tx);
-  if (sent.status === "ERROR") throw new Error("Transaksi ditolak jaringan");
+  if (sent.status === "ERROR") throw new Error("The network rejected the transaction");
   for (let i = 0; i < 30; i++) {
     const r = await s.getTransaction(sent.hash);
     if (r.status === "SUCCESS") return sent.hash;
-    if (r.status === "FAILED") throw new Error("Transaksi gagal di jaringan: " + sent.hash);
+    if (r.status === "FAILED") throw new Error("The transaction failed on the network: " + sent.hash);
     await new Promise((r) => setTimeout(r, 1500));
   }
-  throw new Error("Konfirmasi lebih dari 45 dtk: " + sent.hash);
+  throw new Error("Not confirmed after 45 seconds: " + sent.hash);
 }

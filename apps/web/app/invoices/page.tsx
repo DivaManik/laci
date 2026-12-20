@@ -1,54 +1,75 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { parseUsdc } from "@laci/shared";
+import { api, errText, type Invoice } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
-import { Badge } from "@/components/Badge";
-import { ApiKeyGate } from "@/components/ApiKeyGate";
-import { when } from "@/lib/labels";
+import { dateLabel, fmt, STATUS } from "@/lib/format";
+import { useGuard } from "@/components/LaciProvider";
+import { Ico, StatusBadge, shake, useInk, useRise, useToast } from "@/components/ui";
 
-function Invoices() {
-  const inv = usePoll(api.invoices, 4000);
-  const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState(""); const [desc, setDesc] = useState(""); const [due, setDue] = useState("24");
-  const [err, setErr] = useState<string | null>(null);
-  const [created, setCreated] = useState<Awaited<ReturnType<typeof api.createInvoice>> | null>(null);
-  const [copied, setCopied] = useState(false);
-  async function create() {
-    setErr(null);
-    try { setCreated(await api.createInvoice(amount, desc || undefined, Number(due) || undefined)); inv.reload(); } catch (e: any) { setErr(e?.body?.detail ?? e?.body?.error ?? e.message); }
+const KEYS = ["pending", "paid", "partial", "overpaid", "expired"] as const;
+
+export default function InvoicesPage() {
+  const ok = useGuard(); const router = useRouter(); const toast = useToast();
+  const inv = usePoll(api.invoices, 5000);
+  const [filter, setFilter] = useState<string>("all");
+  const [amount, setAmount] = useState(""); const [desc, setDesc] = useState(""); const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false); const [done, setDone] = useState(false); const [fresh, setFresh] = useState<number | null>(null);
+  const form = useRef<HTMLFormElement>(null); const amountEl = useRef<HTMLInputElement>(null); const descEl = useRef<HTMLInputElement>(null);
+  const list = inv.data ?? [];
+  const keys = ["all", ...KEYS, ...(list.some((i) => i.status === "needs_review") ? ["needs_review"] : [])];
+  const tabs = useInk('[aria-selected="true"]', `${filter}${list.length}`, true);
+  const rise = useRise(ok);
+  useEffect(() => { document.title = "Invoices · Laci"; }, []);
+  if (!ok) return <div className="page-loading" />;
+  const count = (k: string) => (k === "all" ? list.length : list.filter((i) => i.status === k).length);
+  const shown = list.filter((i) => filter === "all" || i.status === filter);
+
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    let valid = true; try { parseUsdc(amount.replace(/,/g, "")); } catch { valid = false; }
+    if (!valid) { setErr("Enter an amount greater than 0."); shake(form.current); amountEl.current?.focus(); return; }
+    if (!desc.trim()) { setErr("Add a short description so you can recognize this invoice."); shake(form.current); descEl.current?.focus(); return; }
+    setErr(""); setBusy(true);
+    try {
+      const r = await api.createInvoice(amount.replace(/,/g, ""), desc.trim());
+      setAmount(""); setDesc(""); setFresh(r.id); setDone(true); setTimeout(() => setDone(false), 1600);
+      if (filter !== "pending") setFilter("all");
+      await inv.reload();
+      toast(`Invoice #${r.id} created with its own pay-to address`);
+    } catch (x) { setErr(errText(x)); shake(form.current); } finally { setBusy(false); }
   }
   return (
-    <div>
-      <div className="mb-4 flex items-center justify-between"><h1 className="text-xl font-semibold">Invoice</h1><button className="btn" data-testid="new-invoice" onClick={() => { setOpen(true); setCreated(null); }}>Buat invoice</button></div>
-      {open && (
-        <div className="card mb-4" data-testid="invoice-modal">
-          {!created ? (<div className="grid gap-2 sm:grid-cols-3">
-            <input className="input" placeholder="Jumlah USDC (mis. 300)" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="amount-input" inputMode="decimal" />
-            <input className="input" placeholder="Deskripsi (opsional)" value={desc} onChange={(e) => setDesc(e.target.value)} />
-            <input className="input" placeholder="Jatuh tempo (jam)" value={due} onChange={(e) => setDue(e.target.value)} />
-            <div className="flex gap-2 sm:col-span-3"><button className="btn" onClick={create} data-testid="create-submit">Buat</button><button className="btn-sec" onClick={() => setOpen(false)}>Batal</button></div>
-            {err && <p className="text-sm text-rose-700 sm:col-span-3" data-testid="create-error">{String(err)}</p>}
-          </div>) : (
-            <div className="flex flex-col items-start gap-4 sm:flex-row" data-testid="created">
-              { }
-              <img src={created.qr_png_data_url} alt={`QR invoice ${created.id}`} className="h-40 w-40" data-testid="qr" />
-              <div className="space-y-2 text-sm">
-                <p>Invoice <b>#{created.id}</b> dibuat. QR membuka halaman bayar:</p>
-                <p className="mono" data-testid="pay-url">{created.pay_url}</p>
-                <p>Alamat bayar unik (W-address):</p><p className="mono" data-testid="w-address">{created.w_address}</p>
-                <button className="btn-sec" onClick={() => { navigator.clipboard.writeText(created.w_address); setCopied(true); }}>{copied ? "Tersalin ✓" : "Salin W-address"}</button>{" "}
-                <button className="btn-sec" onClick={() => { navigator.clipboard.writeText(created.pay_url); }}>Salin link bayar</button>
-              </div>
-            </div>)}
-        </div>)}
-      <div className="card overflow-x-auto">
-        {inv.error && !inv.data ? <p className="text-rose-700">{inv.error}</p> : !inv.data ? <p>Memuat…</p> : inv.data.length === 0 ? <p className="text-sm text-slate-500">Belum ada invoice.</p> : (
-          <table className="w-full text-left text-sm" data-testid="invoice-table"><thead className="text-xs uppercase text-slate-500"><tr><th className="py-1">#</th><th>Jumlah</th><th>Dibayar</th><th>Status</th><th>Jatuh tempo</th><th>Deskripsi</th></tr></thead>
-            <tbody>{inv.data.map((i) => (
-              <tr key={i.id} className="border-t border-slate-100" data-testid="invoice-row"><td className="py-1.5"><Link className="underline" href={`/invoices/${i.id}`}>{i.id}</Link></td><td>{i.amount_due_usdc.replace(/\.?0+$/, "")}</td><td>{i.paid_total_usdc.replace(/\.?0+$/, "") || "0"}</td><td><Badge status={i.status} /></td><td className="text-xs">{when(i.due_at)}</td><td className="text-xs text-slate-600">{i.description}</td></tr>))}</tbody></table>)}
-      </div>
+    <div className="page" ref={rise}>
+      <div className="page-head rise"><h1>Invoices</h1><span className="spacer" />
+        <button className="btn btn-primary" type="button" data-testid="new-invoice" onClick={() => { amountEl.current?.focus(); amountEl.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }}>+ Create invoice</button></div>
+      <section className="card quick rise" aria-labelledby="qc">
+        <div className="card-head"><h2 id="qc">Quick create invoice</h2><span className="muted" style={{ fontSize: 13 }}>Each invoice gets its own pay-to address</span></div>
+        <form id="create" ref={form} noValidate onSubmit={create}>
+          <div className="field"><label htmlFor="amount">Amount (USDC)</label><div className="input-wrap"><input ref={amountEl} className={`input has-suffix${err && /amount/i.test(err) ? " bad" : ""}`} id="amount" data-testid="amount-input" inputMode="decimal" placeholder="4.00" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} /><span className="suffix">USDC</span></div></div>
+          <div className="field"><label htmlFor="desc">Description</label><input ref={descEl} className={`input${err && /description/i.test(err) ? " bad" : ""}`} id="desc" data-testid="desc-input" placeholder="20 coffee cups order" autoComplete="off" maxLength={60} value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
+          <button className={`btn btn-primary${done ? " is-done" : ""}`} type="submit" id="create-btn" data-testid="create-submit" disabled={busy}>{busy ? <><span className="spin" />Creating</> : done ? <><Ico name="tick" />Created</> : "Create"}</button>
+        </form>
+        <p className="err" id="create-err" role="alert" data-testid="create-error">{err}</p>
+      </section>
+      <section className="card table-card rise">
+        <div className="tabs" role="tablist" aria-label="Filter by status" id="tabs" ref={tabs}>
+          {keys.map((k) => <button key={k} className="tab" role="tab" type="button" aria-selected={filter === k} onClick={() => setFilter(k)}>{k === "all" ? "All" : STATUS[k]}<span className="count">{count(k)}</span></button>)}<span className="tab-ink" />
+        </div>
+        <table className="table inv stagger" data-testid="invoice-table" key={filter}><thead><tr><th>ID</th><th>Description</th><th className="r">Amount</th><th>Status</th><th>Due date</th><th /></tr></thead>
+          <tbody id="inv-body">
+            {!list.length && <tr><td colSpan={6} className="empty">No invoices yet. Create your first one above and share its pay link.</td></tr>}
+            {!!list.length && !shown.length && <tr><td colSpan={6} className="empty">No {STATUS[filter].toLowerCase()} invoices right now.</td></tr>}
+            {shown.map((i: Invoice, n) => (
+              <tr key={i.id} className={`clickable${fresh === i.id ? " row-new" : ""}`} tabIndex={0} data-testid="invoice-row" style={{ "--r": n } as React.CSSProperties}
+                onClick={(e) => { if (!(e.target as Element).closest("a")) router.push(`/invoices/${i.id}`); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(`/invoices/${i.id}`); } }}>
+                <td className="c-id id">#{i.id}</td><td className="c-desc">{i.description}</td><td className="c-amt r"><span className="num">{fmt(i.amount_due)} USDC</span></td>
+                <td className="c-status"><StatusBadge status={i.status} /></td><td className="c-due">{dateLabel(i.due_at)}</td>
+                <td className="c-act r"><Link className="btn btn-outline btn-sm" href={`/invoices/${i.id}`}>Open</Link></td></tr>))}
+          </tbody></table>
+      </section>
     </div>
   );
 }
-export default function Page() { return <ApiKeyGate><Invoices /></ApiKeyGate>; }

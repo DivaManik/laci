@@ -8,6 +8,7 @@ node_modules/
 .keys/
 *.log
 .next/
+.next-*/
 dist/
 Cargo.lock.bak
 test_snapshots/

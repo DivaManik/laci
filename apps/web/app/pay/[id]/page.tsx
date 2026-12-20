@@ -1,69 +1,155 @@
 "use client";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { formatUsdc } from "@laci/shared";
-import { api } from "@/lib/api";
+import { decodeW } from "@laci/shared";
+import { api, errText, type PayView } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
-import { Badge } from "@/components/Badge";
 import { buildPayXdr, sendAndWait } from "@/lib/tx";
-import { connect, sign } from "@/lib/wallet";
-import { expertTx } from "@/lib/labels";
+import { expertAccount, expertContract, expertTx, fmt, short } from "@/lib/format";
+import { useLaci } from "@/components/LaciProvider";
+import { CopyButton, CountUp, Ico, Stepper, confetti, useRise, type StepState } from "@/components/ui";
+
+const storeInitial = (n: string) => (n.match(/[A-Za-z0-9]/) ?? ["?"])[0].toUpperCase();
+const storeTone = (n: string) => [...n].reduce((t, c) => t + c.charCodeAt(0), 0) % 3;
+/** Remaining time as "2d 3h", "05:12:09" or "14:32". */
+export function remaining(sec: number): string {
+  if (sec <= 0) return "00:00";
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${p(h)}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+function Tip({ id, label, text, children }: { id: string; label: string; text: string; children: React.ReactNode }) {
+  return <span className="tip"><button className="tip-btn" type="button" aria-label={label} aria-describedby={id}>{children}</button><span className="tip-bubble" id={id} role="tooltip">{text}</span></span>;
+}
+function Payee({ label, name, contract }: { label: string; name: string; contract: string | null }) {
+  return (
+    <div className="payee">
+      <div className="payee-id">
+        <span className={`payee-av tone-${storeTone(name)}`} aria-hidden="true">{storeInitial(name)}</span>
+        <div className="payee-txt">
+          <small className="payee-label">{label}</small>
+          <div className="payee-namerow"><h2 className="payee-name" title={name} data-testid="payee-name">{name}</h2></div>
+          {contract && <div className="payee-addr"><span className="mono" aria-label="Store treasury address">{short(contract, 6, 6)}</span><CopyButton className="btn btn-outline btn-sm payee-copy" aria="Copy store treasury address" text={contract} label="Copy" /></div>}
+        </div>
+      </div>
+      {contract && <div className="payee-check"><a className="payee-link" href={expertContract(contract)} target="_blank" rel="noopener noreferrer">Check on explorer<span className="sr-only"> (opens in a new tab)</span></a>
+        <Tip id="tip-info" label="About this payment" text="Funds go straight to this store's account on Stellar testnet."><Ico name="infoSm" /></Tip></div>}
+    </div>
+  );
+}
 
 function Pay({ id }: { id: string }) {
   const p = usePoll(() => api.pay(id), 3000, [id]);
   const cfg = usePoll(api.config, 60_000);
-  const [qr, setQr] = useState<string>(""); const [state, setState] = useState<{ kind: "idle" | "busy" | "sent" | "error"; text?: string; hash?: string }>({ kind: "idle" });
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { if (p.data?.w_address) QRCode.toDataURL(p.data.w_address, { margin: 1, width: 220 }).then(setQr); }, [p.data?.w_address]);
-  if (p.error && !p.data) return <p className="card text-rose-700" data-testid="not-found">Invoice tidak ditemukan.</p>;
-  if (!p.data) return <p>Memuat…</p>;
-  const v = p.data; const remaining = BigInt(v.amount_due) - BigInt(v.paid_total);
-  const settled = v.status === "paid" || v.status === "overpaid";
-  const closed = v.status === "expired" || v.status === "needs_review";
+  const a = useLaci();
+  const [qr, setQr] = useState(""); const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  const [prog, setProg] = useState<{ steps: string[]; states: StepState[] } | null>(null);
+  const [paidBy, setPaidBy] = useState<{ hash?: string; from?: string } | null>(null);
+  const [err, setErr] = useState("");
+  const wasPaid = useRef<boolean | null>(null);
+  const rise = useRise(p.data?.status);
+  const v = p.data;
+  useEffect(() => { const i = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(i); }, []);
+  useEffect(() => { if (v?.w_address) QRCode.toDataURL(v.w_address, { margin: 1, width: 220, color: { dark: "#0F1B3D", light: "#0000" } }).then(setQr); }, [v?.w_address]);
+  useEffect(() => { if (v) document.title = `Pay ${v.merchant_name} · Laci`; }, [v]);
+  const settled = v ? v.status === "paid" || v.status === "overpaid" : false;
+  useEffect(() => {
+    if (!v) return;
+    if (wasPaid.current === false && settled) setTimeout(() => { const c = document.getElementById("paid-check"); if (c) { const r = c.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + r.height / 2); } }, 520);
+    wasPaid.current = settled;
+  }, [settled, v]);
 
-  async function payWithWallet() {
-    setState({ kind: "busy", text: "Menghubungkan dompet…" });
-    try {
-      const from = await connect();
-      setState({ kind: "busy", text: "Menyiapkan transaksi…" });
-      const xdr = await buildPayXdr(from, v.w_address, remaining, v.usdc_sac);
-      setState({ kind: "busy", text: "Menunggu tanda tangan di dompet…" });
-      const signed = await sign(xdr, from);
-      setState({ kind: "busy", text: "Mengirim ke jaringan…" });
-      const hash = await sendAndWait(signed);
-      setState({ kind: "sent", hash, text: "Terkirim, menunggu konfirmasi indexer…" });
-    } catch (e: any) { setState({ kind: "error", text: e?.message ?? String(e) }); }
+  if (p.error && !v) return <div className="pay-page"><div className="pay-frame"><section className="card pay-card"><h1 className="pay-amount" data-testid="not-found">Invoice not found</h1></section></div></div>;
+  if (!v) return <div className="page-loading" />;
+  const contract = (() => { try { return decodeW(v.w_address).contractId; } catch { return null; } })();
+  const due = BigInt(v.amount_due), paid = BigInt(v.paid_total), left = due > paid ? due - paid : 0n;
+  const closed = v.status === "expired" || v.status === "needs_review";
+  const secs = v.due_at - now;
+
+  async function payWallet(vw: PayView) {
+    setErr("");
+    const r = await a.signTx({
+      title: `Send ${fmt(left)} USDC`, approve: "Approve and send", steps: ["Signed in wallet", "Submitted to Stellar testnet", "Payment confirmed on chain"],
+      rows: [["To", vw.merchant_name], ["Address", <span className="mono" key="a">{short(vw.w_address, 6, 6)}</span>], ["Amount", `${fmt(left)} USDC`], ["Memo", "Not needed"], ["Network", "Stellar testnet"]],
+      run: async (w, step) => {
+        const xdr = await buildPayXdr(w.address, vw.w_address, left, vw.usdc_sac);
+        const signed = await w.provider.signTransaction(xdr, w.address); step(0);
+        const hash = await sendAndWait(signed); step(1);
+        setPaidBy({ hash, from: w.address });
+        return { hash };
+      },
+    });
+    if (r) setProg({ steps: ["Payment confirmed on chain", "Matching it to this invoice"], states: ["done", "active"] });
   }
-  async function payDemo() {
-    setState({ kind: "busy", text: "🧪 Demo: dibayar dari skrip…" });
-    try { const r = await api.demoPay(id); setState({ kind: "sent", hash: r.hash, text: "Terkirim (🧪 skrip demo), menunggu konfirmasi indexer…" }); } catch (e: any) { setState({ kind: "error", text: e?.body?.error ?? e.message }); }
+  async function payDemo(vw: PayView) {
+    setErr("");
+    const steps = ["Demo payer script started", "Submitted to Stellar testnet", "Payment found on chain", "Matching it to this invoice"];
+    setProg({ steps, states: ["active", "todo", "todo", "todo"] });
+    try {
+      const r = await api.demoPay(String(vw.id));
+      setPaidBy({ hash: r.hash });
+      setProg({ steps, states: ["done", "done", "done", "active"] });
+    } catch (e) { setProg(null); setErr(errText(e)); }
+  }
+
+  if (settled) {
+    return (
+      <div className="pay-page" ref={rise}><div className="pay-frame">
+        <div className="pay-head"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span></div>
+        <section className="card paid-card" id="paid-card" data-testid="paid-banner">
+          <Payee label="Paid to" name={v.merchant_name} contract={contract} />
+          <div className="paid-hero">
+            <div className="burst-wrap"><span className="burst" /><span className="burst b2" /><div className="check-big golden done" id="paid-check"><Ico name="check" /></div></div>
+            <span className="badge paid pop" data-testid="status-badge" data-status={v.status}><span className="dot" />Paid</span>
+            <p className="paid-amt"><CountUp value={v.paid_total} dur={1200} /><small>USDC</small></p>
+            <p className="paid-msg">Payment detected automatically! {fmt(v.paid_total)} USDC received.</p>
+          </div>
+          <ol className="checkpoints">
+            <li style={{ "--d": 0 } as React.CSSProperties}><span className="cp"><Ico name="tick" /></span><b>Sent</b></li>
+            <li style={{ "--d": 1 } as React.CSSProperties}><span className="cp"><Ico name="tick" /></span><b>Confirmed</b></li>
+            <li style={{ "--d": 2 } as React.CSSProperties}><span className="cp"><Ico name="tick" /></span><b>Matched</b><small>No memo needed</small></li>
+          </ol>
+          {paidBy?.hash && <>
+            <div className="tx-chip"><span className="muted">Transaction</span><code>{short(paidBy.hash, 6, 6)}</code><CopyButton className="icon-btn" aria="Copy transaction hash" text={paidBy.hash} /></div>
+            <div className="paid-actions"><a className="btn btn-primary btn-lg" href={expertTx(paidBy.hash)} target="_blank" rel="noopener noreferrer">View on-chain transaction</a></div></>}
+          <div className={`acc${open ? " open" : ""}`}><button className="acc-btn" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Receipt details<i className="chev" /></button>
+            <div className="acc-body"><div><dl className="kv"><dt>Amount</dt><dd>{fmt(v.paid_total)} USDC</dd><dt>Paid to</dt><dd>{v.merchant_name}</dd>{paidBy?.from && <><dt>From</dt><dd className="mono"><a href={expertAccount(paidBy.from)} target="_blank" rel="noopener noreferrer">{short(paidBy.from, 6, 6)}</a></dd></>}<dt>Network</dt><dd>Stellar testnet</dd></dl></div></div></div>
+        </section>
+        <p className="pay-foot">You can close this page. {v.merchant_name} sees the payment right away.</p>
+      </div></div>
+    );
   }
   return (
-    <div className="mx-auto max-w-md space-y-4">
-      <div className="card text-center">
-        <p className="text-sm text-slate-500">{v.merchant_name}</p>
-        <p className="my-1 text-3xl font-bold" data-testid="amount">{formatUsdc(BigInt(v.amount_due), 2)} <span className="text-base font-medium">USDC</span></p>
-        <p className="text-xs text-slate-500">Invoice #{v.id}</p>
-        <div className="mt-2" aria-live="polite"><Badge status={v.status} /></div>
-        {BigInt(v.paid_total) > 0n && <p className="mt-1 text-xs text-slate-600">Sudah dibayar {formatUsdc(BigInt(v.paid_total), 2)} USDC</p>}
+    <div className="pay-page" ref={rise}><div className="pay-frame">
+      <div className="pay-head"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span></div>
+      <div className="pay-grid">
+        <section className="card pay-card rise" id="pay-card">
+          <Payee label="Paying" name={v.merchant_name} contract={contract} />
+          <h1 className="pay-amount" data-testid="amount">Pay {fmt(left)} USDC</h1>
+          {closed
+            ? <><span className="badge expired" data-testid="status-badge" data-status={v.status}>{v.status === "expired" ? "Expired" : "Needs review"}</span><p className="pay-desc" data-testid="closed-banner">This invoice is no longer open for payment.</p></>
+            : <>
+              <span className="badge wait listening" data-testid="status-badge" data-status={v.status}><span className="dot" />{prog ? "Detecting payment" : "Awaiting payment"}</span>
+              <span className="countdown"><svg viewBox="0 0 20 20" aria-hidden="true"><circle className="bg" cx="10" cy="10" r="8" /><circle className="fg" cx="10" cy="10" r="8" strokeDasharray="50.27" strokeDashoffset={50.27 * (1 - Math.max(0, Math.min(1, secs / 86400)))} /></svg>Expires in <b id="cd">{remaining(secs)}</b></span>
+              {!prog && <div className="pay-actions" id="pay-actions">
+                <button className="btn btn-primary btn-lg" type="button" data-testid="pay-wallet" onClick={() => payWallet(v)}><Ico name="wallet" />Pay {fmt(left)} USDC with wallet</button>
+                {cfg.data?.demo_pay_enabled && <button className="btn btn-outline btn-lg" type="button" data-testid="pay-demo" onClick={() => payDemo(v)}>🧪 Pay with demo script <span className="tag">demo</span></button>}
+              </div>}
+              {err && <p className="err" role="alert" data-testid="pay-error">{err}</p>}
+              {prog && <div className="pay-progress" id="pay-progress" data-testid="pay-state"><Stepper steps={prog.steps} states={prog.states} /></div>}
+            </>}
+        </section>
+        <section className="card qr-card rise">
+          <div className="qr-frame golden"><span className="qr-scan" />{qr && <img src={qr} alt="QR code of the pay-to address" data-testid="w-qr" style={{ width: "100%", height: "100%" }} />}</div>
+          <p className="qr-hint">Scan with a Stellar wallet, or copy the address</p>
+          <div className="addr"><code data-testid="w-address">{v.w_address}</code><CopyButton aria="Copy pay-to address" text={v.w_address} label="Copy" /></div>
+          <div className={`acc${open ? " open" : ""}`} id="manual"><button className="acc-btn" type="button" aria-expanded={open} aria-controls="manual-body" onClick={() => setOpen(!open)}>Pay manually<i className="chev" /></button>
+            <div className="acc-body" id="manual-body"><div><ol><li>Open a Stellar wallet that holds USDC on testnet.</li><li>Send exactly {fmt(left)} USDC to the address above.</li><li>No memo needed. This address belongs to this payment only, and Laci detects it automatically.</li></ol></div></div></div>
+        </section>
       </div>
-      {settled ? <div className="card border-emerald-300 bg-emerald-50 text-center text-emerald-900" data-testid="paid-banner">✅ Pembayaran diterima. Terima kasih!</div>
-        : closed ? <div className="card text-center text-slate-700" data-testid="closed-banner">Invoice ini {v.status === "expired" ? "sudah kedaluwarsa" : "perlu ditinjau merchant"}. Hubungi merchant.</div>
-        : (<div className="card space-y-3">
-          <button className="btn w-full py-3 text-base" disabled={state.kind === "busy"} onClick={payWithWallet} data-testid="pay-wallet">Bayar {formatUsdc(remaining, 2)} USDC dengan dompet</button>
-          {cfg.data?.demo_pay_enabled && <button className="btn-sec w-full" disabled={state.kind === "busy"} onClick={payDemo} data-testid="pay-demo">🧪 Bayar via skrip demo (bukan dompet)</button>}
-          {state.text && <p className={`text-sm ${state.kind === "error" ? "text-rose-700" : "text-slate-700"}`} data-testid="pay-state">{state.text}{state.hash && <> · <a className="underline" href={expertTx(state.hash)} target="_blank" rel="noreferrer">tx</a></>}</p>}
-        </div>)}
-      {!settled && !closed && (
-        <details className="card text-sm" open>
-          <summary className="cursor-pointer font-medium">Bayar manual dari dompet apa pun</summary>
-          <p className="mt-2 text-slate-600">Kirim <b>{formatUsdc(remaining, 2)} USDC</b> (aset <code>USDC</code> testnet) ke alamat unik invoice ini. Alamat ini mengenali invoice otomatis — tidak perlu memo.</p>
-          {qr &&   <img src={qr} alt="QR alamat bayar" className="mx-auto my-2 h-44 w-44" data-testid="w-qr" />}
-          <p className="mono rounded bg-slate-50 p-2" data-testid="w-address">{v.w_address}</p>
-          <button className="btn-sec mt-2 w-full" onClick={() => { navigator.clipboard.writeText(v.w_address); setCopied(true); }}>{copied ? "Tersalin ✓" : "Salin alamat"}</button>
-          <p className="mt-2 text-xs text-slate-500">Catatan: tidak semua dompet sudah mendukung alamat W (CAP-84). Jika dompet menolak, gunakan tombol di atas atau hubungi merchant.</p>
-        </details>)}
-    </div>
+      <p className="pay-foot">Stellar testnet. No real money moves.</p>
+    </div></div>
   );
 }
 export default function Page({ params }: { params: Promise<{ id: string }> }) { const { id } = use(params); return <Pay id={id} />; }

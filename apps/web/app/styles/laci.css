@@ -1,0 +1,5 @@
+/* Laci web: small additions on top of the ported mockup CSS (styles.css, neo.css, treasury.css are unchanged copies). */
+.toasts { bottom: 24px; }          /* the mockup lifted toasts above its dock; the dock is not part of the app */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.page-loading { min-height: 40vh; }
+.link-reset { color: inherit; text-decoration: none; }

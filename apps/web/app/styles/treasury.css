@@ -1,0 +1,65 @@
+/* Create your treasury + business name (mockup). Uses the tokens from styles.css / neo.css. */
+
+/* long names (50 chars, no spaces) must never widen a box */
+.tr-name { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.page-head h1 { overflow-wrap: anywhere; min-width: 0; }
+.acct-biz { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tr-card { text-align: left; }
+.tr-card h1, .tr-card > .muted, .tr-card > .auth-foot { text-align: center; }
+.tr-sum { margin: var(--f3) 0 var(--f2); padding: var(--f2) 14px; border-radius: 14px; background: var(--bg); text-align: left; }
+.tr-sum dd { min-width: 0; }
+.tr-sum dd.mono { word-break: break-all; font-weight: 500; }
+.tr-card .btn-block { margin-top: var(--f2); }
+.tr-card .err { text-align: center; }
+
+/* result card */
+.tr-ok { width: 52px; height: 52px; border-radius: 50%; background: var(--teal); color: var(--ink); display: grid; place-items: center; margin: 0 auto var(--f2); border: 2px solid var(--ink); }
+.tr-ok svg { width: 24px; height: 24px; }
+.tr-id { display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px; }
+.tr-id .mono { word-break: break-all; font-weight: 500; text-align: left; min-width: 0; }
+.tr-id .icon-btn { flex: none; }
+.tr-done .tr-sum dd { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.tr-done .tr-sum dd.tr-id { flex-wrap: nowrap; }
+.tr-explorer { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: var(--f2); }
+.tr-explorer .btn[disabled] { opacity: 0.55; cursor: not-allowed; box-shadow: none; transform: none; }
+.tr-note { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 var(--f2); padding: 10px 12px; border-radius: 12px; background: var(--amber-tint); color: var(--amber-ink); font-size: 13px; font-weight: 500; }
+.tr-note svg { flex: none; margin-top: 1px; }
+.tr-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--amber-tint); color: var(--amber-ink); border: 1.5px solid var(--ink); white-space: nowrap; }
+
+/* signing dialog */
+.tr-kv dd { min-width: 0; }
+.tr-sim { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--f2); font-size: 12px; color: var(--ink-3); cursor: pointer; }
+.tr-sim input { width: 15px; height: 15px; accent-color: var(--ink); }
+.stepper li[data-state="error"] { background: var(--red-tint); color: var(--red-ink); }
+.stepper li[data-state="error"] .st-ico { background: var(--red); border-color: var(--ink); color: #fff; }
+.stepper li[data-state="error"] .spin { display: none; }
+.tr-fail { margin: var(--f2) 0 var(--f2); }
+
+/* dashboard banner */
+.tr-banner { display: flex; align-items: center; gap: var(--f2); margin-bottom: var(--f3); background: var(--amber-tint); border-color: #f6dfb0; flex-wrap: wrap; }
+.tr-banner .ico { width: 34px; height: 34px; border-radius: 10px; background: #fff; color: var(--amber-ink); display: grid; place-items: center; flex: none; }
+.tr-banner .ico svg { width: 16px; height: 16px; }
+.tr-banner-txt { flex: 1 1 240px; min-width: 0; }
+.tr-banner-txt h2 { font-size: 15px; }
+.tr-banner-txt p { margin: 2px 0 0; font-size: 13px; color: var(--amber-ink); }
+.tr-banner .btn { flex: none; }
+
+/* settings: business name */
+.tr-name-row { display: flex; align-items: center; justify-content: space-between; gap: var(--f2); flex-wrap: wrap; }
+.tr-name-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; flex: 1 1 200px; }
+.tr-name-main .tr-name { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.tr-name-note { margin: var(--f2) 0 0; font-size: 13px; }
+.tr-result { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--teal-ink); font-weight: 600; animation: rise 0.4s var(--ease); }
+.tr-result:empty { display: none; }
+.tr-result svg { flex: none; margin-top: 3px; }
+.tr-name-form .field { text-align: left; }
+.tr-edit-note { margin: 0; }
+.tr-name-form .modal-actions { margin-top: var(--f2); }
+
+@media (max-width: 480px) {
+  .tr-banner .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-result { animation: none; }
+}

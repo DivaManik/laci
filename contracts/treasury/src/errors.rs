@@ -13,4 +13,6 @@ pub enum Error {
     Overflow = 7,
     BadAmount = 8,
     InvalidName = 9,
+    /// Another treasury already holds this name (case/whitespace-insensitive, see contracts/registry).
+    NameTaken = 10,
 }

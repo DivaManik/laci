@@ -10,6 +10,7 @@
 mod errors;
 mod events;
 mod params;
+mod registry;
 mod vault;
 
 #[cfg(test)]
@@ -36,6 +37,7 @@ enum Key {
     Paused,
     Nonce,
     Name,
+    Registry,
 }
 
 #[contracttype]
@@ -131,9 +133,12 @@ impl Treasury {
         vault: Address,
         params: Params,
         name: String,
+        registry: Address,
     ) -> Result<(), Error> {
         params::validate(&params)?;
         validate_name(&name)?;
+        // Unique store name across all treasuries: fails the whole deploy with NameTaken when another shop already has it.
+        registry::claim(&e, &registry, &name)?;
         let s = e.storage().instance();
         s.set(&Key::Owner, &owner);
         s.set(&Key::Usdc, &usdc);
@@ -142,6 +147,7 @@ impl Treasury {
         s.set(&Key::Paused, &false);
         s.set(&Key::Nonce, &0u64);
         s.set(&Key::Name, &name);
+        s.set(&Key::Registry, &registry);
         bump(&e);
         Ok(())
     }
@@ -153,6 +159,11 @@ impl Treasury {
 
     pub fn name(e: Env) -> String {
         get(&e, &Key::Name)
+    }
+
+    /// The name registry this treasury was deployed against (`config()` keeps its shape).
+    pub fn registry(e: Env) -> Address {
+        get(&e, &Key::Registry)
     }
 
     pub fn config(e: Env) -> Config {
@@ -235,10 +246,12 @@ impl Treasury {
         Ok(())
     }
 
-    /// Display name of the store. Cosmetic only: never read by sweep/refill/withdraw/refund.
+    /// Display name of the store; unique across the registry (case/whitespace-insensitive). Never read by sweep/refill/withdraw/refund.
     pub fn set_name(e: Env, name: String) -> Result<(), Error> {
         require_owner(&e);
         validate_name(&name)?;
+        // Atomic: the registry frees the old name and takes the new one, or errors (NameTaken) and nothing changes.
+        registry::rename(&e, &get::<Address>(&e, &Key::Registry), &name)?;
         e.storage().instance().set(&Key::Name, &name);
         events::NameChanged {
             nonce: next_nonce(&e),

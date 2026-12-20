@@ -1,4 +1,6 @@
-# Tes web (T-WEB-01..07)
+# Tes web (T-WEB-01..11)
+
+> **Diperbarui 2026-12-20 (Tahap 4).** UI web diganti total (mockup Neo → Next.js) dan login memakai dompet. Runner `scripts/web-test.ts` kini **baca-saja**: tanpa deploy treasury, tanpa memindahkan dana, tanpa payer/demo-pay/keeper. Ia membangun web dua kali (`.next-prod` tanpa `NEXT_PUBLIC_E2E_WALLET` → dipindai tidak boleh memuat penyedia uji = T-WEB-10; `.next-e2e` dengan bendera → dilayani untuk tes; kontrol positif memastikan pemindai bisa menemukan penanda), menjalankan backend dengan DB kosong yang toko-nya = kunci sekali-pakai + treasury aktif dari `.env`, lalu 20 tes Playwright (`auth.spec.ts` T-WEB-08/09, `shop.spec.ts` T-WEB-01/02/07 + pengaturan). Dompet uji (`Test wallet`) hanya ada di build berbendera; kuncinya acak per-run, dioper lewat `localStorage`, bukan kunci pemilik. Yang **tidak** bisa otomatis: Freighter asli (T-WEB-11, manual: `docs/web-freighter-login-test.md`), tanda tangan transaksi pemilik (kunci sekali-pakai bukan pemilik treasury → dialog harus menampilkan galat, tes memeriksanya), T-WEB-03/04/05 (lihat tabel). Bagian di bawah yang menyebut `web.spec.ts`/`zz-features.spec.ts`, deploy treasury, demo-pay (T-WEB-03d) dan gerbang API key adalah riwayat tes lama (berkas itu sudah dihapus).
 
 ## Otomatis (Playwright, testnet nyata)
 ```

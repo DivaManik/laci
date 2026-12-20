@@ -16,7 +16,7 @@
 
 Treasury final **sengaja dibiarkan kosong & bersih** (belum ada pembayaran) supaya hasil tes Anda mudah dibaca. E2E otomatis memakai treasury-nya sendiri (lihat `docs/e2e-run-2026-12-19.md`).
 
-Yang dibaca dari `.env` (hanya **nama variabel**, jangan menyalin nilainya ke mana pun): `TREASURY_ID`, `OWNER_PUBLIC`, `MERCHANT_API_KEY`, `USDC_SAC`, `INDEXER_START_LEDGER`. Bagian rahasia `OWNER_SECRET` **tidak** dibutuhkan untuk tes dompet ini (Freighter yang menandatangani).
+Yang dibaca dari `.env` (hanya **nama variabel**, jangan menyalin nilainya ke mana pun): `TREASURY_ID`, `OWNER_PUBLIC`, `SESSION_SECRET`, `USDC_SAC`, `INDEXER_START_LEDGER`. Bagian rahasia `OWNER_SECRET` **tidak** dibutuhkan untuk tes dompet ini (Freighter yang menandatangani).
 
 ## 2. Persiapan di Freighter (sekali)
 
@@ -31,7 +31,8 @@ Yang dibaca dari `.env` (hanya **nama variabel**, jangan menyalin nilainya ke ma
 pnpm install                 # sekali
 pnpm dev:all                 # backend :8787 (indexer + keeper) + web :3000; tombol 🧪 demo-bayar aktif sebagai fallback
 ```
-Buka http://localhost:3000 → masukkan **API key** (isi variabel `MERCHANT_API_KEY` dari `.env`) di kolom "API key" → **Simpan**.
+Buka http://localhost:3000 → **Connect wallet** → Freighter → tanda tangani pesan masuk (login dompet, tanpa API key; lihat `docs/web-freighter-login-test.md`).
+> Catatan 2026-12-20: web sekarang diganti total (Tahap 4, login dompet). Teks lama di bawah yang menyebut "API key", "Lunas", "Aktif" mengacu ke UI versi sebelumnya; hasil §10 tetap berlaku untuk UI itu.
 
 Periksa dulu: halaman Dashboard menampilkan treasury `CDGYEFUF…` dengan semua angka 0 dan "Aktif". Backend harus berstatus sehat: http://localhost:8787/health.
 

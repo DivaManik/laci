@@ -3,7 +3,7 @@
 Tujuan: juri melihat **(1)** invoice dengan alamat bayar unik yang otomatis cocok, **(2)** kas menganggur otomatis ke vault yield DeFindex dan kembali saat menipis, **(3)** alasan keputusan berupa angka (tanpa AI), **(4)** semua nyata di testnet. Jujur soal batas: dompet W-address (G5) dan label 🧪.
 
 ## Persiapan (sebelum merekam, tidak direkam)
-1. Backend + web jalan (lihat README "Cara menjalankan"), buka `/` dengan API key demo.
+1. Backend + web jalan (lihat README "Cara menjalankan"), buka `/` lalu **Connect wallet** (Freighter, Testnet) dan tanda tangani pesan masuk (gratis, bukan transaksi).
 2. Siapkan 2 tab: dashboard merchant (`/`) dan HP/jendela sempit 375 px untuk `/pay/:id`.
 3. Treasury memakai preset **Seimbang** (target 500 · refill < 250 · sweep > 750). Saldo awal 0.
 4. USDC tes untuk payer sudah ada (`scripts/top-up.ts`). Jika memakai dompet Freighter: **hanya bila G5 lulus**; kalau tidak, pakai tombol 🧪 "Bayar via skrip demo" dan katakan itu fallback.

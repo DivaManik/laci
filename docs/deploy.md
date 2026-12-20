@@ -23,7 +23,10 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `USDC_SAC` | yes | `CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU` |
 | `DEFINDEX_VAULT` | yes | `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` |
 | `OWNER_PUBLIC` | yes | public `G…` of the owner (the backend never holds the owner secret) |
-| `MERCHANT_API_KEY` | yes | demo auth, ≥ 8 chars; typed into the web UI (stored in the browser's localStorage) |
+| `SESSION_SECRET` | yes | ≥ 32 random chars (e.g. `openssl rand -hex 32`); signs the login cookie. **Host secret, never in the repo.** Changing it signs everyone out |
+| `WEB_ORIGINS` | yes in prod | comma-separated web origin(s) allowed to call the API with the login cookie (CORS + CSRF check); defaults to `PUBLIC_BASE_URL` |
+| `SESSION_TTL_SEC` (604800) | no | login lifetime |
+| `MERCHANT_API_KEY` | no | OPTIONAL legacy key (≥ 8 chars) for scripts/tests via `x-api-key`. Leave unset in production: unset = that path is closed. The web never uses it |
 | `KEEPER_SECRET` | for the keeper | secret key of a funded testnet account (XLM only; it pays fees, cannot move funds elsewhere). **Set as a host secret, never in the repo/image.** Without it the keeper is disabled |
 | `PUBLIC_BASE_URL` | yes in prod | the web's public URL |
 | `RPC_URL`, `NETWORK_PASSPHRASE` | no | defaults = testnet |
@@ -35,15 +38,16 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 `OWNER_SECRET` is **not** needed by the backend and must not be set on it.
 
 ### Hardening to do before exposing it publicly (not done)
-- CORS currently reflects any origin (`origin: true`); restrict it to the web origin.
-- Auth is a single shared API key sent from the browser (demo auth); put the API behind something stronger for anything real.
-- Public routes: `/health`, `/config`, `/pay/:id`. Everything else requires the key.
+- CORS is restricted to `WEB_ORIGINS` with credentials; a cookie-authenticated write from any other `Origin` gets 403.
+- The login cookie is `HttpOnly; SameSite=Lax` (+ `Secure` when `NODE_ENV=production`). `SameSite=Lax` means the web and the API must be **same-site** (e.g. `app.example.com` + `api.example.com`) or the API must be proxied under the web's domain; two unrelated domains will not keep the session. Not yet tried on a real host.
+- Sessions are stateless: no server-side revoke before expiry; nonces live in memory (lost on restart).
+- Public routes: `/health`, `/config`, `/pay/:id`, `/auth/nonce|verify|logout`. Everything else needs a wallet session (or the legacy key if set).
 - SQLite is single-writer: run exactly **one** backend instance.
 
 ## 3. Order of operations (when the owner decides to deploy)
 1. Deploy the backend with the env above; check `/health` (`rpc_ok: true`, `lag_ledgers` < 10) and `/config`.
 2. Deploy the web with `NEXT_PUBLIC_API_URL` = backend URL; set the backend's `PUBLIC_BASE_URL` to the web URL and restart it.
-3. Open the web, paste the API key, create an invoice, pay it (wallet only if gate G5 passed; otherwise the labelled fallback).
+3. Open the web, Connect wallet (the owner's Freighter on Testnet), sign in, create an invoice, pay it (wallet only if gate G5 passed; otherwise the labelled fallback).
 
 ## 4. Production mode verified locally (`scripts/prod-smoke.ts`)
 Without any hosting account, the production build and a production-mode backend were run on this machine (2026-12-19): the backend with plain Node (`node --import tsx apps/backend/src/index.ts`, `NODE_ENV=production`, `LACI_ENV_FILE=none` so no `.env` is read — everything comes from the process env, like on a host), the web with `next build` + `next start`. Result: **12/12 checks passed** — `/health` ok, `/config` has demo-pay off and no secret patterns, private endpoints give 401 without the key and 200 on `/auth/check` with it, an invoice's `pay_url` uses `PUBLIC_BASE_URL`, `/`, `/invoices`, `/settings`, `/pay/<id>` return 200 from `next start`, the public pay page shows amount + W-address, and no demo-pay button exists. The smoke is read-only on chain (it creates one invoice in its own DB and signs nothing). Rerun: `pnpm tsx scripts/prod-smoke.ts` (ports 8798/3198; `SMOKE_API_PORT`/`SMOKE_WEB_PORT`). **Not verified:** the Dockerfile, Vercel, and any real host/TLS/CORS setup.
@@ -52,7 +56,7 @@ Without any hosting account, the production build and a production-mode backend 
 **A. Backend (any VM/container host with a persistent disk)**
 1. Create a service from this repo (root = repo root). Either Dockerfile `apps/backend/Dockerfile`, or Node ≥ 22.12 with build `pnpm install --frozen-lockfile` and start `pnpm exec tsx apps/backend/src/index.ts`.
 2. Add a persistent volume, mount at `/data`; set `DB_PATH=/data/app.db`.
-3. Set env from the table above. Set `LACI_ENV_FILE=none`. Take `TREASURY_ID`, `INDEXER_START_LEDGER` from `docs/deployments.testnet.json` (current treasury); `OWNER_PUBLIC` = the owner's public `G…`; pick a long random `MERCHANT_API_KEY`; set `KEEPER_SECRET` as a host secret; `DEMO_PAY_ENABLED=0`; leave `OWNER_SECRET` unset. Set `PUBLIC_BASE_URL` after step B.
+3. Set env from the table above. Set `LACI_ENV_FILE=none`. Take `TREASURY_ID`, `INDEXER_START_LEDGER` from `docs/deployments.testnet.json` (current treasury); `OWNER_PUBLIC` = the owner's public `G…`; generate `SESSION_SECRET` (random, ≥ 32 chars) and set `WEB_ORIGINS` to the web URL; leave `MERCHANT_API_KEY` unset; set `KEEPER_SECRET` as a host secret; `DEMO_PAY_ENABLED=0`; leave `OWNER_SECRET` unset. Set `PUBLIC_BASE_URL` after step B.
 4. Run exactly one instance, expose port `8787` over HTTPS, health check `/health`.
 5. Check `https://<backend>/health` → `rpc_ok: true`, `lag_ledgers` small.
 
@@ -61,6 +65,6 @@ Without any hosting account, the production build and a production-mode backend 
 2. Env var `NEXT_PUBLIC_API_URL` = `https://<backend>` (Production and Preview).
 3. Deploy; note the URL.
 4. Set the backend's `PUBLIC_BASE_URL` to that URL and restart the backend.
-5. Open the site → paste the API key (it is checked against `/auth/check`) → create an invoice → open its `/pay/<id>` link on a phone.
+5. Open the site → Connect wallet → sign the sign-in message → create an invoice → open its `/pay/<id>` link on a phone.
 
 **C. Owner wallet:** the connected Freighter must be the owner account (`OWNER_PUBLIC`) on Testnet; signing flows are still only verified for G5/T-WEB-03/T-WEB-04 (see `owner-wallet-test.md`).

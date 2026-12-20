@@ -102,8 +102,8 @@ Prerequisites: Node ≥ 22.12, pnpm 10, Rust stable + target `wasm32v1-none`, `s
 git clone https://github.com/DivaManik/laci.git laci && cd laci          # 1
 pnpm install                                   # 2
 pnpm setup:local                               # 3  .env + keys (friendbot) + test USDC (Blend faucet) + build + deploy treasury -> TREASURY_ID in .env
-pnpm dev:all                                   # 4  backend :8787 (API + indexer + keeper) and web :3000 together; prints the API key to paste
-# 5: open http://localhost:3000, paste the API key, create an invoice
+pnpm dev:all                                   # 4  backend :8787 (API + indexer + keeper) and web :3000 together (needs SESSION_SECRET, which setup:local writes)
+# 5: open http://localhost:3000, Connect wallet (Freighter, Testnet), sign the free sign-in message, create an invoice
 pnpm tsx scripts/demo-payer.ts 1001            # 6  🧪 pay it from the demo payer script (or use the on-page 🧪 button)
 ```
 
@@ -112,10 +112,10 @@ Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (7
 Tests:
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + 105 TS tests (shared, backend, web lib) — no network
+pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + 148 TS tests (shared, backend incl. wallet-login T-AUTH-*, web lib/provider) — no network
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p treasury               # 27 contract tests (T-C-01..25 + extras)
-pnpm test:web                        # Playwright vs real testnet (18 tests incl. the API-key login gate; deploys + recycles a treasury)
+pnpm test:web                        # 2 Next builds (the production build is scanned: no test wallet) + 20 Playwright tests (22 with SHOTS_DIR) vs the real testnet treasury; no deploy, no funds moved. See docs/web-tests.md
 pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # the E2E above, ~4.5 min per run
 ```
 
@@ -136,7 +136,7 @@ There are similar-looking projects (e.g. TroqPay, and some SCF proposals). We ha
 - **Wallet support:** G5 passed with Freighter only; other wallets (xBull, …) and exchanges are untested and may not support CAP-84 `W…` addresses yet. The demo payer script (🧪) is the fallback.
 - **Invoice master data (amount, due date, description) lives only in SQLite.** Re-index rebuilds *derived* state (payments, actions, statuses, refund proposals) from the chain, not the invoice records themselves. An on-chain invoice registry is a P1 item that is **not** built.
 - **Third-party vault risk.** The DeFindex vault is upgradable by its manager, and yield comes from a Blend strategy; yield and share price are not guaranteed (share price ≈ 1.0005 USDC/share at test time; about 1 stroop lost per deposit→withdraw round trip, within our 0.1 % tolerance).
-- **Demo auth:** one shared `x-api-key`; the API serves the one shop selected by `TREASURY_ID`. The DB and the indexer are multi-shop (1 wallet = 1 shop = 1 treasury, enforced by unique indexes; switching `TREASURY_ID` for the same owner retires the old shop row and hides its invoices), but there is no per-shop login yet. No SEP-10.
+- **Login = wallet signature (SEP-53 message, not a transaction), 1 wallet = 1 shop.** Private routes only see the signed-in wallet's own shop (`owner_pk`). The session is a stateless HMAC cookie (`SESSION_SECRET`): it cannot be revoked server-side before it expires (default 7 days), nonces are in memory (lost on restart, the user just signs in again), and the cookie needs the web and API to be same-site (or a proxy). Only **Freighter** (through Stellar Wallets Kit) was tried; xBull/LOBSTR are listed but untested. The web cannot create a treasury yet (the screens exist, the button says so); a shop is added by the deploy script. The old `x-api-key` still works for scripts/tests, only when `MERCHANT_API_KEY` is set; the web never uses it. No SEP-10, no passkey/smart-account login (the login layer is a small provider interface so one can be added).
 - **Keeper liveness:** if the keeper is down, funds simply stay where they are (safe), nothing breaks; anyone can run another keeper.
 - **RPC event retention (~7 days on the public RPC):** `getEvents` only serves recent ledgers, so a backfill (new DB, `start_ledger` older than the window, or a long outage) is incomplete or fails. `GET /yield` sums swept/refilled/withdraw events and `vault_snapshots` only exist from the time the backend first saw them: for a treasury older than the retention window, yield numbers and the chart are only valid if the DB indexed it before the events expired. Use an archive RPC / own indexer for production; each deployment records its start ledger.
 - **Yield/APY is an estimate from our own data:** `earned = vault_value − (swept − refilled − pulled)`; ±1 stroop rounding is visible (a fresh deposit shows −0.0000001). `apy_estimate` is `null` until ≥2 snapshots with shares span ≥ 1 hour and is a linear annualisation of the share-price change, not a promise.

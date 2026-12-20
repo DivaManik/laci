@@ -30,12 +30,12 @@ pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; t
 - Vault is third-party (DeFindex) and upgradable by its manager; Blend strategy yield/loss rounding: 1 stroop per deposit->withdraw round trip observed.
 - Wallet signing of W-address transfers (gate G5) passed with Freighter on 2026-12-19 (`docs/gates.md`); other wallets untested. `scripts/demo-payer.ts` stays as the labelled 🧪 fallback.
 - Blend faucet: 1000 USDC once per account; more USDC = more throwaway accounts (`g4b-faucet-farm.ts`).
-- Auth is a shared API key (demo auth). Backend never holds the owner key: owner actions return unsigned XDR.
+- Web login = wallet signature + HMAC session cookie (`SESSION_SECRET`, spec 8.6.2). `MERCHANT_API_KEY` is optional and only for scripts/tests (`x-api-key`). Backend never holds the owner key: owner actions return unsigned XDR, the connected wallet signs, `POST /tx/submit` only sends.
 
 ## Web (D6–D7)
 ```
 cd apps/web && pnpm dev                          # :3000, NEXT_PUBLIC_API_URL=http://localhost:8787 (lihat .env.local.example)
-pnpm test:web                                    # Playwright vs testnet nyata (deploy treasury baru, recycle sesudahnya) — lihat docs/web-tests.md
+pnpm test:web                                    # Playwright vs treasury testnet aktif, baca-saja (tanpa deploy/transfer): 2 build Next + 20 tes. Perlu DOTENV_CONFIG_PATH=<.env> bila worktree tanpa .env. SHOTS_DIR=<dir> = juga screenshot Edge 1440/390. Panduan tes login Freighter: docs/web-freighter-login-test.md
 pnpm typecheck                                   # shared + backend + web + scripts
 pnpm lint                                        # ESLint (warnings = errors)
 ```

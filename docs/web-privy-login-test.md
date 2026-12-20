@@ -48,6 +48,22 @@ Tujuan: memastikan login **Google / email sungguhan** lewat Privy dan pembuatan 
 - Gagal di tengah (mis. jaringan): tekan **Create treasury** lagi; langkah yang sudah selesai dilewati (idempotent), tidak ada deploy ganda.
 - Catat pesan galat persis dan kirim; jangan kirim secret.
 
+## Pulih wallet setelah reload (tanpa dialog "Connect a wallet")
+Perubahan: aksi owner (Pause/Resume, Save cash rules, Withdraw, ganti nama) yang butuh wallet saat sesi backend masih ada tetapi wallet di memori kosong (reload / tab baru) kini memulihkan wallet otomatis, lalu langsung membuka dialog review. `localStorage` hanya menyimpan `laci_wallet_name` dan `laci_wallet_kind` (id jenis wallet: `privy` / `freighter` / `xbull` / `lobstr`), bukan kunci atau token; Disconnect menghapus keduanya.
+
+**Terbukti agen:** logika pemulihan (vitest `restore.test.ts`, T-RESTORE-01..04, dengan Privy dan wallet palsu) dan alur dengan wallet uji di browser nyata (Playwright `restore.spec.ts`, T-RESTORE-05..09: reload lalu Pause/Save langsung ke dialog review; wallet tak tersedia, akun lain, atau penanda tak ada → dialog Connect; Disconnect menghapus penanda).
+**BELUM terbukti (butuh akun/ekstensi nyata, diisi pemilik):** Privy sungguhan dan Freighter sungguhan.
+
+| # | Lakukan | Hasil yang diharapkan | Hasil pemilik |
+|---|---|---|---|
+| R1 | Login **Google/email**. Buka **Settings**, tekan **F5**. Tekan **Pause autopilot** (atau pilih preset lain → **Save**). | Tanpa dialog "Connect a wallet"; langsung dialog review (judul "Pause autopilot" / "Save … rules"). Kartu wallet menampilkan "Continue with Google / email" dan alamat `G…` yang sama dengan header. **Approve** menandatangani lewat Privy tanpa modal tambahan. | |
+| R2 | Sama seperti R1, tetapi buka **tab baru** ke `/settings` (cookie sesi masih ada). | Sama seperti R1. | |
+| R3 | Login **Freighter**, **F5**, tekan **Pause**/**Save**. | Tanpa dialog Connect; dialog review langsung muncul; pop-up Freighter muncul saat **Approve** (bukan sebelumnya). Bila Freighter meminta izin situs lagi, setujui; catat bila muncul. | |
+| R4 | Freighter: ganti akun aktif di ekstensi ke **Account lain** (bukan pemilik), **F5**, tekan **Pause**. | Dialog **Connect a wallet** muncul (alamat berbeda). Pilih Freighter → dialog review → **Approve** → "This wallet is not the owner wallet you signed in with…". | |
+| R5 | Freighter: kunci ekstensi (atau nonaktifkan), **F5**, tekan **Pause**. | Dialog **Connect a wallet** muncul tanpa galat mentah. | |
+| R6 | Google/email: **Disconnect**, login Freighter, **F5**, **Pause**. Lalu di DevTools → Application → Local Storage periksa `laci_wallet_kind`. | `laci_wallet_kind` = `freighter` (bukan `privy`); pemulihan lewat Freighter. Setelah Disconnect, kedua kunci `laci_wallet_*` hilang. | |
+| R7 | Login lama (sebelum perubahan ini, tanpa `laci_wallet_kind`), Google/email aktif, **F5**, **Pause**. | Tetap pulih lewat Privy (sesi Privy ada). Akun Freighter lama tanpa penanda: sekali dialog Connect, sesudahnya penanda tersimpan dan reload berikutnya pulih. | |
+
 ## Catatan hasil (diisi pemilik)
 | Tanggal | Akun | Langkah 1–9 | Hasil | Catatan |
 |---|---|---|---|---|

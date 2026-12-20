@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { api, errText, type Me, type Shop } from "@/lib/api";
 import { loadWallets, WalletError, type WalletEntry, type WalletProvider } from "@/lib/wallet";
 import { sleep } from "@/lib/hooks";
-import { getPrivyApi } from "@/lib/wallet/privy-bridge";
+import { getPrivyApi, waitPrivy } from "@/lib/wallet/privy-bridge";
+import { forgetWallet, rememberWallet, restoreOwnerWallet, restoreTarget, WALLET_KIND_KEY, WALLET_NAME_KEY } from "@/lib/wallet/restore";
 import { CloseBtn, Ico, Layer, Stepper, ToastProvider, shake, useToast, type StepState } from "./ui";
 import { short } from "@/lib/format";
 
@@ -53,13 +54,26 @@ function Inner({ children }: { children: ReactNode }) {
 
   const apply = useCallback((m: Me | null) => setMe(m && m.address ? { status: "in", address: m.address, shop: m.merchant } : { status: "out", address: null, shop: null }), []);
   const refresh = useCallback(async () => { try { const m = await api.me(); apply(m); return m; } catch { apply(null); return null; } }, [apply]);
-  useEffect(() => { refresh(); setWalletName(window.localStorage.getItem("laci_wallet_name")); }, [refresh]);
+  useEffect(() => { refresh(); setWalletName(window.localStorage.getItem(WALLET_NAME_KEY)); }, [refresh]);
 
   const connect = useCallback((who: "login" | "switch" | "owner" | "payer") => new Promise<Connected | null>((resolve) => setDlg({ k: "connect", who, resolve })), []);
+  const restoring = useRef<Promise<Connected | null> | null>(null);
+  /** Session still valid but the wallet object is gone (reload / new tab): put the same wallet back without the dialog; null = could not, show the dialog. */
+  const restore = useCallback((address: string) => {
+    restoring.current ??= (async () => {
+      try { return await restoreOwnerWallet({ address, kind: window.localStorage.getItem(WALLET_KIND_KEY), entries: await loadWallets(), privyReady: () => waitPrivy((a) => a.ready, 8_000).catch(() => null) }); }
+      finally { restoring.current = null; }
+    })();
+    return restoring.current;
+  }, []);
   const ask = useCallback(async (who: "owner" | "payer") => {
     if (wallet.current && (who === "payer" || wallet.current.address === me.address)) return wallet.current;
-    const w = await connect(who); if (w) { wallet.current = w; setWalletName(w.name); } return w;
-  }, [connect, me.address]);
+    let w: Connected | null = null;
+    const target = restoreTarget(who, me); if (target) w = await restore(target);
+    if (!w) w = await connect(who);
+    if (w) { wallet.current = w; setWalletName(w.name); if (who === "owner" && w.address === me.address) rememberWallet(window.localStorage, w); }
+    return w;
+  }, [connect, restore, me]);
 
   const signIn = useCallback(async (kind: "login" | "switch") => {
     const w = await connect(kind); if (!w) return null;
@@ -70,13 +84,13 @@ function Inner({ children }: { children: ReactNode }) {
       catch (e) { toast(errText(e) === "signin failed" ? "Sign-in failed. Please try again." : errText(e), "warn"); await w.provider.disconnect(); return null; }
     } else res = await new Promise<Me | null>((resolve) => setDlg({ k: "signin", w, resolve }));
     if (!res) return null;
-    wallet.current = w; setWalletName(w.name); window.localStorage.setItem("laci_wallet_name", w.name); apply(res);
+    wallet.current = w; setWalletName(w.name); rememberWallet(window.localStorage, w); apply(res);
     return res;
   }, [connect, me, apply, toast]);
 
   const signOut = useCallback(async () => {
     try { await api.logout(); } catch { /* cookie may already be gone */ }
-    const w = wallet.current; wallet.current = null; setWalletName(null); window.localStorage.removeItem("laci_wallet_name"); apply(null);
+    const w = wallet.current; wallet.current = null; setWalletName(null); forgetWallet(window.localStorage); apply(null);
     if (w) await w.provider.disconnect();
     const p = getPrivyApi(); if (p?.authenticated) { try { await p.logout(); } catch { /* Privy session already gone */ } } // also after a page reload, when no provider object is in memory
     toast("Disconnected", "info");

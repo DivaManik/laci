@@ -37,7 +37,7 @@ the first time and 0.2 XLM the second time; both numbers are the real `fee_charg
 - Instance TTL: live until ledger 6861959, latest 6343576 → **518 383 ledgers left (~30 days)**.
 - `set_name("Brew Test")` then `set_name("Brew & Co.")`, both signed by the owner: `7cb4608798b53865845ca5cbde15643431f83454c8d5f69587a23be79d814ba5` (ledger 6343577) and
   `7758320f4b497b07be5752da66a6ca7fec0ca5bf07514b18e92c2a53547e1dcb` (ledger 6343578), **fee_charged 3 720 stroops each**; `name()` read back after each.
-- Four more identical `set_name` pairs' worth of txs exist because my verification script crashed twice *after* sending its two transactions (a bug in the script's non-owner check; the script was fixed and re-run):
+- Four more `set_name` transactions exist (2 crashed runs × 2) because my verification script crashed twice *after* sending its two transactions (a bug in the script's non-owner check; the script was fixed and re-run):
   `4afc75f66a0dcc41bd8e77fd7c58761fc18505f15fbe1f52b84f62fb2419b6c5`, `ff9900c7eaa8a5c589fa52985b6db5401295d2e0015afe6ed433646dce14fc0f`,
   `47151f6901e7e6651dd3a2435fb6c21a05b7848061a9410ff80845a1c3429520`, `4829b8467bdbad43517cf8f7a41c90c72583f1c4b55391cfce9858cd7a827534` (3 720 stroops each). Result: 6 `name` events, nonces 1..6, final name `Brew & Co.`.
 - Non-owner: a `set_name` built with the keeper account as source (a) requires authorisation of `GAYOVAQX…` (the owner) in recording simulation and (b) fails in enforce-mode simulation with `HostError: Error(Auth, InvalidAction)`. (Rejected in simulation; no transaction was sent.)

@@ -296,7 +296,9 @@
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-19T01:20:36.539Z",
       "note": "FINAL: owner = Freighter Account 1 = deployer; wallet tests (G5, T-WEB-03/04/05)",
-      "status": "active"
+      "status": "superseded",
+      "superseded_by": "CATQCMZBILECNLEA52GB7SVR5GHETMCVTRQUETHARVSKE7OWFL7CMCVB",
+      "superseded_at": "2026-12-20"
     },
     {
       "treasury_id": "CBZW4ZTKKTOA4SNO32JY5DXUP52LK6LXEPUZJQ4FZBBOHQP5PYAFFE6T",
@@ -553,6 +555,55 @@
       "weekly_outflow_usdc": "500",
       "deployed_at": "2026-12-19T06:16:36.575Z",
       "note": "E2E Kopi Nusantara run 2 (scripts/e2e-kopi-nusantara.ts)"
+    },
+    {
+      "treasury_id": "CCP74ES2RW6QKUBHVEKGBN5AI5S6WKNCXHUZB36IVVIFCERMADHIUPEX",
+      "deploy_tx": "41ee135ba9e43b4a0bd5004cfc5591a64a9a63534a1315f9afc20e76e46581e7",
+      "start_ledger": 6343546,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "2500000000",
+        "refill_below": "1250000000",
+        "sweep_above": "3750000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "aggressive",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T04:36:42.016Z",
+      "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
+      "name": "Brew",
+      "upload_tx": "8f60d40960a0de6f787420d50b1cc497e814f506c593367e88415220b8a5f4c8",
+      "status": "abandoned",
+      "note": "Stray deploy: a shell quoting bug (cmd.exe split 'Brew & Co.' at '&') created this treasury with name 'Brew' instead of 'Brew & Co.'. Never funded, never used; replaced by the next entry."
+    },
+    {
+      "treasury_id": "CATQCMZBILECNLEA52GB7SVR5GHETMCVTRQUETHARVSKE7OWFL7CMCVB",
+      "deploy_tx": "5dd7aea931bdeeb25b674d3c73e7264108f863f7e950c1f44a1d9a37dec29fe3",
+      "start_ledger": 6343557,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "2500000000",
+        "refill_below": "1250000000",
+        "sweep_above": "3750000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "aggressive",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T04:37:32.188Z",
+      "note": "Treasury with on-chain store name (feat/treasury-name); owner = Freighter Account 1",
+      "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
+      "name": "Brew & Co.",
+      "status": "active",
+      "upload_tx": "8f60d40960a0de6f787420d50b1cc497e814f506c593367e88415220b8a5f4c8",
+      "upload_note": "wasm uploaded by the abandoned stray deploy (same wasm hash); this deploy reused it, so only the create tx is its own",
+      "deploy_fee_charged_stroops": "2018421",
+      "verification": "docs/name-deploy-2026-12-20.md"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",

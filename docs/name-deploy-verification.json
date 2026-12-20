@@ -1,0 +1,52 @@
+{
+  "treasury_id": "CATQCMZBILECNLEA52GB7SVR5GHETMCVTRQUETHARVSKE7OWFL7CMCVB",
+  "checked_at": "2026-12-20T04:38:55.778Z",
+  "name_before": "Brew & Co.",
+  "config": {
+    "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+    "params": {
+      "max_in_vault": "0",
+      "min_action": "100000000",
+      "refill_below": "1250000000",
+      "sweep_above": "3750000000",
+      "target_op": "2500000000"
+    },
+    "paused": false,
+    "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+    "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN"
+  },
+  "owner_fn": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+  "ttl": {
+    "latest_ledger": 6343576,
+    "live_until_ledger": 6861959,
+    "ledgers_left": 518383
+  },
+  "non_owner": {
+    "source": "GB2IVLLWQVADONCJJS6RH6CM4XP3F4L4IQH2MWUVGVHJOYJYQUCK554P",
+    "record_mode_requires_auth_of": [
+      "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG"
+    ],
+    "enforce_mode_error": "HostError: Error(Auth, InvalidAction)"
+  },
+  "set_name_txs": [
+    {
+      "label": "set_name -> temporary",
+      "name": "Brew Test",
+      "hash": "7cb4608798b53865845ca5cbde15643431f83454c8d5f69587a23be79d814ba5",
+      "ledger": 6343577,
+      "fee_charged": "3720",
+      "successful": true,
+      "name_after": "Brew Test"
+    },
+    {
+      "label": "set_name -> restore",
+      "name": "Brew & Co.",
+      "hash": "7758320f4b497b07be5752da66a6ca7fec0ca5bf07514b18e92c2a53547e1dcb",
+      "ledger": 6343578,
+      "fee_charged": "3720",
+      "successful": true,
+      "name_after": "Brew & Co."
+    }
+  ],
+  "name_final": "Brew & Co."
+}

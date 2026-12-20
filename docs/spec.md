@@ -220,7 +220,9 @@ TREASURY_ID=         # diisi scripts/deploy.ts
 OWNER_PUBLIC=        # G... merchant demo
 KEEPER_SECRET=       # S... akun keeper, HANYA di .env lokal, JANGAN commit
 DEMO_PAYER_SECRET=   # S... untuk demo-payer.ts, JANGAN commit
-MERCHANT_API_KEY=    # string acak untuk auth API demo
+SESSION_SECRET=      # string acak >= 32 karakter, HANYA di .env lokal; menandatangani cookie sesi login dompet (8.6.2)
+WEB_ORIGINS=         # origin web yang boleh memanggil API dengan cookie (dipisah koma); default = PUBLIC_BASE_URL
+MERCHANT_API_KEY=    # OPSIONAL, hanya untuk skrip/tes (kunci lama). Web tidak memakainya. Kosong = jalur kunci lama mati.
 INDEXER_START_LEDGER=# ledger saat treasury dideploy
 KEEPER_INTERVAL_MS=30000
 INVOICE_ID_START=1001
@@ -487,17 +489,21 @@ setiap KEEPER_INTERVAL_MS:
 ### 8.6 API (Fastify)
 | Method & path | Auth | Fungsi |
 |---|---|---|
-| `POST /invoices` `{amount, description?, due_hours?}` | API key | buat invoice (F-02) |
-| `GET /invoices?status=` | API key | daftar |
-| `GET /invoices/:id` | API key | detail + payments |
+| `POST /auth/nonce` `{address}` | publik | nonce sekali pakai + pesan yang harus ditandatangani (8.6.2) |
+| `POST /auth/verify` `{address, message, signature}` | publik | verifikasi tanda tangan pesan (SEP-53) → set cookie sesi |
+| `POST /auth/logout` | publik | hapus cookie sesi |
+| `GET /auth/me` | sesi | `{address, merchant: {id, name, name_source, treasury_id} atau null}`; 401 bila tidak ada sesi |
+| `POST /invoices` `{amount, description?, due_hours?}` | sesi | buat invoice (F-02) |
+| `GET /invoices?status=` | sesi | daftar |
+| `GET /invoices/:id` | sesi | detail + payments |
 | `GET /pay/:id` | publik | `{id, merchant_name, w_address, amount_due, paid_total, status, due_at, usdc_sac}` (tanpa data sensitif; `merchant_name` dari DB = nama on-chain bila ada). `GET /config` juga memakai nama itu. |
-| `POST /invoices/:id/refund` | API key | return **XDR belum ditandatangani** `treasury.refund(to, amount, id)` untuk ditandatangani owner di dompet |
-| `POST /tx/submit` `{xdr}` | API key | kirim tx yang sudah ditandatangani, return hash |
-| `GET /treasury` | API key | `balances`, `config`, `preview`, preset aktif (+ `name`, `cached`, `as_of_ledger`, `updated_at`). Dibaca dari `treasury_state`; bila cache lebih tua dari `TREASURY_CACHE_MAX_AGE_SEC` (default 120) atau kosong → baca langsung dari rantai dan perbarui cache. Bentuk lama tidak berubah, hanya ada field tambahan. |
-| `GET /yield?limit=&window_hours=` | API key | hasil vault: `put_in`, `earned`, `vault_value`, `swept_total`, `refilled_total`, `pulled_total`, `series` (dari `vault_snapshots`), `apy_estimate` (atau `null`). Lihat 8.6.1. |
-| `POST /treasury/params` | API key | return XDR `set_params` (owner tanda tangan) |
-| `GET /activity?limit=` | API key | gabungan payments + treasury_actions + keeper_runs, urut waktu |
-| `GET /export.csv` | API key | P1 F-14 |
+| `POST /invoices/:id/refund` | sesi | return **XDR belum ditandatangani** `treasury.refund(to, amount, id)` untuk ditandatangani owner di dompet |
+| `POST /tx/submit` `{xdr}` | sesi | kirim tx yang sudah ditandatangani, return hash |
+| `GET /treasury` | sesi | `balances`, `config`, `preview`, preset aktif (+ `name`, `cached`, `as_of_ledger`, `updated_at`). Dibaca dari `treasury_state`; bila cache lebih tua dari `TREASURY_CACHE_MAX_AGE_SEC` (default 120) atau kosong → baca langsung dari rantai dan perbarui cache. Bentuk lama tidak berubah, hanya ada field tambahan. |
+| `GET /yield?limit=&window_hours=` | sesi | hasil vault: `put_in`, `earned`, `vault_value`, `swept_total`, `refilled_total`, `pulled_total`, `series` (dari `vault_snapshots`), `apy_estimate` (atau `null`). Lihat 8.6.1. |
+| `POST /treasury/params` | sesi | return XDR `set_params` (owner tanda tangan) |
+| `GET /activity?limit=` | sesi | gabungan payments + treasury_actions + keeper_runs, urut waktu |
+| `GET /export.csv` | sesi | P1 F-14 |
 | `GET /health` | publik | `{rpc_ok, last_indexed_ledger, lag_ledgers, keeper_state, last_keeper_run}` |
 
 ### 8.6.1 `GET /yield` (hanya baca, dihitung dari `treasury_actions` + `treasury_state` + `vault_snapshots`)
@@ -507,8 +513,29 @@ setiap KEEPER_INTERVAL_MS:
 - `series`: baris `vault_snapshots` (urut waktu, maks `limit`, default 500, dalam `window_hours` terakhir bila diberikan) dengan `earned` pada ledger tersebut (`vault_value − put_in sampai ledger itu`).
 - `apy_estimate`: dari perubahan harga share `vault_value / vault_shares` antara snapshot pertama dan terakhir (hanya snapshot dengan `vault_shares > 0`), dianualisasi linear: `(p1/p0 − 1) × 31 536 000 / Δt`, dihitung dengan bigint. Dikembalikan `null` bila kurang dari 2 snapshot berbagi, rentang < 3600 dtk, atau harga awal 0. Tidak pernah mengarang angka; berisi `{apy_percent, from_ts, to_ts, window_seconds, method}`.
 
-Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SEP-10 = P2.
-**Backend tidak pernah memegang kunci owner.** Semua aksi owner = XDR → dompet.
+**Backend tidak pernah memegang kunci owner.** Semua aksi owner = XDR → dompet. Sumber akun XDR = alamat dompet pada sesi (yang harus sama dengan `owner_pk` toko).
+
+### 8.6.2 Login dompet & sesi (menggantikan API key di web)
+- **Satu dompet = satu toko.** Toko sesi dicari lewat `merchants.owner_pk` (baris aktif, `retired_at IS NULL`). Semua rute privat HANYA memakai toko sesi: invoice, aktivitas, `/treasury*`, `/yield` milik toko lain tidak pernah terlihat (invoice toko lain → 404). Dompet tanpa toko: `/auth/me` → `merchant: null`; rute privat yang butuh toko → `403 {error:"no_shop"}`.
+- `POST /auth/nonce {address}`: `address` harus `G…` valid; header `Origin` harus ada di `WEB_ORIGINS`. Respons `{nonce, message, expires_at}`. Nonce 128-bit acak (hex), berlaku 5 menit, **terikat ke alamat + origin**, sekali pakai (disimpan di memori proses; maks 5 nonce terbuka per alamat, 10 000 total). Pesan (format tetap, dibangun server):
+  ```
+  {host} wants you to sign in with your Stellar account:
+  {address}
+
+  Sign in to Laci. No fee, no transaction.
+
+  URI: {origin}
+  Network: Stellar testnet
+  Nonce: {nonce}
+  Issued At: {iso}
+  Expiration Time: {iso}
+  ```
+- `POST /auth/verify {address, message, signature}`: nonce diambil dari baris `Nonce:` pada pesan lalu **dikonsumsi pada percobaan pertama** (berhasil atau tidak). Ditolak 401 bila: nonce tidak dikenal / sudah dipakai / kedaluwarsa, `address` ≠ alamat nonce, `Origin` ≠ origin nonce, `message` ≠ pesan yang dibangun server (byte demi byte), atau tanda tangan salah. Tanda tangan = ed25519 atas `sha256("Stellar Signed Message:\n" + message)` (SEP-53; base64 atau hex), diverifikasi di server dengan `Keypair.fromPublicKey(address).verify`. Hanya alamat `G…` (ed25519).
+- Sukses → cookie `laci_session`: `HttpOnly; SameSite=Lax; Path=/; Max-Age=SESSION_TTL_SEC` (default 7 hari), `Secure` bila `NODE_ENV=production`. Isi = `base64url({a: alamat, iat, exp}) + "." + HMAC-SHA256(SESSION_SECRET)` (stateless; logout menghapus cookie di browser, token yang sudah dicuri tetap berlaku sampai `exp` — risiko tercatat). Respons verify = bentuk yang sama dengan `/auth/me`.
+- Rute privat menerima cookie sesi. Header lama `x-api-key` diterima **hanya** bila `MERCHANT_API_KEY` diisi di env (skrip/tes) dan mewakili toko default (`TREASURY_ID`). Web tidak pernah memakai/menyimpan kunci itu.
+- Cookie + CORS: `Access-Control-Allow-Origin` = origin dari `WEB_ORIGINS` (bukan `*`), `Allow-Credentials: true`. Permintaan non-GET berbasis cookie dengan header `Origin` di luar `WEB_ORIGINS` → 403 (anti-CSRF, di atas SameSite=Lax).
+- `POST /treasury/name {name}` (sesi): XDR `set_name` belum ditandatangani (2–50 karakter setelah normalisasi spasi), ditandatangani owner di dompet.
+- Pembuatan toko/treasury dari web **belum** terhubung (layar sudah ada): lihat 9.1.
 
 ### 8.7 Tes backend
 | ID | Skenario | Diharapkan |
@@ -516,7 +543,16 @@ Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SE
 | T-INV-01 | Buat 3 invoice | id 1001, 1002, 1003 berurutan, W-address unik |
 | T-INV-02 | Round-trip W-address | decode(encode(C, id)) = (C, id) untuk id 0, 1, 1001, 2^64−1 |
 | T-INV-03 | amount ≤ 0 / bukan angka / > 7 desimal | 400 |
-| T-INV-04 | Tanpa API key | 401 |
+| T-INV-04 | Tanpa sesi / tanpa API key | 401 |
+| T-AUTH-01 | Nonce | 5 menit, sekali pakai, terikat alamat + origin; alamat/origin salah → ditolak |
+| T-AUTH-02 | Verifikasi tanda tangan SEP-53 | valid → cookie sesi; tanda tangan orang lain / pesan diubah / format salah → 401 |
+| T-AUTH-03 | Nonce kedaluwarsa & replay | kedaluwarsa → 401; pakai ulang pesan+tanda tangan yang sama → 401 |
+| T-AUTH-04 | Cookie sesi | ditandatangani HMAC, HttpOnly, SameSite=Lax, Secure di production; dirusak/kedaluwarsa → 401; logout menghapus |
+| T-AUTH-05 | Isolasi per toko | dua dompet dua toko: daftar invoice, detail invoice, refund, aktivitas, treasury tidak bocor lintas toko |
+| T-AUTH-06 | 1 dompet = 1 toko | `/auth/me` dompet tanpa toko → `merchant: null`; rute privat → 403 `no_shop` |
+| T-AUTH-07 | Kunci lama | diterima hanya bila `MERCHANT_API_KEY` diisi; kosong → 401 |
+| T-AUTH-08 | CORS/CSRF | origin asing tidak mendapat `Allow-Origin`; POST ber-cookie dari origin asing → 403 |
+| T-API-06 | `POST /treasury/name` | XDR `set_name` dengan sumber = dompet sesi; nama <2 / >50 → 400 |
 | T-IDX-01 | Parse event bentuk i128 | muxed_id null |
 | T-IDX-02 | Parse event bentuk map (fixture asli dari G2) | muxed_id & amount benar |
 | T-IDX-03 | Event yang sama diproses 2× | 1 baris payment |
@@ -549,14 +585,22 @@ Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SE
 ## 9. Frontend (`apps/web`)
 
 ### 9.1 Halaman
-| Rute | Isi | Fitur |
-|---|---|---|
-| `/` Dashboard | Kartu: Saldo operasional, Di vault (nilai), Total, Aksi berikutnya (`preview`). Grafik garis saldo op vs batas (dari activity). Tabel 10 aktivitas terakhir + alasan + link stellar.expert. | F-10 |
-| `/invoices` | Tabel invoice + badge status warna + tombol "Buat invoice" (modal: jumlah, deskripsi) → tampil QR + W-address + tombol salin. | F-02, F-05 |
-| `/invoices/:id` | Detail, daftar pembayaran, tombol Refund (jika overpaid) → tanda tangan dompet. | F-12 |
-| `/settings` | Input pengeluaran mingguan W, pilih preset (Konservatif/Seimbang/Agresif/Custom), pratinjau 5 angka, tombol Simpan (tanda tangan `set_params`), Pause, Tarik dana. | F-06, F-11 |
-| `/pay/:id` (publik) | Nama merchant, jumlah, status langsung (poll 3 dtk), tombol "Bayar dengan dompet", W-address + QR, petunjuk manual. | F-03 |
-| Footer semua halaman | "Testnet only", contract ID, label mock bila ada. | F-13 |
+UI = port mockup (`Laci-mockup`: gaya Neo, kartu bayangan keras, Inter + Space Grotesk, teks Inggris). Semua data dari API nyata; tanpa data contoh. Mockup "dock", akun demo, dan penandatanganan simulasi TIDAK ikut. Badge "Testnet" di header tetap.
+
+| Rute | Akses | Isi | Fitur |
+|---|---|---|---|
+| `/login` | publik | Hubungkan dompet → tanda tangan pesan gratis (SEP-53) → sesi. Dompet bertoko → `/dashboard`; tanpa toko → `/register`. | 8.6.2 |
+| `/register` | sesi tanpa toko | Nama bisnis (2–50 karakter), tervalidasi. Lanjut ke `/treasury`. | — |
+| `/treasury` | sesi | Ringkasan "Create your treasury" untuk dompet tanpa toko — **belum terhubung ke deploy**: tombol menampilkan keadaan jujur "belum tersedia", tidak pernah berpura-pura sukses. Dompet bertoko: kartu "Your treasury" (nama, kontrak). | — |
+| `/dashboard` (`/` → redirect) | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx), Unmatched payments. | F-10 |
+| `/invoices` | sesi + toko | Buat cepat (jumlah + deskripsi), tab status, tabel. | F-02, F-05 |
+| `/invoices/[id]` | sesi + toko | Ringkasan bayar, timeline, kartu Refund (tanda tangan dompet owner), tautan halaman bayar. | F-12 |
+| `/pay/[id]` | **publik, tanpa login** | Nama toko (dari `/pay/:id`), jumlah, status langsung (poll 3 dtk), tombol "Pay with wallet", W-address + QR, bayar manual. Tombol "🧪 Pay with demo script" hanya bila `/config.demo_pay_enabled`. | F-03 |
+| `/settings` | sesi + toko | Business name (+ Edit lewat `set_name`), Cash rules (preset/Custom, pratinjau angka, tanda tangan `set_params`), Emergency (pause, withdraw). | F-06, F-11 |
+
+Header: menu dompet (Copy address / Switch account / Disconnect), toast. Switch = keluar lalu login dengan dompet lain.
+
+**Lapisan login = antarmuka `WalletProvider`** (`connect`, `getAddress`, `signMessage`, `signTransaction`, `disconnect`) sehingga penyedia kedua bisa ditambah nanti tanpa menyentuh layar. Implementasi sekarang: Stellar Wallets Kit (Freighter teruji di testnet; xBull/Albedo/LOBSTR muncul di dialog tetapi BELUM diuji — jangan mengklaim dukungan umum) + penyedia uji E2E yang aktif HANYA bila `NEXT_PUBLIC_E2E_WALLET=1` (kunci sementara, bukan kunci owner nyata; tidak boleh masuk build produksi — dijaga tes). Smart Account Kit / embedded wallet / SDP = di luar lingkup.
 
 ### 9.2 Alur bayar (F-03)
 1. Connect wallet (Stellar Wallets Kit).
@@ -575,6 +619,10 @@ Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SE
 | T-WEB-05 | Refund | penerima menerima selisih, invoice punya event refund |
 | T-WEB-06 | Link stellar.expert tiap aksi | membuka tx yang benar |
 | T-WEB-07 | Tampilan HP (lebar 375px) halaman `/pay` | dapat dipakai |
+| T-WEB-08 | Login dompet (penyedia uji E2E): dompet bertoko → dashboard; dompet tanpa toko → register; sesi bertahan setelah reload; Disconnect → `/login` | lulus (Playwright) |
+| T-WEB-09 | Rute privat tanpa sesi → `/login`; `/pay/:id` tetap terbuka tanpa login | lulus |
+| T-WEB-10 | Build produksi tanpa `NEXT_PUBLIC_E2E_WALLET` tidak memuat penyedia uji | lulus (tes vitest memindai bundel) |
+| T-WEB-11 | Login Freighter nyata (tanda tangan pesan) | MANUAL pemilik, `docs/web-freighter-login-test.md` |
 
 ---
 

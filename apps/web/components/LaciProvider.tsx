@@ -3,9 +3,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, errText, type Me, type Shop } from "@/lib/api";
-import { loadWallets, WalletError, type WalletEntry, type WalletProvider } from "@/lib/wallet";
+import { installE2ePrivy, loadWallets, WalletError, type WalletEntry, type WalletProvider } from "@/lib/wallet";
 import { sleep } from "@/lib/hooks";
 import { getPrivyApi, waitPrivy } from "@/lib/wallet/privy-bridge";
+import { PrivyWalletProvider, PRIVY_ENTRY } from "@/lib/wallet/privy";
+import { landingPath } from "@/lib/wallet/login-recovery";
 import { forgetWallet, rememberWallet, restoreOwnerWallet, restoreTarget, WALLET_KIND_KEY, WALLET_NAME_KEY } from "@/lib/wallet/restore";
 import { CloseBtn, Ico, Layer, Stepper, ToastProvider, shake, useToast, type StepState } from "./ui";
 import { short } from "@/lib/format";
@@ -28,7 +30,11 @@ interface Ctx {
   status: "loading" | "out" | "in";
   address: string | null; shop: Shop | null; walletName: string | null;
   /** Connect + sign the login message; resolves to the session or null when the user backed out. */
-  signIn: (kind: "login" | "switch") => Promise<Me | null>;
+  signIn: (kind: "login" | "switch" | "recover") => Promise<Me | null>;
+  /** A sign-in is running (dialog open or Privy being checked). */
+  busy: boolean;
+  /** The user pressed Disconnect and has not signed in again since. */
+  loggedOut: boolean;
   signOut: () => Promise<void>;
   refresh: () => Promise<Me | null>;
   /** Connected wallet for signing (opens the connect dialog when none is connected). */
@@ -51,10 +57,11 @@ function Inner({ children }: { children: ReactNode }) {
   const [dlg, setDlg] = useState<Dlg | null>(null);
   const wallet = useRef<Connected | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); const [loggedOut, setLoggedOut] = useState(false);
 
   const apply = useCallback((m: Me | null) => setMe(m && m.address ? { status: "in", address: m.address, shop: m.merchant } : { status: "out", address: null, shop: null }), []);
   const refresh = useCallback(async () => { try { const m = await api.me(); apply(m); return m; } catch { apply(null); return null; } }, [apply]);
-  useEffect(() => { refresh(); setWalletName(window.localStorage.getItem(WALLET_NAME_KEY)); }, [refresh]);
+  useEffect(() => { installE2ePrivy(); refresh(); setWalletName(window.localStorage.getItem(WALLET_NAME_KEY)); }, [refresh]);
 
   const connect = useCallback((who: "login" | "switch" | "owner" | "payer") => new Promise<Connected | null>((resolve) => setDlg({ k: "connect", who, resolve })), []);
   const restoring = useRef<Promise<Connected | null> | null>(null);
@@ -75,20 +82,27 @@ function Inner({ children }: { children: ReactNode }) {
     return w;
   }, [connect, restore, me]);
 
-  const signIn = useCallback(async (kind: "login" | "switch") => {
-    const w = await connect(kind); if (!w) return null;
+  const signInFlow = useCallback(async (kind: "login" | "switch" | "recover") => {
+    let w: Connected | null;
+    if (kind === "recover") { // back from Google's redirect (or an old Privy session): Privy is already logged in, so no dialog, no modal
+      try { const provider = new PrivyWalletProvider(); w = { provider, name: PRIVY_ENTRY.name, address: await provider.connect() }; } catch { return null; }
+    } else w = await connect(kind);
+    if (!w) return null;
+    setLoggedOut(false);
     if (kind === "login" && me.status === "in" && me.address === w.address) { toast("You are already using this wallet", "info"); return null; }
     let res: Me | null;
     if (w.provider.accessToken) { // Google / email (Privy): the Privy login already happened; the backend checks the token and that this address is the user's own wallet
       try { res = await api.privyLogin(await w.provider.accessToken(), w.address); }
-      catch (e) { toast(errText(e) === "signin failed" ? "Sign-in failed. Please try again." : errText(e), "warn"); await w.provider.disconnect(); return null; }
+      catch (e) { toast(errText(e) === "signin failed" ? "Sign-in failed. Please try again." : errText(e), "warn"); if (kind !== "recover") await w.provider.disconnect(); return null; } // a failed silent try keeps the Privy session: Connect wallet retries without another Google login
     } else res = await new Promise<Me | null>((resolve) => setDlg({ k: "signin", w, resolve }));
     if (!res) return null;
     wallet.current = w; setWalletName(w.name); rememberWallet(window.localStorage, w); apply(res);
     return res;
   }, [connect, me, apply, toast]);
+  const signIn = useCallback(async (kind: "login" | "switch" | "recover") => { setBusy(true); try { return await signInFlow(kind); } finally { setBusy(false); } }, [signInFlow]);
 
   const signOut = useCallback(async () => {
+    setLoggedOut(true); // before anything async: /login must not sign the still-open Privy session back in
     try { await api.logout(); } catch { /* cookie may already be gone */ }
     const w = wallet.current; wallet.current = null; setWalletName(null); forgetWallet(window.localStorage); apply(null);
     if (w) await w.provider.disconnect();
@@ -101,7 +115,7 @@ function Inner({ children }: { children: ReactNode }) {
     return new Promise<{ hash?: string; ledger?: number } | null>((resolve) => setDlg({ k: "tx", w, cfg, resolve }));
   }, [ask]);
 
-  const value = useMemo<Ctx>(() => ({ status: me.status, address: me.address, shop: me.shop, walletName, signIn, signOut, refresh, connect: ask, signTx }), [me, walletName, signIn, signOut, refresh, ask, signTx]);
+  const value = useMemo<Ctx>(() => ({ status: me.status, address: me.address, shop: me.shop, walletName, busy, loggedOut, signIn, signOut, refresh, connect: ask, signTx }), [me, walletName, busy, loggedOut, signIn, signOut, refresh, ask, signTx]);
   const close = () => setDlg(null);
   return (
     <C.Provider value={value}>
@@ -262,16 +276,15 @@ export const ownerRun = (getXdr: () => Promise<string>): TxCfg["run"] => async (
 /** Connect wallet -> sign the login message -> go where the session belongs (dashboard, or /register for a wallet without a shop). */
 export function useLogin() {
   const a = useLaci(); const router = useRouter(); const toast = useToast(); const busy = useRef(false);
-  return useCallback(async (kind: "login" | "switch" = "login") => {
+  return useCallback(async (kind: "login" | "switch" | "recover" = "login") => {
     if (busy.current) return null; busy.current = true;
     try {
       const me = await a.signIn(kind);
       if (!me) return null;
       if (!me.merchant) { toast("Wallet verified. One more step: register your business.", "info"); router.push("/register"); }
       else {
-        const next = new URLSearchParams(window.location.search).get("next");
         toast(`Signed in as ${me.merchant.name}`);
-        router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
+        router.push(landingPath(me, window.location.search));
       }
       return me;
     } finally { busy.current = false; }

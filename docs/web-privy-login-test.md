@@ -64,6 +64,26 @@ Perubahan: aksi owner (Pause/Resume, Save cash rules, Withdraw, ganti nama) yang
 | R6 | Google/email: **Disconnect**, login Freighter, **F5**, **Pause**. Lalu di DevTools → Application → Local Storage periksa `laci_wallet_kind`. | `laci_wallet_kind` = `freighter` (bukan `privy`); pemulihan lewat Freighter. Setelah Disconnect, kedua kunci `laci_wallet_*` hilang. | |
 | R7 | Login lama (sebelum perubahan ini, tanpa `laci_wallet_kind`), Google/email aktif, **F5**, **Pause**. | Tetap pulih lewat Privy (sesi Privy ada). Akun Freighter lama tanpa penanda: sekali dialog Connect, sesudahnya penanda tersimpan dan reload berikutnya pulih. | |
 
+## Login Google/email langsung ke dashboard (tanpa klik ganda)
+**Penyebab yang diperbaiki:** login Google di Privy adalah *redirect satu halaman penuh* (Google lalu kembali ke `/login?privy_oauth_code=…`). Halaman yang tadi menekan "Connect wallet" hilang, dan bersamanya alur sign-in di memori (`signIn` → `POST /auth/privy`). Privy memulihkan sesinya sendiri, tetapi tidak ada yang memanggil `/auth/privy`, jadi `/login` menampilkan lagi "Connect wallet". Klik kedua baru jalan karena Privy sudah login (tanpa redirect). Kini `/login` mendeteksi "Privy sudah login, sesi Laci belum ada" dan masuk sendiri.
+
+**Terbukti agen:**
+- Logika keputusan (vitest `login-recovery.test.ts`, T-LOGIN-01..03).
+- Di browser nyata dengan Privy palsu (Playwright `login-privy.spec.ts`, T-LOGIN-05..11): kembali dari redirect → dashboard tanpa klik; wallet Stellar belum ada → status "Creating your wallet…" lalu dashboard; sesi Laci hilang tapi Privy masih login → kembali ke halaman asal (`next`); sesi valid → `/login` langsung ke dashboard; Disconnect tidak masuk lagi otomatis; sign-in senyap ditolak → hanya satu percobaan lalu layar Connect; login wallet uji tetap satu klik.
+- Log dev web pemilik memperlihatkan polanya: `GET /login?privy_oauth_state=…&privy_oauth_code=…` diikuti `HEAD /login`, tanpa `/dashboard` sesudahnya sampai klik berikutnya.
+
+**BELUM terbukti (butuh akun Google/email nyata, diisi pemilik):** redirect Google sungguhan dan pembuatan wallet Stellar Privy sungguhan. Tes di atas memakai Privy palsu; yang nyata hanya backend, cookie, dan UI.
+
+| # | Lakukan | Hasil yang diharapkan | Hasil pemilik |
+|---|---|---|---|
+| L1 | Keluar semua (Disconnect). Buka `http://localhost:3000/login`, **Connect wallet** → **Continue with Google / email** → login Google. | Setelah Google mengembalikan ke Laci: layar singkat "Signing you in…" lalu **langsung dashboard** (atau `/register` bila belum punya toko). Tidak kembali ke layar "Connect wallet"; tidak ada klik kedua. | |
+| L2 | Pengguna Google **baru** (belum punya wallet Stellar di Privy). | "Creating your wallet…" lalu `/register`. Tidak kembali ke layar awal. | |
+| L3 | Sudah masuk, tekan **F5** di dashboard, lalu di tab baru buka `/login`. | F5 tetap di dashboard; `/login` langsung ke dashboard. | |
+| L4 | Hapus cookie `laci_session` saja (DevTools → Application → Cookies), muat ulang `/settings`. Privy masih login. | Otomatis masuk lagi dan kembali ke `/settings` tanpa klik. | |
+| L5 | **Disconnect** dari menu wallet. | Pindah ke `/login`, layar Connect tampil dan **tetap** di sana (tidak masuk otomatis). F5: tetap layar Connect. | |
+| L6 | Freighter: **Connect wallet** → Freighter → **Sign**. | Dashboard seperti sebelumnya (satu alur, tidak berubah). | |
+| L7 | Bila ada "Sign-in failed" saat L1: catat toast dan status `/auth/privy` di `data/dev-backend.log`. | Sesudah gagal, layar Connect muncul; **Connect wallet** lagi tidak perlu login Google ulang. | |
+
 ## Catatan hasil (diisi pemilik)
 | Tanggal | Akun | Langkah 1–9 | Hasil | Catatan |
 |---|---|---|---|---|

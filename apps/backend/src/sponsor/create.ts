@@ -10,6 +10,7 @@ import type { Db } from "../db/migrate.js";
 import * as repo from "../db/repo.js";
 import type { Config } from "../config.js";
 import { xlmToStroops, type CreateNet, type UsdcAsset } from "./net.js";
+import { NameCheckError, NameChecker } from "../names.js";
 
 export class CreateError extends Error {
   constructor(public code: string, public status: number, public detail?: string) { super(detail ? `${code}: ${detail}` : code); }
@@ -53,7 +54,8 @@ export class TreasuryCreator {
   private busy = new Set<string>();
   private hits = new Map<string, number[]>();
   private sponsorLock: Promise<unknown> = Promise.resolve();
-  constructor(private d: { db: Db; cfg: Config; net: CreateNet | null; now: () => number; onRegistered?: (m: repo.Merchant) => Promise<void> | void }) {}
+  private names: NameChecker;
+  constructor(private d: { db: Db; cfg: Config; net: CreateNet | null; now: () => number; names?: NameChecker; onRegistered?: (m: repo.Merchant) => Promise<void> | void }) { this.names = d.names ?? new NameChecker({ db: d.db }); }
 
   get enabled() { return this.d.net !== null; }
 
@@ -83,11 +85,18 @@ export class TreasuryCreator {
     const existing = repo.getActiveMerchantByOwner(this.d.db, owner);
     if (existing) return { status: "done", steps: doneSteps(), merchant: existing, deploy_tx: null, fund_tx: null };
     const net = this.d.net;
-    if (!net) throw new CreateError("sponsor_disabled", 503, "creating a treasury is not enabled on this server");
+    if (!net || !this.d.cfg.REGISTRY_ID) throw new CreateError("sponsor_disabled", 503, "creating a treasury is not enabled on this server");
     this.rateLimit(owner);
     if (this.busy.has(owner)) throw new CreateError("in_progress", 409, "this wallet already has a create in progress");
     this.busy.add(owner);
     try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr); } finally { this.busy.delete(owner); }
+  }
+
+  private async assertNameFree(name: string, own: string) {
+    let s;
+    try { s = await this.names.check(name, own); } catch (e) { if (e instanceof NameCheckError) throw new CreateError(e.code, 503, "cannot check the name right now, try again"); throw e; }
+    if (!s.valid) throw new CreateError("bad_name", 400, "2 to 50 characters");
+    if (!s.available) throw new CreateError("name_taken", 409, "another shop already uses this name");
   }
 
   private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string): Promise<CreateResult> {
@@ -101,6 +110,8 @@ export class TreasuryCreator {
     if (onChain && onChain.owner !== owner) throw new CreateError("treasury_owner_mismatch", 409, `contract ${predicted} is owned by another wallet`);
 
     if (!onChain) {
+      // 0 name: taken? Answer BEFORE any XLM leaves the sponsor. (A treasury already on chain for this wallet is adopted as is, whatever name was typed now.)
+      await this.assertNameFree(name, predicted);
       // 1 account
       let acct = await net.account(owner, usdc);
       if (!acct) {
@@ -131,7 +142,11 @@ export class TreasuryCreator {
       const min = xlmToStroops(cfg.SPONSOR_MIN_BALANCE_XLM);
       const r = await this.serial(async () => {
         if ((await net.sponsorBalance()) < min) throw new CreateError("sponsor_low_balance", 503, "the testnet sponsor is out of funds");
-        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name });
+        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name, registry: cfg.REGISTRY_ID! }).catch((e) => {
+          // lost a race: somebody took the name between our check and the deploy simulation (nothing was sent, no fee spent)
+          if (/Error\(Contract, #10\)/.test(String(e?.message ?? e))) throw new CreateError("name_taken", 409, "another shop already uses this name");
+          throw e;
+        });
       });
       deployTx = r.hash;
       onChain = { owner, name, ledger: r.ledger };

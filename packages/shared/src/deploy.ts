@@ -18,9 +18,12 @@ export const paramsStrings = (p: Params) => ({ target_op: String(p.target_op), r
 /** Preset + weekly outflow in whole USDC -> contract params. */
 export const paramsForPreset = (preset: PresetName, weeklyUsdc: bigint): Params => presetParams(preset, weeklyUsdc * STROOPS);
 
-/** `__constructor(owner, usdc, vault, params, name)`: the constructor needs no signature from `owner`. */
-export const treasuryConstructorArgs = (a: { owner: string; usdc: string; vault: string; params: Params; name: string }): xdr.ScVal[] =>
-  [new Address(a.owner).toScVal(), new Address(a.usdc).toScVal(), new Address(a.vault).toScVal(), paramsToScVal(a.params), nativeToScVal(a.name, { type: "string" })];
+/**
+ * `__constructor(owner, usdc, vault, params, name, registry)`: no signature from `owner`, but the constructor claims `name` in the registry, which needs the
+ * REGISTRY ADMIN's auth: the deployer (source account) must be the registry admin (the sponsor).
+ */
+export const treasuryConstructorArgs = (a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string }): xdr.ScVal[] =>
+  [new Address(a.owner).toScVal(), new Address(a.usdc).toScVal(), new Address(a.vault).toScVal(), paramsToScVal(a.params), nativeToScVal(a.name, { type: "string" }), new Address(a.registry).toScVal()];
 
 /**
  * Deterministic salt for the treasury of one owner wallet: 1 wallet = 1 treasury, and a retried deploy lands on the SAME contract id

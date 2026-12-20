@@ -1,37 +1,44 @@
-// Runs the Playwright web tests (T-WEB-01,02,04,06,07 + labelled demo variant of 03) against REAL testnet:
-// fresh treasury -> backend (DEMO_PAY_ENABLED=1, 🧪 labelled) -> `next start` -> playwright.  Usage: tsx scripts/web-test.ts
-import "dotenv/config";
+// Playwright web tests (T-WEB-01,02,07..10) against the REAL testnet treasury, read-only: NO deploy, NO funds moved.
+// Backend = fresh DB whose one shop is {owner: a throwaway key generated now, treasury: the active one from .env}; keeper and demo payer are OFF.
+// The web app is built twice: without the test wallet (checked clean) and with NEXT_PUBLIC_E2E_WALLET=1 (served for the tests).
+// Usage: tsx scripts/web-test.ts   (SHOTS_DIR=<dir> also takes the Edge screenshots; WEB_PORT/API_PORT override the ports)
 import { spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
-import { Address, nativeToScVal, scValToNative } from "@stellar/stellar-sdk";
-import { deployTreasury } from "./lib/deploy.js";
+import { randomBytes } from "node:crypto";
+import { readFileSync, rmSync } from "node:fs";
+import { parse } from "dotenv";
+import { Keypair } from "@stellar/stellar-sdk";
 import { start, stop, waitFor, type Managed } from "./lib/proc.js";
-import { envKeypair, invoke, simulateRead } from "./gates/_common.js";
 
-// Ports: default 8787/3000; set TEST_API_PORT / TEST_WEB_PORT to run next to a local dev server (e.g. the owner's `pnpm dev:all`).
-const API_PORT = process.env.TEST_API_PORT ?? "8787", WEB_PORT = process.env.TEST_WEB_PORT ?? "3000";
+const API_PORT = process.env.TEST_API_PORT ?? "8791", WEB_PORT = process.env.TEST_WEB_PORT ?? "3100";
 const API_URL = `http://localhost:${API_PORT}`, WEB_URL = `http://localhost:${WEB_PORT}`;
-const USDC = process.env.USDC_SAC!;
-const payer = envKeypair("DEMO_PAYER_SECRET"), owner = envKeypair("OWNER_SECRET");
-const bal = async () => scValToNative((await simulateRead(owner.publicKey(), USDC, "balance", [new Address(payer.publicKey()).toScVal()]))!) as bigint;
-if ((await bal()) < 400n * 10_000_000n) await invoke(owner, USDC, "transfer", [new Address(owner.publicKey()).toScVal(), new Address(payer.publicKey()).toScVal(), nativeToScVal(1000n * 10_000_000n, { type: "i128" })]);
+const envFile = parse(readFileSync(process.env.DOTENV_CONFIG_PATH ?? ".env", "utf8"));
+const pick = (k: string) => { const v = envFile[k] ?? process.env[k]; if (!v) throw new Error(`${k} is missing from the env file`); return v; };
+const owner = Keypair.random(), other = Keypair.random(); // throwaway: never funded, never saved, never a real owner key
+const sh = (cmd: string, args: string[], cwd: string, env: Record<string, string>) => spawnSync(cmd, args, { cwd, shell: true, encoding: "utf8", env: { ...process.env, ...env } });
 
-const t = await deployTreasury({ note: "web tests (scripts/web-test.ts)" });
-console.log("treasury", t.treasury_id, "start", t.start_ledger);
-rmSync("data/web-test.db", { force: true }); rmSync("data/web-test.db-wal", { force: true }); rmSync("data/web-test.db-shm", { force: true });
-const procs: Managed[] = [];
-let code = 1;
+const build = (dist: string, e2e: boolean) => {
+  const b = sh("npx", ["next", "build"], "apps/web", { NEXT_PUBLIC_API_URL: API_URL, NEXT_DIST_DIR: dist, ...(e2e ? { NEXT_PUBLIC_E2E_WALLET: "1" } : { NEXT_PUBLIC_E2E_WALLET: "" }) });
+  if (b.status !== 0) throw new Error(`next build (${dist}) failed\n${b.stdout}\n${b.stderr}`);
+};
+const check = (dist: string, ...flags: string[]) => { const r = spawnSync("npx", ["tsx", "scripts/check-no-e2e-wallet.ts", `apps/web/${dist}`, ...flags], { shell: true, stdio: "inherit" }); if (r.status !== 0) throw new Error("test-wallet scan failed"); };
+
+for (const f of ["data/web-test.db", "data/web-test.db-wal", "data/web-test.db-shm"]) rmSync(f, { force: true });
+const procs: Managed[] = []; let code = 1;
 try {
-  procs.push(start("backend", "npx", ["tsx", "apps/backend/src/index.ts"], { log: "data/web-test-backend.log", env: { TREASURY_ID: t.treasury_id, INDEXER_START_LEDGER: String(t.start_ledger), DB_PATH: "data/web-test.db", PORT: API_PORT, DEMO_PAY_ENABLED: "1", KEEPER_INTERVAL_MS: "10000", INDEXER_POLL_MS: "3000" } }));
+  console.log("▶ build 1/2: production build WITHOUT the test wallet");
+  build(".next-prod", false); check(".next-prod");
+  console.log("▶ build 2/2: build WITH the test wallet (served for the tests)");
+  build(".next-e2e", true); check(".next-e2e", "--expect-present");
+  procs.push(start("backend", "npx", ["tsx", "apps/backend/src/index.ts"], { log: "data/web-test-backend.log", env: {
+    LACI_ENV_FILE: "none", RPC_URL: envFile.RPC_URL ?? "https://soroban-testnet.stellar.org", USDC_SAC: pick("USDC_SAC"), DEFINDEX_VAULT: pick("DEFINDEX_VAULT"), TREASURY_ID: pick("TREASURY_ID"),
+    INDEXER_START_LEDGER: pick("INDEXER_START_LEDGER"), OWNER_PUBLIC: owner.publicKey(), MERCHANT_NAME: "Test shop", SESSION_SECRET: randomBytes(32).toString("hex"),
+    DB_PATH: "data/web-test.db", PORT: API_PORT, PUBLIC_BASE_URL: WEB_URL, WEB_ORIGINS: WEB_URL, INDEXER_POLL_MS: "3000", PRESET: envFile.PRESET ?? "balanced", WEEKLY_OUTFLOW_USDC: envFile.WEEKLY_OUTFLOW_USDC ?? "500",
+    MERCHANT_API_KEY: "", KEEPER_SECRET: "", DEMO_PAYER_SECRET: "", OWNER_SECRET: "", DEMO_PAY_ENABLED: "0" } })); // blanks = off, even if the shell exports them
   await waitFor(API_URL + "/health");
-  const b = spawnSync("npx", ["next", "build"], { cwd: "apps/web", shell: true, encoding: "utf8", env: { ...process.env, NEXT_PUBLIC_API_URL: API_URL } });
-  if (b.status !== 0) throw new Error("next build failed\n" + b.stdout + b.stderr);
-  procs.push(start("web", "npx", ["next", "start", "-p", WEB_PORT], { cwd: "apps/web", log: "data/web-test-web.log" }));
-  await waitFor(WEB_URL + "/");
-  const r = spawnSync("npx", ["playwright", "test"], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers", API_URL, WEB_URL, TREASURY_ID: t.treasury_id } });
+  procs.push(start("web", "npx", ["next", "start", "-p", WEB_PORT], { cwd: "apps/web", log: "data/web-test-web.log", env: { NEXT_DIST_DIR: ".next-e2e" } }));
+  await waitFor(WEB_URL + "/login");
+  const r = spawnSync("npx", ["playwright", "test"], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers",
+    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret() } });
   code = r.status ?? 1;
-} finally {
-  procs.forEach(stop);
-  spawnSync("npx", ["tsx", "scripts/recycle.ts", t.treasury_id], { shell: true, stdio: "inherit" }); // return test USDC to owner
-}
+} catch (e) { console.error(String((e as Error).message ?? e)); } finally { procs.forEach(stop); }
 process.exit(code);

@@ -38,7 +38,7 @@ test.describe.serial("T-WEB-08 login", () => {
     expect((await context.cookies()).some((x) => x.name === "laci_session" && x.value)).toBe(false);
     await page.goto("/dashboard"); await expect(page).toHaveURL(/\/login/);
   });
-  test("a wallet without a shop is sent to /register (name rules 2-50), then /treasury, where Create is honestly not available", async ({ page }) => {
+  test("a wallet without a shop is sent to /register (name rules 2-50), then /treasury (the Create button is there; nothing is sent until it is pressed)", async ({ page }) => {
     await signIn(page, OTHER_SECRET);
     await expect(page).toHaveURL(/\/register/);
     await expect(page.locator(".chip")).toContainText(addr(OTHER_SECRET).slice(0, 6));
@@ -51,9 +51,8 @@ test.describe.serial("T-WEB-08 login", () => {
     await expect(page).toHaveURL(/\/treasury/);
     await expect(page.getByRole("heading", { name: "Create your treasury" })).toBeVisible();
     await expect(page.locator(".tr-name")).toHaveText("Warung Sari");
-    await page.getByTestId("tr-create").click();
-    await expect(page.locator("#tr-err")).toContainText("not available yet");
-    await expect(page).toHaveURL(/\/treasury/);
+    await expect(page.getByTestId("tr-create")).toBeEnabled(); await expect(page.locator("#tr-err")).toHaveText("");
+    await expect(page.getByText("not available yet")).toHaveCount(0);
     for (const p of ["/dashboard", "/invoices", "/settings"]) { await page.goto(p); await expect(page).toHaveURL(/\/register/); } // no shop -> no shop pages
   });
   test("declining the signature keeps you signed out and offers Try again", async ({ page }) => {

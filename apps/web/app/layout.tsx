@@ -4,6 +4,10 @@ import "./styles/treasury.css";
 import "./styles/laci.css";
 import type { Metadata, Viewport } from "next";
 import { Shell } from "@/components/Shell";
+import { PrivyRoot } from "@/components/PrivyRoot";
+
+// Google / email login exists only when the Privy app id is configured; otherwise the page is exactly what it was.
+const PRIVY_APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
 
 export const metadata: Metadata = {
   title: "Laci",
@@ -20,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
       </head>
-      <body suppressHydrationWarning><Shell>{children}</Shell></body>
+      <body suppressHydrationWarning>{PRIVY_APP_ID ? <PrivyRoot appId={PRIVY_APP_ID}><Shell>{children}</Shell></PrivyRoot> : <Shell>{children}</Shell>}</body>
     </html>
   );
 }

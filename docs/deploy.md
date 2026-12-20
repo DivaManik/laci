@@ -26,6 +26,8 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `SESSION_SECRET` | yes | ≥ 32 random chars (e.g. `openssl rand -hex 32`); signs the login cookie. **Host secret, never in the repo.** Changing it signs everyone out |
 | `WEB_ORIGINS` | yes in prod | comma-separated web origin(s) allowed to call the API with the login cookie (CORS + CSRF check); defaults to `PUBLIC_BASE_URL` |
 | `SESSION_TTL_SEC` (604800) | no | login lifetime |
+| `PRIVY_APP_ID` + `PRIVY_APP_SECRET` | no | Google/email login (spec 8.6.2). The secret is a **host secret** (backend only). Unset = `/auth/privy` answers 503. The web needs `NEXT_PUBLIC_PRIVY_APP_ID` at **build** time; add the web origin to Allowed origins in the Privy dashboard |
+| `SPONSOR_SECRET` | no | testnet sponsor that funds new accounts and deploys their treasury (spec 8.6.3). **Host secret.** Unset = `/treasury/create` answers 503. Tune with `SPONSOR_FUND_XLM` (2.5), `SPONSOR_DAILY_LIMIT_XLM` (50), `SPONSOR_MIN_BALANCE_XLM` (20), `CREATE_RATE_PER_MIN` (10), `TREASURY_WASM_HASH`. Testnet only: do not enable on a mainnet deployment without a funding design |
 | `MERCHANT_API_KEY` | no | OPTIONAL legacy key (≥ 8 chars) for scripts/tests via `x-api-key`. Leave unset in production: unset = that path is closed. The web never uses it |
 | `KEEPER_SECRET` | for the keeper | secret key of a funded testnet account (XLM only; it pays fees, cannot move funds elsewhere). **Set as a host secret, never in the repo/image.** Without it the keeper is disabled |
 | `PUBLIC_BASE_URL` | yes in prod | the web's public URL |

@@ -4,6 +4,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 /** Throwaway testnet keys made by scripts/web-test.ts for this run (never a real owner key). */
 export const OWNER_SECRET = process.env.E2E_WALLET_SECRET!;   // owner of the test shop
 export const OTHER_SECRET = process.env.E2E_OTHER_SECRET!;    // a wallet with no shop
+export const CREATE_SECRET = process.env.E2E_CREATE_SECRET!; // throwaway wallet that creates a real treasury (needs the testnet sponsor)
 export const addr = (s: string) => Keypair.fromSecret(s).publicKey();
 export const API = process.env.API_URL ?? "http://localhost:8791";
 export const TREASURY = process.env.TREASURY_ID!;

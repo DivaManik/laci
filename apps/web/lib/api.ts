@@ -39,6 +39,11 @@ export interface YieldView {
 export interface Health { rpc_ok: boolean; last_indexed_ledger: number; lag_ledgers: number; keeper_state: string; last_keeper_run: { ts: number; decision: string; ok: boolean } | null }
 export interface InvoiceDetail extends Invoice { payments: PaymentRow[]; refund: { status: string; amount: string; to_addr: string; tx_hash: string | null } | null }
 
+export type CreateStep = { id: "account" | "trustline" | "deploy" | "register"; state: "done" | "todo" | "needs_signature" };
+export type CreateResult =
+  | { status: "needs_signature"; step: "trustline"; xdr: string; steps: CreateStep[]; fund_tx: string | null }
+  | { status: "done"; steps: CreateStep[]; shop: Shop | null; deploy_tx: string | null; fund_tx: string | null };
+
 export const api = {
   config: () => req<Config>("/config"),
   health: () => req<Health>("/health"),
@@ -47,6 +52,8 @@ export const api = {
   // wallet login
   nonce: (address: string) => req<{ nonce: string; message: string; expires_at: number }>("/auth/nonce", { method: "POST", body: { address } }),
   verify: (address: string, message: string, signature: string) => req<Me>("/auth/verify", { method: "POST", body: { address, message, signature } }),
+  /** Google / email: the Privy access token + the G address of the user's Privy Stellar wallet (the backend verifies both). */
+  privyLogin: (access_token: string, address: string) => req<Me>("/auth/privy", { method: "POST", body: { access_token, address } }),
   logout: () => req<{ ok: true }>("/auth/logout", { method: "POST" }),
   me: () => req<Me>("/auth/me"),
   // shop (session)
@@ -61,6 +68,8 @@ export const api = {
   pauseXdr: (paused: boolean) => req<{ xdr: string }>("/treasury/pause", { method: "POST", body: { paused } }),
   withdrawXdr: (to: string, amount: string) => req<{ xdr: string }>("/treasury/withdraw", { method: "POST", body: { to, amount } }),
   nameXdr: (name: string) => req<{ xdr: string; name: string }>("/treasury/name", { method: "POST", body: { name } }),
+  /** Create the caller's treasury (testnet sponsor). Repeat until status is "done"; "needs_signature" returns the USDC trustline XDR for the wallet to sign. */
+  createTreasury: (name: string, signed_xdr?: string) => req<CreateResult>("/treasury/create", { method: "POST", body: { name, ...(signed_xdr ? { signed_xdr } : {}) } }),
   submit: (xdr: string) => req<{ hash: string; ledger?: number }>("/tx/submit", { method: "POST", body: { xdr } }),
 };
 

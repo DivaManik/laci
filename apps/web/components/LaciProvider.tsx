@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, errText, type Me, type Shop } from "@/lib/api";
 import { loadWallets, WalletError, type WalletEntry, type WalletProvider } from "@/lib/wallet";
 import { sleep } from "@/lib/hooks";
+import { getPrivyApi } from "@/lib/wallet/privy-bridge";
 import { CloseBtn, Ico, Layer, Stepper, ToastProvider, shake, useToast, type StepState } from "./ui";
 import { short } from "@/lib/format";
 
@@ -63,7 +64,11 @@ function Inner({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (kind: "login" | "switch") => {
     const w = await connect(kind); if (!w) return null;
     if (kind === "login" && me.status === "in" && me.address === w.address) { toast("You are already using this wallet", "info"); return null; }
-    const res = await new Promise<Me | null>((resolve) => setDlg({ k: "signin", w, resolve }));
+    let res: Me | null;
+    if (w.provider.accessToken) { // Google / email (Privy): the Privy login already happened; the backend checks the token and that this address is the user's own wallet
+      try { res = await api.privyLogin(await w.provider.accessToken(), w.address); }
+      catch (e) { toast(errText(e) === "signin failed" ? "Sign-in failed. Please try again." : errText(e), "warn"); await w.provider.disconnect(); return null; }
+    } else res = await new Promise<Me | null>((resolve) => setDlg({ k: "signin", w, resolve }));
     if (!res) return null;
     wallet.current = w; setWalletName(w.name); window.localStorage.setItem("laci_wallet_name", w.name); apply(res);
     return res;
@@ -73,6 +78,7 @@ function Inner({ children }: { children: ReactNode }) {
     try { await api.logout(); } catch { /* cookie may already be gone */ }
     const w = wallet.current; wallet.current = null; setWalletName(null); window.localStorage.removeItem("laci_wallet_name"); apply(null);
     if (w) await w.provider.disconnect();
+    const p = getPrivyApi(); if (p?.authenticated) { try { await p.logout(); } catch { /* Privy session already gone */ } } // also after a page reload, when no provider object is in memory
     toast("Disconnected", "info");
   }, [apply, toast]);
 
@@ -98,6 +104,7 @@ function ConnectDialog({ who, onDone }: { who: "login" | "switch" | "owner" | "p
   const [wallets, setWallets] = useState<WalletEntry[]>([]);
   const [busy, setBusy] = useState<string | null>(null); const [okId, setOkId] = useState<string | null>(null); const [err, setErr] = useState("");
   const title = who === "switch" ? "Switch account" : "Connect a wallet";
+  const away = !!busy && wallets.find((w) => w.id === busy)?.ownUi === true; // Privy opens its own modal: step aside (a focus trap here would block its inputs)
   useEffect(() => { loadWallets().then(setWallets); }, []);
   async function pick(e: WalletEntry) {
     if (busy) return;
@@ -112,14 +119,14 @@ function ConnectDialog({ who, onDone }: { who: "login" | "switch" | "owner" | "p
     }
   }
   return (
-    <Layer open label={title} onDismiss={() => onDone(null)} locked={!!busy}>
+    <Layer open={!away} label={title} onDismiss={() => onDone(null)} locked={!!busy}>
       <div className="modal-head"><h2>{title}</h2><CloseBtn onClick={() => !busy && onDone(null)} /></div>
       <p className="muted">{INTRO[who]}</p>
       <ul className="wallet-list">
         {wallets.map((w, i) => (
           <li key={w.id}>
             <button type="button" data-wallet={w.id} disabled={!!busy} className={busy === w.id ? "loading" : ""} autoFocus={i === 0} onClick={() => pick(w)}>
-              <span className="w-av">{w.name[0]}</span>{w.name}
+              <span className="w-av">{w.avatar ?? w.name[0]}</span>{w.name}
               <span className="w-end">{okId === w.id ? <span className="ok-dot"><Ico name="tick" /></span> : busy === w.id ? <span className="spin" style={{ color: "var(--teal)" }} /> : <>{w.note && <span className="chip">{w.note}</span>}›</>}</span>
             </button>
           </li>

@@ -19,7 +19,7 @@ export type StepId = "account" | "trustline" | "deploy" | "register";
 export interface Step { id: StepId; state: "done" | "todo" | "needs_signature" }
 export interface CreateInput { name: string; preset?: PresetName; weekly_outflow?: string; signed_xdr?: string }
 export type CreateResult =
-  | { status: "needs_signature"; step: "trustline"; xdr: string; steps: Step[] }
+  | { status: "needs_signature"; step: "trustline"; xdr: string; steps: Step[]; fund_tx: string | null }
   | { status: "done"; steps: Step[]; merchant: repo.Merchant; deploy_tx: string | null; fund_tx: string | null };
 
 const MIN_TRUST_RESERVE = 15_000_000n; // 1.5 XLM: base reserve x (2 + 1 trustline)
@@ -118,7 +118,7 @@ export class TreasuryCreator {
       // 2 trustline (the user signs)
       if (!acct.hasUsdcTrust) {
         if (acct.xlm < MIN_TRUST_RESERVE) throw new CreateError("account_underfunded", 409, "this account needs at least 1.5 XLM to add USDC");
-        if (!signedXdr) return { status: "needs_signature", step: "trustline", xdr: await net.trustlineXdr(owner, usdc), steps: [{ id: "account", state: "done" }, { id: "trustline", state: "needs_signature" }, { id: "deploy", state: "todo" }, { id: "register", state: "todo" }] };
+        if (!signedXdr) return { status: "needs_signature", step: "trustline", xdr: await net.trustlineXdr(owner, usdc), fund_tx: fundTx, steps: [{ id: "account", state: "done" }, { id: "trustline", state: "needs_signature" }, { id: "deploy", state: "todo" }, { id: "register", state: "todo" }] };
         checkTrustlineTx(signedXdr, owner, usdc, cfg.NETWORK_PASSPHRASE);
         try { await net.submitClassic(signedXdr); } catch (e: any) {
           const again = await net.account(owner, usdc); // a double submit of the same tx must not fail the flow

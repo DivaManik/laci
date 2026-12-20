@@ -221,6 +221,12 @@ OWNER_PUBLIC=        # G... merchant demo
 KEEPER_SECRET=       # S... akun keeper, HANYA di .env lokal, JANGAN commit
 DEMO_PAYER_SECRET=   # S... untuk demo-payer.ts, JANGAN commit
 SESSION_SECRET=      # string acak >= 32 karakter, HANYA di .env lokal; menandatangani cookie sesi login dompet (8.6.2)
+PRIVY_APP_ID=        # login Google/Email (8.6.2); kosong = /auth/privy 503
+PRIVY_APP_SECRET=    # HANYA backend/.env lokal, JANGAN commit, tidak pernah dikirim ke web
+NEXT_PUBLIC_PRIVY_APP_ID=   # sama dengan PRIVY_APP_ID, dibaca web saat build; kosong = tombol Google/email tidak muncul
+SPONSOR_SECRET=      # S... akun sponsor TESTNET (8.6.3), HANYA .env lokal, JANGAN commit; kosong = /treasury/create 503
+SPONSOR_FUND_XLM=2.5 SPONSOR_DAILY_LIMIT_XLM=50 SPONSOR_MIN_BALANCE_XLM=20 CREATE_RATE_PER_MIN=10
+TREASURY_WASM_HASH=78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495   # wasm treasury yang sudah ada di testnet
 WEB_ORIGINS=         # origin web yang boleh memanggil API dengan cookie (dipisah koma); default = PUBLIC_BASE_URL
 MERCHANT_API_KEY=    # OPSIONAL, hanya untuk skrip/tes (kunci lama). Web tidak memakainya. Kosong = jalur kunci lama mati.
 INDEXER_START_LEDGER=# ledger saat treasury dideploy
@@ -491,7 +497,9 @@ setiap KEEPER_INTERVAL_MS:
 |---|---|---|
 | `POST /auth/nonce` `{address}` | publik | nonce sekali pakai + pesan yang harus ditandatangani (8.6.2) |
 | `POST /auth/verify` `{address, message, signature}` | publik | verifikasi tanda tangan pesan (SEP-53) → set cookie sesi |
+| `POST /auth/privy` `{access_token, address}` | publik | login Google/Email lewat Privy: verifikasi token akses Privy + kepemilikan alamat → cookie sesi yang sama (8.6.2); 503 bila Privy tidak dikonfigurasi |
 | `POST /auth/logout` | publik | hapus cookie sesi |
+| `POST /treasury/create` `{name, preset?, weekly_outflow?, signed_xdr?}` | sesi dompet (tanpa toko) | buat treasury lewat sponsor testnet, idempotent (8.6.3) |
 | `GET /auth/me` | sesi | `{address, merchant: {id, name, name_source, treasury_id} atau null}`; 401 bila tidak ada sesi |
 | `POST /invoices` `{amount, description?, due_hours?}` | sesi | buat invoice (F-02) |
 | `GET /invoices?status=` | sesi | daftar |
@@ -535,7 +543,19 @@ setiap KEEPER_INTERVAL_MS:
 - Rute privat menerima cookie sesi. Header lama `x-api-key` diterima **hanya** bila `MERCHANT_API_KEY` diisi di env (skrip/tes) dan mewakili toko default (`TREASURY_ID`). Web tidak pernah memakai/menyimpan kunci itu.
 - Cookie + CORS: `Access-Control-Allow-Origin` = origin dari `WEB_ORIGINS` (bukan `*`), `Allow-Credentials: true`. Permintaan non-GET berbasis cookie dengan header `Origin` di luar `WEB_ORIGINS` → 403 (anti-CSRF, di atas SameSite=Lax).
 - `POST /treasury/name {name}` (sesi): XDR `set_name` belum ditandatangani (2–50 karakter setelah normalisasi spasi), ditandatangani owner di dompet.
-- Pembuatan toko/treasury dari web **belum** terhubung (layar sudah ada): lihat 9.1.
+- **Login Privy (Google / email)** — `POST /auth/privy {access_token, address}`. Peramban login lewat Privy, membuat/mengambil wallet Stellar milik pengguna (`useCreateWallet`, `chainType: 'stellar'`; `createOnLogin` hanya ada untuk Ethereum/Solana), lalu mengirim token akses Privy dan alamat `G…` wallet itu. Backend: (1) memverifikasi token (ES256, JWKS app `https://auth.privy.io/api/v1/apps/{PRIVY_APP_ID}/jwks.json`, `iss=privy.io`, `aud=PRIVY_APP_ID`, belum kedaluwarsa, `sub=did:privy:…`; pustaka `jose`, bukan percaya klaim klien); (2) membaca `GET https://api.privy.io/v1/users/{sub}` dengan app secret dan hanya menerima `address` bila itu salah satu `linked_accounts` bertipe `wallet`, `chain_type=stellar` milik user itu; (3) menerbitkan cookie `laci_session` yang sama persis dengan login dompet (HttpOnly, SameSite=Lax, HMAC). Alamat dari klien tidak pernah dipercaya tanpa langkah (2). Syarat: header `Origin` ∈ `WEB_ORIGINS` (403), maks 30 percobaan/menit per IP (429), Privy API tidak terjangkau → 502 (tidak pernah dianggap "diizinkan"). Dipilih dibanding tantangan SEP-53 lewat raw sign karena Privy sudah membuktikan identitas pengguna dan kepemilikan wallet; tidak ada nonce baru yang perlu dijaga, dan raw sign tetap hanya dipakai untuk transaksi. Login dompet (Freighter dll., `/auth/nonce` + `/auth/verify`) tidak berubah.
+- **Penandatanganan Privy** — wallet Stellar Privy adalah milik pengguna (`user_can_sign=true`): kunci tidak pernah ada di server Laci dan server tidak bisa menandatangani untuk pengguna. Peramban menandatangani hash transaksi 32 byte (`tx.hash()`) dengan `useSignRawHash` (`@privy-io/react-auth/extended-chains`), tanda tangan Ed25519 dipasang ke envelope dengan hint 4 byte terakhir kunci publik. Soroban: auth sumber-akun tercakup tanda tangan envelope yang sama. Backend tetap hanya mengembalikan XDR belum bertanda tangan dan mengirim yang sudah bertanda tangan (`POST /tx/submit`). `PRIVY_APP_SECRET` hanya di backend (dipakai membaca user Privy), tidak pernah dikirim ke web.
+- Logout: `POST /auth/logout` menghapus cookie, dan web memanggil `logout()` Privy.
+- Pembuatan treasury dari web: 8.6.3.
+
+### 8.6.3 Buat treasury lewat sponsor testnet (`POST /treasury/create`)
+Hanya testnet. Akun `SPONSOR_SECRET` (backend, `.env`) membayar pembuatan akun dan deploy; pengguna hanya menandatangani trustline USDC. Satu panggilan mengerjakan sebanyak mungkin langkah dan **idempotent**: tiap langkah memeriksa rantai/DB lebih dulu, jadi panggilan yang gagal di tengah cukup diulang.
+1. **account** — akun pengguna belum ada → sponsor `CreateAccount` `SPONSOR_FUND_XLM` (default 2,5 XLM: reserve akun 1 + trustline 0,5 + sisa untuk fee). Sudah ada → lewati (tanpa pendanaan).
+2. **trustline** — USDC dibaca dari nama SAC (`CODE:ISSUER`). Belum ada → respons `{status:"needs_signature", step:"trustline", xdr}` (XDR `changeTrust` BELUM bertanda tangan, sumber = akun pengguna). Klien menandatangani lewat dompetnya dan memanggil lagi dengan `signed_xdr`. Backend memeriksa ketat sebelum mengirim: satu operasi `changeTrust` USDC pada akun pengguna, bukan penghapusan (limit 0), fee ≤ 0,1 XLM, bertanda tangan pemilik; selain itu 400 `bad_trustline_tx`.
+3. **deploy** — sponsor sebagai sumber tx men-deploy dari wasm yang sudah di-upload (`TREASURY_WASM_HASH`; backend tidak pernah meng-upload) dengan constructor `(owner = alamat G pengguna, usdc, vault, params dari preset, name)`. Constructor tidak memanggil `require_auth` pada owner, jadi tanpa tanda tangan pengguna. **Salt = sha256("laci/treasury/v1/" + owner)**: satu salt per dompet, id kontrak dapat dihitung (`predictContractId`) dan deploy ulang jatuh ke id yang sama. Bila kontrak di id itu sudah ada dan `owner()` = pengguna → diadopsi (nama dari rantai, `start_ledger` dari entri instance), tidak pernah deploy dua kali; owner lain → 409.
+4. **register** — `upsertMerchant` (owner_pk, treasury_id, name, preset, weekly_outflow default `WEEKLY_OUTFLOW_USDC`, `start_ledger` = ledger deploy) lalu refresh state (nama dibaca dari rantai → `name_source='chain'`). `IndexerSet.sync()` memunculkan indexer toko baru pada tick berikutnya tanpa restart. Keeper otomatis hanya berjalan untuk `TREASURY_ID` di env; toko baru belum punya keeper (batasan).
+- **Batas penyalahgunaan sponsor:** 1 dompet = 1 toko (dompet yang sudah punya toko mendapat tokonya, tanpa langkah sponsor); `SPONSOR_DAILY_LIMIT_XLM` (default 50) total pendanaan dalam 24 jam (tabel `sponsor_grants`, 429 `sponsor_daily_limit`); saldo sponsor − pendanaan < `SPONSOR_MIN_BALANCE_XLM` (default 20) → 503 `sponsor_low_balance` (juga sebelum deploy); `CREATE_RATE_PER_MIN` (default 10) panggilan per dompet per menit (429); satu create berjalan per dompet (409 `in_progress`); tx yang ditandatangani sponsor diserialkan. Tanpa `SPONSOR_SECRET` → 503 `sponsor_disabled`. Respons tidak pernah memuat secret. Sesi API-key lama → 403.
+- Validasi: `name` 2–50 karakter setelah normalisasi spasi (sama dengan `/treasury/name`); `preset` ∈ conservative/balanced/aggressive; `weekly_outflow` bilangan bulat USDC > 0.
 
 ### 8.7 Tes backend
 | ID | Skenario | Diharapkan |
@@ -552,6 +572,10 @@ setiap KEEPER_INTERVAL_MS:
 | T-AUTH-06 | 1 dompet = 1 toko | `/auth/me` dompet tanpa toko → `merchant: null`; rute privat → 403 `no_shop`. T-AUTH-06b: dompet pemilik Brew & Co. (`GAYO…TVEG`) → `/auth/me` mengembalikan toko `CATQ…CVB` |
 | T-AUTH-07 | Kunci lama | diterima hanya bila `MERCHANT_API_KEY` diisi; kosong → 401 |
 | T-AUTH-08 | CORS/CSRF | origin asing tidak mendapat `Allow-Origin`; POST ber-cookie dari origin asing → 403 |
+| T-PRIVY-01..06 | Login Privy | token valid → cookie sesi; tanda tangan/issuer/audience/kedaluwarsa/alg salah → 401; alamat bukan wallet milik user → 401 `address_not_owned`; asal salah 403; Privy API gagal 502; rate limit 429; tanpa konfigurasi 503 |
+| T-PRIVY-07..09 | Sisi peramban (provider Privy, bridge palsu) | daftar dompet: Google/email teratas; connect/login ditutup = `rejected`; `signTransaction` memasang tanda tangan sah dengan hint kunci; alamat/tanda tangan salah ditolak |
+| T-CREATE-01..08 | Buat treasury | alur penuh; idempotensi (akun ada, trustline ada, deploy gagal lalu diulang, deploy sudah ada → diadopsi); batas harian, saldo rendah, rate limit, sponsor mati; validasi XDR trustline; HTTP; migrasi v2. Uji nyata testnet: `scripts/e2e-privy-create.ts` (`docs/privy-e2e-2026-12-20.md`) |
+| T-WEB-12 | Layar create (dompet uji) | register → create → dompet menandatangani trustline → treasury ter-deploy, nama on-chain; dompet bertoko diarahkan ke dashboard |
 | T-API-06 | `POST /treasury/name` | XDR `set_name` dengan sumber = dompet sesi; nama <2 / >50 → 400 |
 | T-IDX-01 | Parse event bentuk i128 | muxed_id null |
 | T-IDX-02 | Parse event bentuk map (fixture asli dari G2) | muxed_id & amount benar |
@@ -589,9 +613,9 @@ UI = port mockup (`Laci-mockup`: gaya Neo, kartu bayangan keras, Inter + Space G
 
 | Rute | Akses | Isi | Fitur |
 |---|---|---|---|
-| `/login` | publik | Hubungkan dompet → tanda tangan pesan gratis (SEP-53) → sesi. Dompet bertoko → `/dashboard`; tanpa toko → `/register`. | 8.6.2 |
+| `/login` | publik | Hubungkan dompet → tanda tangan pesan gratis (SEP-53) → sesi; atau "Continue with Google / email" (Privy) → token akses → sesi. Dompet bertoko → `/dashboard`; tanpa toko → `/register`. | 8.6.2 |
 | `/register` | sesi tanpa toko | Nama bisnis (2–50 karakter), tervalidasi. Lanjut ke `/treasury`. | — |
-| `/treasury` | sesi | Ringkasan "Create your treasury" untuk dompet tanpa toko — **belum terhubung ke deploy**: tombol menampilkan keadaan jujur "belum tersedia", tidak pernah berpura-pura sukses. Dompet bertoko: kartu "Your treasury" (nama, kontrak). | — |
+| `/treasury` | sesi | "Create your treasury" untuk dompet tanpa toko, nama dari `/register`: tombol memanggil `POST /treasury/create` (progres per langkah; dompet menandatangani trustline USDC); sesudah sukses kartu "Your treasury" (nama, kontrak). Dompet yang sudah bertoko → `/dashboard`; tanpa nama → `/register`. | 8.6.3 |
 | `/dashboard` (`/` → redirect) | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx), Unmatched payments. | F-10 |
 | `/invoices` | sesi + toko | Buat cepat (jumlah + deskripsi), tab status, tabel. | F-02, F-05 |
 | `/invoices/[id]` | sesi + toko | Ringkasan bayar, timeline, kartu Refund (tanda tangan dompet owner), tautan halaman bayar. | F-12 |
@@ -600,7 +624,7 @@ UI = port mockup (`Laci-mockup`: gaya Neo, kartu bayangan keras, Inter + Space G
 
 Header: menu dompet (Copy address / Switch account / Disconnect), toast. Switch = keluar lalu login dengan dompet lain.
 
-**Lapisan login = antarmuka `WalletProvider`** (`connect`, `getAddress`, `signMessage`, `signTransaction`, `disconnect`) sehingga penyedia kedua bisa ditambah nanti tanpa menyentuh layar. Implementasi sekarang: Stellar Wallets Kit (Freighter teruji di testnet; xBull/Albedo/LOBSTR muncul di dialog tetapi BELUM diuji — jangan mengklaim dukungan umum) + penyedia uji E2E yang aktif HANYA bila `NEXT_PUBLIC_E2E_WALLET=1` (kunci sementara, bukan kunci owner nyata; tidak boleh masuk build produksi — dijaga tes). Smart Account Kit / embedded wallet / SDP = di luar lingkup.
+**Lapisan login = antarmuka `WalletProvider`** (`connect`, `getAddress`, `signMessage`, `signTransaction`, `disconnect`) sehingga penyedia kedua bisa ditambah nanti tanpa menyentuh layar. Implementasi sekarang: **Privy** (Google / email; wallet Stellar milik pengguna, tanda tangan raw hash di peramban; **login nyata di peramban belum teruji agen**, lihat `docs/web-privy-login-test.md`) paling atas di dialog bila `NEXT_PUBLIC_PRIVY_APP_ID` diisi, lalu Stellar Wallets Kit (Freighter teruji di testnet; xBull/Albedo/LOBSTR muncul di dialog tetapi BELUM diuji — jangan mengklaim dukungan umum) + penyedia uji E2E yang aktif HANYA bila `NEXT_PUBLIC_E2E_WALLET=1` (kunci sementara, bukan kunci owner nyata; tidak boleh masuk build produksi — dijaga tes). Smart Account Kit / embedded wallet / SDP = di luar lingkup.
 
 ### 9.2 Alur bayar (F-03)
 1. Connect wallet (Stellar Wallets Kit).

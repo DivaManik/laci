@@ -1,0 +1,52 @@
+# Tes login Google / email (Privy) + buat treasury — panduan pemilik
+
+Tujuan: memastikan login **Google / email sungguhan** lewat Privy dan pembuatan treasury lewat sponsor testnet bekerja di browser. Agen **tidak bisa** login dengan akun Google/email nyata, jadi bagian bertanda ⛔ di bawah **belum terbukti** sampai Anda mencatat hasilnya di bagian "Catatan hasil". Testnet saja.
+
+## Yang sudah terbukti agen vs yang belum
+| Hal | Status | Bukti |
+|---|---|---|
+| Backend memverifikasi token akses Privy (tanda tangan ES256, issuer, audience, kedaluwarsa, alg) dan hanya menerima alamat yang dimiliki user Privy itu | ✅ tes otomatis (JWKS lokal) | `apps/backend/src/api/privy.test.ts` (T-PRIVY-01..06) |
+| Pemetaan alamat: Privy API mengembalikan wallet Stellar **milik pengguna** (`user_can_sign=true`) dan backend membacanya | ✅ nyata (API Privy) | `docs/privy-e2e-2026-12-20.md` bagian A |
+| Alur create nyata di testnet: sponsor buat akun, trustline ditandatangani Privy raw sign, deploy, indexer mengenali, `name()` terbaca | ✅ nyata (wallet Privy app-owned sebagai "pengguna") | `docs/privy-e2e-2026-12-20.md` (hash tx) |
+| Layar create di web dengan dompet uji (Playwright, deploy nyata) | ✅ | `pnpm test:web` (T-WEB-12) |
+| Provider Privy di browser: penandatanganan hash → DecoratedSignature sah | ✅ unit (bridge palsu) | `apps/web/lib/wallet/privy.test.ts` |
+| ⛔ Modal Privy "Continue with Google / email" benar-benar login | **belum** | langkah 2 |
+| ⛔ `useCreateWallet({chainType:'stellar'})` membuat wallet Stellar milik user di browser | **belum** | langkah 2 |
+| ⛔ `useSignRawHash` menandatangani trustline di browser (tanpa modal konfirmasi Privy) | **belum** | langkah 3 |
+| ⛔ Sesi pulih setelah reload, logout menutup sesi Privy | **belum** | langkah 5 |
+
+## Persiapan
+1. `.env` di root checkout berisi (nama saja): `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `NEXT_PUBLIC_PRIVY_APP_ID`, `SPONSOR_SECRET`, `SESSION_SECRET`, `TREASURY_ID`, `OWNER_PUBLIC`, `INDEXER_START_LEDGER`, `KEEPER_SECRET` + yang lama. Jangan tempel nilainya ke chat.
+2. Di dashboard Privy (app masih mode development): login method **Google** dan **Email** menyala; di **Allowed origins** ada `http://localhost:3000`; wallet Stellar/extended chains tersedia untuk app.
+3. `pnpm install`, lalu `pnpm dev:all`. Cek http://localhost:8787/health → `rpc_ok: true`.
+
+## Langkah
+| # | Lakukan | Hasil yang diharapkan |
+|---|---|---|
+| 1 | Buka http://localhost:3000 | `/login` → **Connect wallet**. |
+| 2 | Di dialog, tombol paling atas **Continue with Google / email** (di atas Freighter, xBull, LOBSTR). Pilih, login dengan Google (atau email + kode). | Modal Privy muncul (dialog Laci menyingkir); setelah login modal tertutup dan Anda masuk. Pengguna baru → diarahkan ke `/register` ("Wallet verified…"). Header memuat alamat `G…` (wallet Stellar Privy). |
+| 3 | `/register`: isi nama bisnis (2–50 karakter) → **Create my store** → `/treasury` → **Create treasury** | Progres: *Fund your account* selesai → dialog **Add USDC to your account** (aset USDC (test), jaringan testnet) → **Sign** → *Deploy your treasury* → kartu **Your treasury** (nama, alamat kontrak `C…`, tombol explorer). Tanpa popup konfirmasi Privy tambahan (konfigurasi `showWalletUIs:false`; bila popup muncul catat). |
+| 4 | **Go to dashboard** | Dashboard toko baru (saldo 0). Nama toko = nama yang diketik; badge **On-chain** muncul sesaat setelah backend membaca `name()`. |
+| 5 | Muat ulang (F5), lalu menu dompet → **Disconnect**, lalu **Continue with Google / email** lagi | Reload: tetap masuk. Disconnect: kembali ke `/login`; login ulang dengan akun yang sama → **langsung dashboard** (alamat `G…` sama, tidak membuat wallet baru). |
+| 6 | Buka `/treasury` dan `/register` saat sudah punya toko | Keduanya langsung ke `/dashboard`. |
+| 7 | Verifikasi: salin alamat kontrak → https://stellar.expert/explorer/testnet/contract/`C…` ; atau `stellar contract invoke --id C… --network testnet -- name` dan `-- owner` | `name` = nama yang diketik; `owner` = alamat `G…` yang tampil di header. |
+| 8 | **Settings** → ubah preset → Save (owner signs `set_params`) | Dialog meninjau, tanda tangan lewat Privy, tx terkirim, config on-chain berubah. Ini mencoba `useSignRawHash` pada **transaksi Soroban** (auth sumber-akun). |
+| 9 | Dompet lain: Disconnect → **Connect wallet → Freighter** (Account 1) | Freighter tetap bekerja persis seperti di `docs/web-freighter-login-test.md`. |
+
+## Batasan yang perlu diketahui
+- Toko yang dibuat lewat web **belum punya keeper otomatis** (keeper berjalan untuk `TREASURY_ID` di env saja). Saldo/aktivitas/invoice toko baru berjalan; sweep/refill otomatis belum.
+- Faucet USDC testnet terbatas; toko baru mulai dengan saldo USDC 0 (trustline saja).
+- Sponsor testnet: 2,5 XLM per akun baru, batas harian `SPONSOR_DAILY_LIMIT_XLM` (50), tolak bila saldo sponsor < 20 XLM.
+- Hanya Privy + Freighter yang dirancang; xBull/LOBSTR tetap belum diuji.
+
+## Bila gagal
+- Modal Privy tidak muncul / "origin not allowed": tambahkan `http://localhost:3000` di Allowed origins dashboard Privy.
+- Toast "Sign-in failed": cek `data/dev-backend.log`; `invalid_token` = `PRIVY_APP_ID` backend ≠ `NEXT_PUBLIC_PRIVY_APP_ID`; `address_not_owned` = wallet Stellar di Privy bukan milik user itu; `privy_unreachable` = `PRIVY_APP_SECRET` salah.
+- "Create" gagal dengan `sponsor_disabled`: `SPONSOR_SECRET` kosong. `sponsor_low_balance` / `sponsor_daily_limit`: lihat batasan.
+- Gagal di tengah (mis. jaringan): tekan **Create treasury** lagi; langkah yang sudah selesai dilewati (idempotent), tidak ada deploy ganda.
+- Catat pesan galat persis dan kirim; jangan kirim secret.
+
+## Catatan hasil (diisi pemilik)
+| Tanggal | Akun | Langkah 1–9 | Hasil | Catatan |
+|---|---|---|---|---|
+| | | | | |

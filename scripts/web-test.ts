@@ -13,11 +13,13 @@ const API_PORT = process.env.TEST_API_PORT ?? "8791", WEB_PORT = process.env.TES
 const API_URL = `http://localhost:${API_PORT}`, WEB_URL = `http://localhost:${WEB_PORT}`;
 const envFile = parse(readFileSync(process.env.DOTENV_CONFIG_PATH ?? ".env", "utf8"));
 const pick = (k: string) => { const v = envFile[k] ?? process.env[k]; if (!v) throw new Error(`${k} is missing from the env file`); return v; };
+// The create spec deploys a REAL treasury on testnet through the sponsor (small cost). No SPONSOR_SECRET in the env file (or --no-create) = that spec is skipped.
+const sponsor = process.argv.includes("--no-create") ? "" : envFile.SPONSOR_SECRET ?? "";
 const RPC = envFile.RPC_URL ?? "https://soroban-testnet.stellar.org";
 // The test DB starts empty, so invoice numbers restart at 1001. Replaying the treasury's old payments (which carry earlier invoice ids) would
 // "pay" the new invoices, so the indexer starts at the current ledger. Balances on screen still come from the live chain.
 const latestLedger = async () => { const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }) }); return String(((await r.json()) as { result: { sequence: number } }).result.sequence); };
-const owner = Keypair.random(), other = Keypair.random(); // throwaway: never funded, never saved, never a real owner key
+const owner = Keypair.random(), other = Keypair.random(), creator = Keypair.random(); // throwaway: never saved, never a real owner key; `creator` is funded by the testnet sponsor during the create spec
 const sh = (cmd: string, args: string[], cwd: string, env: Record<string, string>) => spawnSync(cmd, args, { cwd, shell: true, encoding: "utf8", env: { ...process.env, ...env } });
 
 const build = (dist: string, e2e: boolean) => {
@@ -37,12 +39,13 @@ try {
     LACI_ENV_FILE: "none", RPC_URL: RPC, USDC_SAC: pick("USDC_SAC"), DEFINDEX_VAULT: pick("DEFINDEX_VAULT"), TREASURY_ID: pick("TREASURY_ID"),
     INDEXER_START_LEDGER: await latestLedger(), OWNER_PUBLIC: owner.publicKey(), MERCHANT_NAME: "Test shop", SESSION_SECRET: randomBytes(32).toString("hex"),
     DB_PATH: "data/web-test.db", PORT: API_PORT, PUBLIC_BASE_URL: WEB_URL, WEB_ORIGINS: WEB_URL, INDEXER_POLL_MS: "3000", PRESET: envFile.PRESET ?? "balanced", WEEKLY_OUTFLOW_USDC: envFile.WEEKLY_OUTFLOW_USDC ?? "500",
-    MERCHANT_API_KEY: "", KEEPER_SECRET: "", DEMO_PAYER_SECRET: "", OWNER_SECRET: "", DEMO_PAY_ENABLED: "0" } })); // blanks = off, even if the shell exports them
+    MERCHANT_API_KEY: "", KEEPER_SECRET: "", DEMO_PAYER_SECRET: "", OWNER_SECRET: "", DEMO_PAY_ENABLED: "0",
+    PRIVY_APP_ID: "", PRIVY_APP_SECRET: "", SPONSOR_SECRET: sponsor } })); // blanks = off, even if the shell exports them
   await waitFor(API_URL + "/health");
   procs.push(start("web", "npx", ["next", "start", "-p", WEB_PORT], { cwd: "apps/web", log: "data/web-test-web.log", env: { NEXT_DIST_DIR: ".next-e2e" } }));
   await waitFor(WEB_URL + "/login");
   const r = spawnSync("npx", ["playwright", "test"], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers",
-    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret() } });
+    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret(), E2E_CREATE_SECRET: creator.secret(), E2E_CREATE: sponsor ? "1" : "" } });
   code = r.status ?? 1;
 } catch (e) { console.error(String((e as Error).message ?? e)); } finally { procs.forEach(stop); }
 process.exit(code);

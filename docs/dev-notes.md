@@ -30,7 +30,7 @@ pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; t
 - Vault is third-party (DeFindex) and upgradable by its manager; Blend strategy yield/loss rounding: 1 stroop per deposit->withdraw round trip observed.
 - Wallet signing of W-address transfers (gate G5) passed with Freighter on 2026-12-19 (`docs/gates.md`); other wallets untested. `scripts/demo-payer.ts` stays as the labelled 🧪 fallback.
 - Blend faucet: 1000 USDC once per account; more USDC = more throwaway accounts (`g4b-faucet-farm.ts`).
-- Web login = wallet signature + HMAC session cookie (`SESSION_SECRET`, spec 8.6.2). `MERCHANT_API_KEY` is optional and only for scripts/tests (`x-api-key`). Backend never holds the owner key: owner actions return unsigned XDR, the connected wallet signs, `POST /tx/submit` only sends.
+- Web login = wallet signature (SEP-53) **or** Privy Google/email (`POST /auth/privy`: token + wallet ownership checked server-side) → the same HMAC session cookie (`SESSION_SECRET`, spec 8.6.2). Create treasury from the web = `POST /treasury/create` through the testnet sponsor (`SPONSOR_SECRET`, spec 8.6.3); real testnet run: `pnpm tsx scripts/e2e-privy-create.ts` (deploys a treasury, costs ~3 XLM of sponsor funds). Manual browser test: docs/web-privy-login-test.md. `MERCHANT_API_KEY` is optional and only for scripts/tests (`x-api-key`). Backend never holds the owner key: owner actions return unsigned XDR, the connected wallet signs, `POST /tx/submit` only sends.
 
 ## Web (D6–D7)
 ```

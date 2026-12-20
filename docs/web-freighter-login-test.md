@@ -18,7 +18,7 @@ Tujuan: memastikan **Freighter asli** bisa dipakai untuk masuk ke web Laci (tand
 | 6 | Muat ulang halaman (F5) | Tetap masuk (cookie sesi). |
 | 7 | Menu dompet → **Copy address**, **Switch account**, **Disconnect** | Copy menyalin alamat; Disconnect → `/login`, `/dashboard` kini kembali ke `/login`. |
 | 8 | Masuk lagi, tutup Freighter / **Reject** saat diminta tanda tangan | "Signature declined" + **Try again**; tetap keluar (cek `/auth/me` → 401). |
-| 9 | Di Freighter pilih akun lain (tanpa toko), **Switch account** (atau Disconnect lalu masuk) | Diarahkan ke `/register` ("Register your business"); nama 2–50 karakter; setelah itu `/treasury`. **Create treasury belum tersambung** — pesan "not available yet. Nothing was sent." adalah perilaku yang benar saat ini. |
+| 9 | Di Freighter pilih akun lain (tanpa toko), **Switch account** (atau Disconnect lalu masuk) | Diarahkan ke `/register` ("Register your business"); nama 2–50 karakter; setelah itu `/treasury`. **Create treasury** kini tersambung (testnet sponsor, langkah 3 di `docs/web-privy-login-test.md`); jangan menekannya di sini kecuali sengaja membuat treasury baru — pesan lama "not available yet" sudah tidak ada. |
 | 10 | Kembali sebagai Account 1 → **Settings** → ubah preset → **Save** | Freighter menampilkan **transaksi** `set_params`; setujui → config on-chain berubah (ini bagian dari T-WEB-04 versi UI baru). |
 
 Opsional: **Pause autopilot** (tanda tangan `set_paused`) dan **Edit** nama bisnis (`set_name`); keduanya meminta tanda tangan transaksi. Refund (T-WEB-05) **masih belum dites** — hanya muncul bila ada invoice overpaid.

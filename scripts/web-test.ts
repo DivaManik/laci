@@ -40,12 +40,12 @@ try {
     INDEXER_START_LEDGER: await latestLedger(), OWNER_PUBLIC: owner.publicKey(), MERCHANT_NAME: "Test shop", SESSION_SECRET: randomBytes(32).toString("hex"),
     DB_PATH: "data/web-test.db", PORT: API_PORT, PUBLIC_BASE_URL: WEB_URL, WEB_ORIGINS: WEB_URL, INDEXER_POLL_MS: "3000", PRESET: envFile.PRESET ?? "balanced", WEEKLY_OUTFLOW_USDC: envFile.WEEKLY_OUTFLOW_USDC ?? "500",
     MERCHANT_API_KEY: "", KEEPER_SECRET: "", DEMO_PAYER_SECRET: "", OWNER_SECRET: "", DEMO_PAY_ENABLED: "0",
-    PRIVY_APP_ID: "", PRIVY_APP_SECRET: "", SPONSOR_SECRET: sponsor } })); // blanks = off, even if the shell exports them
+    PRIVY_APP_ID: "", PRIVY_APP_SECRET: "", SPONSOR_SECRET: sponsor, REGISTRY_ID: envFile.REGISTRY_ID ?? "" } })); // blanks = off, even if the shell exports them
   await waitFor(API_URL + "/health");
   procs.push(start("web", "npx", ["next", "start", "-p", WEB_PORT], { cwd: "apps/web", log: "data/web-test-web.log", env: { NEXT_DIST_DIR: ".next-e2e" } }));
   await waitFor(WEB_URL + "/login");
   const r = spawnSync("npx", ["playwright", "test"], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers",
-    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret(), E2E_CREATE_SECRET: creator.secret(), E2E_CREATE: sponsor ? "1" : "" } });
+    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret(), E2E_CREATE_SECRET: creator.secret(), E2E_CREATE: sponsor ? "1" : "", REGISTRY_ID: envFile.REGISTRY_ID ?? "" } });
   code = r.status ?? 1;
 } catch (e) { console.error(String((e as Error).message ?? e)); } finally { procs.forEach(stop); }
 process.exit(code);

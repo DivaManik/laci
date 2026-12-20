@@ -3,6 +3,7 @@ extern crate std;
 
 use crate::{params, Action, Balances, Config, Error, Params, Treasury, TreasuryClient};
 use mock_vault::MockVault;
+use registry::{Registry, RegistryClient};
 use soroban_sdk::{
     testutils::{Address as _, Events as _},
     token::{StellarAssetClient, TokenClient},
@@ -32,16 +33,18 @@ struct Ctx<'a> {
     usdc: TokenClient<'a>,
     vault: Address,
     t: TreasuryClient<'a>,
+    reg: RegistryClient<'a>,
 }
 
 fn setup_with<'a>(p: Params) -> Ctx<'a> {
     let env = Env::default();
-    env.mock_all_auths();
+    env.mock_all_auths_allowing_non_root_auth();
     let admin = Address::generate(&env);
     let owner = Address::generate(&env);
     let sac_contract = env.register_stellar_asset_contract_v2(admin);
     let usdc_addr = sac_contract.address();
     let vault = env.register(MockVault, (usdc_addr.clone(),));
+    let reg_id = env.register(Registry, (Address::generate(&env),));
     let id = env.register(
         Treasury,
         (
@@ -50,9 +53,11 @@ fn setup_with<'a>(p: Params) -> Ctx<'a> {
             vault.clone(),
             p,
             String::from_str(&env, "Kopi Nusantara"),
+            reg_id.clone(),
         ),
     );
     Ctx {
+        reg: RegistryClient::new(&env, &reg_id),
         sac: StellarAssetClient::new(&env, &usdc_addr),
         usdc: TokenClient::new(&env, &usdc_addr),
         t: TreasuryClient::new(&env, &id),
@@ -82,7 +87,7 @@ impl<'a> Ctx<'a> {
         self.env.set_auths(&[]);
     }
     fn mock_auth(&self) {
-        self.env.mock_all_auths();
+        self.env.mock_all_auths_allowing_non_root_auth();
     }
 }
 
@@ -164,6 +169,7 @@ fn t_c_02_invalid_params_rejected() {
             c.vault.clone(),
             b.clone(),
             String::from_str(&c.env, "Kopi Nusantara"),
+            c.reg.address.clone(),
         );
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             c.env.register(Treasury, args)
@@ -465,6 +471,7 @@ fn try_register(c: &Ctx, name: String) -> bool {
         c.vault.clone(),
         balanced(),
         name,
+        c.reg.address.clone(),
     );
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         c.env.register(Treasury, args)
@@ -641,4 +648,156 @@ fn t_c_20_property_conservation_over_200_random_steps() {
         );
         assert!(b.op >= 0 && b.vault_value >= 0);
     }
+}
+
+// ---------------------------------------------------------------- unique names via the registry (T-NAME-01..08)
+/// Deploy another treasury (same registry) with `name`; the error is the treasury's own (`Error`), not a panic.
+fn try_deploy(c: &Ctx, name: &str) -> Result<Address, Error> {
+    let args = (
+        Address::generate(&c.env),
+        c.usdc.address.clone(),
+        c.vault.clone(),
+        balanced(),
+        nm(c, name),
+        c.reg.address.clone(),
+    );
+    // `Env::register` panics on a failing constructor; the panic text carries the contract error code.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        c.env.register(Treasury, args)
+    }))
+    .map_err(|p| {
+        let msg = p
+            .downcast_ref::<std::string::String>()
+            .cloned()
+            .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).into()))
+            .unwrap_or_default();
+        if msg.contains("#10") {
+            Error::NameTaken
+        } else if msg.contains("#9") {
+            Error::InvalidName
+        } else {
+            panic!("unexpected failure: {msg}")
+        }
+    })
+}
+
+#[test]
+fn t_name_01_constructor_claims_the_name_in_the_registry() {
+    let c = setup();
+    assert_eq!(c.t.registry(), c.reg.address);
+    assert!(c.reg.is_taken(&nm(&c, "Kopi Nusantara")));
+    assert_eq!(
+        c.reg.owner_of(&nm(&c, "kopi nusantara")),
+        Some(c.t.address.clone())
+    );
+    assert_eq!(c.reg.name_of(&c.t.address), Some(nm(&c, "kopi nusantara")));
+}
+
+#[test]
+fn t_name_02_duplicate_name_fails_the_deploy_with_name_taken() {
+    let c = setup();
+    for dup in [
+        "Kopi Nusantara",
+        "KOPI NUSANTARA",
+        "  kopi   nusantara ",
+        "Kopi\tNusantara",
+    ] {
+        assert_eq!(try_deploy(&c, dup), Err(Error::NameTaken), "{dup:?}");
+    }
+    assert!(try_deploy(&c, "Kopi Nusantara 2").is_ok());
+}
+
+#[test]
+fn t_name_03_invalid_length_is_still_invalid_name_not_name_taken() {
+    let c = setup();
+    assert_eq!(try_deploy(&c, "a"), Err(Error::InvalidName));
+    assert_eq!(try_deploy(&c, &"a".repeat(65)), Err(Error::InvalidName));
+}
+
+#[test]
+fn t_name_04_set_name_to_a_taken_name_fails_and_changes_nothing() {
+    let c = setup();
+    try_deploy(&c, "Toko Lain").unwrap();
+    assert_eq!(
+        c.t.try_set_name(&nm(&c, "TOKO  LAIN")),
+        Err(Ok(Error::NameTaken))
+    );
+    assert_eq!(c.t.name(), nm(&c, "Kopi Nusantara"));
+    assert!(
+        c.reg.is_taken(&nm(&c, "Kopi Nusantara")),
+        "still holds its old claim"
+    );
+    assert!(c.reg.owner_of(&nm(&c, "Toko Lain")).is_some());
+    assert_ne!(
+        c.reg.owner_of(&nm(&c, "Toko Lain")),
+        Some(c.t.address.clone())
+    );
+}
+
+#[test]
+fn t_name_05_set_name_moves_the_claim_old_name_is_free_for_others() {
+    let c = setup();
+    c.t.set_name(&nm(&c, "Kopi Baru"));
+    assert!(
+        !c.reg.is_taken(&nm(&c, "Kopi Nusantara")),
+        "old name is free"
+    );
+    assert_eq!(
+        c.reg.owner_of(&nm(&c, "Kopi Baru")),
+        Some(c.t.address.clone())
+    );
+    assert!(
+        try_deploy(&c, "kopi nusantara").is_ok(),
+        "another shop can now take the old name"
+    );
+    // the first treasury cannot take it back
+    assert_eq!(
+        c.t.try_set_name(&nm(&c, "Kopi Nusantara")),
+        Err(Ok(Error::NameTaken))
+    );
+}
+
+#[test]
+fn t_name_06_set_name_may_only_change_capitalisation_of_own_name() {
+    let c = setup();
+    c.t.set_name(&nm(&c, "KOPI NUSANTARA"));
+    assert_eq!(c.t.name(), nm(&c, "KOPI NUSANTARA"));
+    assert_eq!(
+        c.reg.owner_of(&nm(&c, "kopi nusantara")),
+        Some(c.t.address.clone())
+    );
+}
+
+#[test]
+fn t_name_07_deploy_without_registry_admin_auth_fails_nobody_can_squat() {
+    let c = setup();
+    c.no_mock_auth(); // the registry admin does not authorise this deploy
+    let args = (
+        Address::generate(&c.env),
+        c.usdc.address.clone(),
+        c.vault.clone(),
+        balanced(),
+        nm(&c, "Squatted"),
+        c.reg.address.clone(),
+    );
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c
+        .env
+        .register(Treasury, args)))
+    .is_err());
+    c.mock_auth();
+    assert!(!c.reg.is_taken(&nm(&c, "Squatted")));
+}
+
+#[test]
+fn t_name_08_rename_does_not_touch_money_and_emits_name_event() {
+    let c = setup();
+    c.pay(usd(1500));
+    c.t.sweep(); // nonce 1
+    c.t.set_name(&nm(&c, "Kopi Baru"));
+    assert_eq!(
+        last_event(&c.env),
+        ("name".into(), Some(2)),
+        "treasury event shape unchanged (backend reads it)"
+    );
+    assert_eq!(c.bal().total, usd(1500));
 }

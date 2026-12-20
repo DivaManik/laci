@@ -1,0 +1,37 @@
+# Shared by contracts/registry (cargo test) and packages/shared (vitest). Format: input|expected, one per line. expected "!" = invalid name.
+# Escapes in both columns: \t \n \r \\ \u{HEX}. Lines starting with # and blank lines are skipped. No literal | inside a case.
+Brew & Co.|brew & co.
+BREW & CO.|brew & co.
+brew & co.|brew & co.
+  Brew   &  Co.  |brew & co.
+\tKopi\t\tNusantara\n|kopi nusantara
+Kopi\r\nNusantara|kopi nusantara
+PT Mencari Cinta Sejati|pt mencari cinta sejati
+ab|ab
+AB|ab
+a|!
+ a |!
+|!
+   |!
+\t\n|!
+a b|a b
+\u{00c9}CLAIR|\u{00c9}clair
+\u{00e9}clair|\u{00e9}clair
+a\u{00a0}b|a\u{00a0}b
+\u{00a0}\u{00a0}|\u{00a0}\u{00a0}
+\u{0430}bc|\u{0430}bc
+abc|abc
+Warung Kopi \u{2615} Nusantara|warung kopi \u{2615} nusantara
+Caf\u{00e9}  Bar|caf\u{00e9} bar
+Zoom-Z 99|zoom-z 99
+[Shop]|[shop]
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|!
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                                        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|!
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  |aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|!
+                                                                                                                                                                                                                                                                                                            ab|!
+\u{2615}\u{2615}|\u{2615}\u{2615}
+\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}|\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}
+\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}\u{2615}|!

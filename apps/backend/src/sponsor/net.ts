@@ -23,7 +23,7 @@ export interface CreateNet {
   predictId(owner: string): string;
   /** null = nothing deployed at that id. */
   treasuryAt(contractId: string): Promise<OnChainTreasury | null>;
-  deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string }): Promise<DeployResult>;
+  deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string }): Promise<DeployResult>;
   latestLedger(): Promise<number>;
 }
 
@@ -88,7 +88,7 @@ export class StellarCreateNet implements CreateNet {
     return { owner: String(owner), name: String(name), ledger: r.entries[0].lastModifiedLedgerSeq ?? r.latestLedger };
   }
 
-  async deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string }): Promise<DeployResult> {
+  async deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string }): Promise<DeployResult> {
     const src = await this.rpcServer.getAccount(this.sponsorAddress);
     const op = Operation.createCustomContract({ address: new Address(this.sponsorAddress), wasmHash: this.wasm, salt: treasurySalt(a.owner), constructorArgs: treasuryConstructorArgs(a) });
     const built = new TransactionBuilder(src, { fee: "1000000", networkPassphrase: this.o.passphrase }).addOperation(op).setTimeout(120).build();

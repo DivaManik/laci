@@ -184,6 +184,7 @@ merchant-autopilot/
 ├─ contracts/
 │  ├─ treasury/              # F-01 kontrak utama (Rust)
 │  │  ├─ src/lib.rs  src/params.rs  src/vault.rs  src/events.rs  src/errors.rs  src/test.rs
+│  ├─ registry/              # F-18 nama toko unik (7.12)
 │  ├─ mock-vault/            # 🧪 HANYA untuk unit test (perilaku mirip DeFindex)
 │  ├─ spike-vault/           # gate G3, boleh dihapus setelah lulus
 │  └─ factory/               # P1 (F-16)
@@ -226,7 +227,8 @@ PRIVY_APP_SECRET=    # HANYA backend/.env lokal, JANGAN commit, tidak pernah dik
 NEXT_PUBLIC_PRIVY_APP_ID=   # sama dengan PRIVY_APP_ID, dibaca web saat build; kosong = tombol Google/email tidak muncul
 SPONSOR_SECRET=      # S... akun sponsor TESTNET (8.6.3), HANYA .env lokal, JANGAN commit; kosong = /treasury/create 503
 SPONSOR_FUND_XLM=2.5 SPONSOR_DAILY_LIMIT_XLM=50 SPONSOR_MIN_BALANCE_XLM=20 CREATE_RATE_PER_MIN=10
-TREASURY_WASM_HASH=78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495   # wasm treasury yang sudah ada di testnet
+TREASURY_WASM_HASH=180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a   # wasm treasury (konstruktor memakai registry) yang sudah ada di testnet
+REGISTRY_ID=CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB   # kontrak registry nama toko unik (7.12); admin = sponsor
 WEB_ORIGINS=         # origin web yang boleh memanggil API dengan cookie (dipisah koma); default = PUBLIC_BASE_URL
 MERCHANT_API_KEY=    # OPSIONAL, hanya untuk skrip/tes (kunci lama). Web tidak memakainya. Kosong = jalur kunci lama mati.
 INDEXER_START_LEDGER=# ledger saat treasury dideploy
@@ -254,6 +256,7 @@ USDC di Stellar = **7 desimal**. Semua jumlah = `i128` dalam stroop (1 USDC = 10
 | `Paused` | instance | `bool` |
 | `Nonce` | instance | `u64` (penghitung aksi, untuk event) |
 | `Name` | instance | `String` (nama toko, 2..=64 byte UTF-8; ditambahkan setelah D10) |
+| `Registry` | instance | `Address` kontrak registry nama (7.12); hanya treasury dari wasm `180c51ac…` ke atas |
 
 Perpanjang TTL instance di setiap fungsi yang mengubah state (`extend_ttl(threshold ≈ 17_280*7, extend_to ≈ 17_280*30)`) — angka ledger perkiraan, sesuaikan.
 
@@ -280,7 +283,7 @@ pub struct Balances { pub op: i128, pub vault_shares: i128, pub vault_value: i12
 ### 7.4 Fungsi
 | Fungsi | Siapa | Perilaku |
 |---|---|---|
-| `__constructor(owner, usdc, vault, params, name)` | deploy | validasi params dan `name` (`InvalidName` bila panjang di luar 2..=64 byte), simpan semua, `Paused=false`. |
+| `__constructor(owner, usdc, vault, params, name, registry)` | deploy | validasi params dan `name` (`InvalidName` bila panjang di luar 2..=64 byte), `registry.claim(name, self)` (gagal `NameTaken` bila nama sudah dipakai; butuh auth admin registry = deployer, 7.12), simpan semua, `Paused=false`. |
 | `owner()`, `config()` | view | `config() -> Config{owner, usdc, vault, params, paused}` (D2; bentuk `Config` TIDAK berubah, nama tidak masuk `Config`) |
 | `name() -> String` | view | nama toko. Treasury lama (sebelum fitur nama) tidak punya fungsi ini. |
 | `balances() -> Balances` | view | `op = usdc.balance(self)`; `vault_shares = vault.balance(self)`; `vault_value = vault.get_asset_amounts_per_shares(shares)[0]` (0 bila shares=0). |
@@ -289,7 +292,8 @@ pub struct Balances { pub op: i128, pub vault_shares: i128, pub vault_value: i12
 | `refill() -> i128` | **siapa saja** | gagal jika paused. Jika bukan `Refill(x)` → `NothingToDo`. Tarik dari vault (7.7). Emit `refilled`. |
 | `set_params(p)` | owner (`require_auth`) | validasi, simpan, emit `params`. |
 | `set_paused(b)` | owner | emit `paused`. |
-| `set_name(name)` | owner | validasi sama dengan constructor, simpan, emit `name` (dengan nonce). Hanya kosmetik: tidak dibaca `sweep`/`refill`/`withdraw`/`refund`. |
+| `set_name(name)` | owner | validasi sama dengan constructor, `registry.rename(self, name)` (atomik: nama lama bebas, nama baru diklaim; `NameTaken` bila sudah dipakai toko lain), simpan, emit `name` (dengan nonce; bentuk event tidak berubah). Hanya kosmetik: tidak dibaca `sweep`/`refill`/`withdraw`/`refund`. |
+| `registry() -> Address` | view | registry yang dipakai treasury ini (`config()` tidak berubah). |
 | `withdraw(to, amount, reference: u64)` | owner | jika `op < amount`, tarik kekurangan dari vault dulu; lalu `usdc.transfer(self, to, amount)`. Emit `withdraw`. `Error::Insufficient` bila total kurang. **Tidak** diblok pause (owner harus selalu bisa ambil uang). |
 | `refund(to, amount, invoice_id: u64)` | owner | sama seperti withdraw, event `refund` dengan `invoice_id`. |
 | `vault_withdraw_all()` | owner | tarik semua share ke treasury (tombol darurat). |
@@ -348,7 +352,7 @@ Setelah tarik, cek ulang `op` (log selisih pembulatan di event).
 | `("name", nonce)` | `{name: String}` (dari `set_name`; memakai penghitung `Nonce` yang sama) |
 
 ### 7.9 Error enum
-`NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0), InvalidName=9 (nama di luar 2..=64 byte)`.
+`NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0), InvalidName=9 (nama di luar 2..=64 byte), NameTaken=10 (nama sudah dipakai toko lain di registry)`.
 
 ### 7.10 Preset (di `packages/shared`, BUKAN di kontrak)
 W = perkiraan pengeluaran mingguan yang diisi merchant.
@@ -387,6 +391,26 @@ Demo: W = 500 USDC → Seimbang = 500 / 250 / 750. (Simulasi sebelumnya pakai 50
 | T-C-23 | `set_name` oleh non-owner | gagal auth, nama tetap |
 | T-C-24 | `set_name` oleh owner | nama berubah, event `name` memuat nonce berurutan |
 | T-C-25 | Rename di tengah sweep/refill/withdraw | hasil identik dengan tanpa rename |
+| T-NAME-01..08 | Treasury ↔ registry | constructor mengklaim nama; nama kembar (huruf besar/kecil, spasi ganda, tab) → deploy gagal `NameTaken`; panjang tetap `InvalidName`; `set_name` ke nama terpakai → `NameTaken` dan state tidak berubah; `set_name` memindahkan klaim (nama lama bebas, toko lain bisa memakainya); ganti kapitalisasi nama sendiri boleh; deploy tanpa auth admin registry gagal (tidak bisa squat); event `name` + saldo tidak terpengaruh |
+
+### 7.12 Kontrak `registry` — nama toko unik di seluruh treasury (`contracts/registry`, F-18)
+Tiap treasury adalah instance kontrak sendiri, jadi keunikan global butuh kontrak terpisah. Satu registry (soroban-sdk 30, tanpa fungsi upgrade, tidak memegang uang). Diminta pemilik; keputusan desain:
+- **Data (persistent, TTL di-bump saat tulis):** `Name(nama_ternormalisasi) -> treasury` dan `Of(treasury) -> nama_ternormalisasi`; keduanya selalu ditulis/dihapus bersama. Instance: `Admin`.
+- **Normalisasi (satu fungsi: `normalize_name` di kontrak = `normalizeName` di `packages/shared/src/names.ts`):** `A-Z` → `a-z` (ASCII saja); spasi ASCII (spasi, tab, LF, CR) di ujung dibuang dan tiap deretan diratakan jadi satu spasi; dibandingkan per byte; 2..=64 byte setelah normalisasi (input mentah > 256 byte ditolak). **Keterbatasan (disengaja):** Unicode tidak dinormalisasi: tanpa NFKC, tanpa case-folding non-ASCII, homoglyph tidak dideteksi (Cyrillic "а" ≠ Latin "a"), NBSP bukan spasi. Backend `cleanName` mengubah spasi Unicode jadi spasi biasa sebelum nama dikirim, tapi pemanggil langsung ke kontrak tidak.
+- **Anti-squatting (pilihan (a)):** `claim(name, treasury)`, `release(name)`, `set_admin(a)` hanya **admin registry** (= akun sponsor testnet, yang juga deployer semua treasury baru; auth sumber tx menutupi seluruh pohon pemanggilan, jadi `claim` dari constructor lolos tanpa tanda tangan tambahan). `rename(treasury, new_name)` butuh `treasury.require_auth()`: hanya kontrak treasury itu sendiri yang bisa memanggilnya (dari `set_name`, yang butuh auth owner), jadi tak ada pihak lain yang bisa memindah klaim orang. Alasan memilih (a) dan bukan "claim bebas bila treasury yang memanggil": siapa pun bisa men-deploy kontrak mana saja yang memanggil `claim` atas nama dirinya sendiri, dan registry tidak bisa memeriksa kode treasury; admin = satu-satunya pintu yang dikontrol. Risiko tersisa: admin yang jahat/hilang kunci (ada `set_admin`); squatting lewat alur sponsor dibatasi 1 dompet = 1 toko + `SPONSOR_DAILY_LIMIT_XLM`.
+- **Fungsi:** view `admin()`, `normalize(name)`, `is_taken(name) -> bool`, `owner_of(name) -> Option<Address>`, `name_of(treasury) -> Option<String>`; admin `claim`, `release`, `set_admin`; treasury `rename(treasury, new_name)` (atomik; nama sendiri dengan kapitalisasi lain boleh); siapa saja `extend(name)` (bump TTL entri; entri persistent kedaluwarsa tanpa bump: TTL 30 hari ditambah di tiap tulis, `extend` untuk keeper/operator). Event `claimed`, `renamed`, `released`.
+- **Error:** `InvalidName=1, NameTaken=2, NotRegistered=3, AlreadyRegistered=4, NotFound=5`. Treasury memetakan `NameTaken` → `Error::NameTaken=10`, kegagalan lain → `InvalidName=9` (kode lama tidak bergeser).
+- **Treasury lama tidak terlindungi:** treasury yang dideploy dengan wasm lama tidak memanggil registry (`set_name`-nya tidak memperbarui registry). Dua toko aktif didaftarkan admin sebagai klaim "legacy" (`Brew & Co.` → `CATQ…`, `PT Mencari Cinta Sejati` → `CCY3W4…`; `docs/deployments.testnet.json`). Toko aktif ke-4 dengan nama kembar (`CABNQ…`, nama sama dengan `CCY3W4…`) tidak bisa didaftarkan (nama sudah dipegang) dan tetap tidak terlindungi. Bila toko legacy mengganti nama lewat wasm lama, admin menyesuaikan sendiri (`release` + `claim`).
+- **Tes:** `cargo test -p registry -p treasury --release` (debug link gagal di mesin ini).
+
+| ID | Skenario | Diharapkan |
+|---|---|---|
+| T-REG-01 | Normalisasi pada `docs`-bersama `packages/shared/test-vectors/name-normalization.txt` (35 vektor) | hasil sama persis di Rust (`cargo test`) dan TS (`vitest`) |
+| T-REG-02..04 | claim → `is_taken`/`owner_of`/`name_of`; nama kembar (besar/kecil, spasi, tab) | `NameTaken`; batas panjang 2/64 byte, input mentah > 256 |
+| T-REG-05..07 | non-admin tak bisa `claim`/`release`/`set_admin`; satu nama per treasury | gagal auth / `AlreadyRegistered`, tanpa jejak |
+| T-REG-08..12 | `rename` memindah klaim; ke nama terpakai → `NameTaken` tanpa perubahan; ganti kapitalisasi sendiri; treasury tak terdaftar → `NotRegistered`; auth admin/orang lain tak cukup untuk `rename` | sesuai |
+| T-REG-13 | TTL: ~30 hari saat tulis; menurun; `extend` memulihkan; entri hidup setelah TTL awal habis | sesuai |
+| T-REG-14 | homoglyph / NBSP | dianggap nama berbeda (keterbatasan terdokumentasi) |
 
 ---
 
@@ -501,6 +525,7 @@ setiap KEEPER_INTERVAL_MS:
 | `POST /auth/privy` `{access_token, address}` | publik | login Google/Email lewat Privy: verifikasi token akses Privy + kepemilikan alamat → cookie sesi yang sama (8.6.2); 503 bila Privy tidak dikonfigurasi |
 | `POST /auth/logout` | publik | hapus cookie sesi |
 | `POST /treasury/create` `{name, preset?, weekly_outflow?, signed_xdr?}` | sesi dompet (tanpa toko) | buat treasury lewat sponsor testnet, idempotent (8.6.3) |
+| `GET /names/check?name=` | publik (rate limit 60/mnt/IP) | `{available: boolean}`; normalisasi sama dengan kontrak; cek toko aktif di DB DAN registry on-chain; tanpa data pemilik; 400 `bad_name`; 503 `registry_unavailable` bila registry tak terbaca (tidak menebak "bebas") (8.6.4) |
 | `GET /auth/me` | sesi | `{address, merchant: {id, name, name_source, treasury_id} atau null}`; 401 bila tidak ada sesi |
 | `POST /invoices` `{amount, description?, due_hours?}` | sesi | buat invoice (F-02) |
 | `GET /invoices?status=` | sesi | daftar |
@@ -553,10 +578,15 @@ setiap KEEPER_INTERVAL_MS:
 Hanya testnet. Akun `SPONSOR_SECRET` (backend, `.env`) membayar pembuatan akun dan deploy; pengguna hanya menandatangani trustline USDC. Satu panggilan mengerjakan sebanyak mungkin langkah dan **idempotent**: tiap langkah memeriksa rantai/DB lebih dulu, jadi panggilan yang gagal di tengah cukup diulang.
 1. **account** — akun pengguna belum ada → sponsor `CreateAccount` `SPONSOR_FUND_XLM` (default 2,5 XLM: reserve akun 1 + trustline 0,5 + sisa untuk fee). Sudah ada → lewati (tanpa pendanaan).
 2. **trustline** — USDC dibaca dari nama SAC (`CODE:ISSUER`). Belum ada → respons `{status:"needs_signature", step:"trustline", xdr}` (XDR `changeTrust` BELUM bertanda tangan, sumber = akun pengguna). Klien menandatangani lewat dompetnya dan memanggil lagi dengan `signed_xdr`. Backend memeriksa ketat sebelum mengirim: satu operasi `changeTrust` USDC pada akun pengguna, bukan penghapusan (limit 0), fee ≤ 0,1 XLM, bertanda tangan pemilik; selain itu 400 `bad_trustline_tx`.
-3. **deploy** — sponsor sebagai sumber tx men-deploy dari wasm yang sudah di-upload (`TREASURY_WASM_HASH`; backend tidak pernah meng-upload) dengan constructor `(owner = alamat G pengguna, usdc, vault, params dari preset, name)`. Constructor tidak memanggil `require_auth` pada owner, jadi tanpa tanda tangan pengguna. **Salt = sha256("laci/treasury/v1/" + owner)**: satu salt per dompet, id kontrak dapat dihitung (`predictContractId`) dan deploy ulang jatuh ke id yang sama. Bila kontrak di id itu sudah ada dan `owner()` = pengguna → diadopsi (nama dari rantai, `start_ledger` dari entri instance), tidak pernah deploy dua kali; owner lain → 409.
+3. **deploy** — sponsor sebagai sumber tx men-deploy dari wasm yang sudah di-upload (`TREASURY_WASM_HASH`; backend tidak pernah meng-upload) dengan constructor `(owner = alamat G pengguna, usdc, vault, params dari preset, name, registry)` (sponsor = deployer = admin registry, jadi `claim` nama lolos auth). Constructor tidak memanggil `require_auth` pada owner, jadi tanpa tanda tangan pengguna. **Salt = sha256("laci/treasury/v1/" + owner)**: satu salt per dompet, id kontrak dapat dihitung (`predictContractId`) dan deploy ulang jatuh ke id yang sama. Bila kontrak di id itu sudah ada dan `owner()` = pengguna → diadopsi (nama dari rantai, `start_ledger` dari entri instance), tidak pernah deploy dua kali; owner lain → 409.
 4. **register** — `upsertMerchant` (owner_pk, treasury_id, name, preset, weekly_outflow default `WEEKLY_OUTFLOW_USDC`, `start_ledger` = ledger deploy) lalu refresh state (nama dibaca dari rantai → `name_source='chain'`). `IndexerSet.sync()` memunculkan indexer toko baru pada tick berikutnya tanpa restart. `KeeperSet` (8.5) juga mengawasi toko baru pada putaran berikutnya tanpa restart.
 - **Batas penyalahgunaan sponsor:** 1 dompet = 1 toko (dompet yang sudah punya toko mendapat tokonya, tanpa langkah sponsor); `SPONSOR_DAILY_LIMIT_XLM` (default 50) total pendanaan dalam 24 jam (tabel `sponsor_grants`, 429 `sponsor_daily_limit`); saldo sponsor − pendanaan < `SPONSOR_MIN_BALANCE_XLM` (default 20) → 503 `sponsor_low_balance` (juga sebelum deploy); `CREATE_RATE_PER_MIN` (default 10) panggilan per dompet per menit (429); satu create berjalan per dompet (409 `in_progress`); tx yang ditandatangani sponsor diserialkan. Tanpa `SPONSOR_SECRET` → 503 `sponsor_disabled`. Respons tidak pernah memuat secret. Sesi API-key lama → 403.
+- **Nama:** langkah 0 (sebelum akun didanai) memeriksa nama (8.6.4); `409 name_taken` tanpa XLM sponsor keluar. Constructor mengirim `registry = REGISTRY_ID`; tanpa `REGISTRY_ID` alur ini mati (503 `sponsor_disabled`).
 - Validasi: `name` 2–50 karakter setelah normalisasi spasi (sama dengan `/treasury/name`); `preset` ∈ conservative/balanced/aggressive; `weekly_outflow` bilangan bulat USDC > 0.
+
+### 8.6.4 Nama toko unik (`GET /names/check`, F-18)
+`apps/backend/src/names.ts` (`NameChecker`): kunci = `normalizeName` dari `@laci/shared` (identik dengan kontrak, tes paritas T-REG-01). Nama **tersedia** bila (1) tidak ada toko aktif lain di tabel `merchants` dengan kunci sama (menutup toko legacy yang tak terdaftar; toko retired membebaskan namanya) DAN (2) `registry.owner_of(nama)` kosong atau = treasury si penanya (rename / retry deploy yang setengah jalan). Registry tak terbaca → `NameCheckError` (503), tidak pernah menebak "bebas". Dipakai oleh: `GET /names/check` (publik, hanya `{available}`), `POST /treasury/create` (`409 name_taken` sebelum akun didanai; bila deploy gagal sesudah cek lolos, nama dicek ulang: terpakai sekarang → 409; RPC hanya menjawab `Error(Context, InvalidAction)` untuk constructor gagal), `POST /treasury/name` (`409 name_taken` sebelum XDR dibuat; nama sendiri dengan kapitalisasi lain boleh). Nama di DB berubah lewat event `name` (indexer), jadi nama lama baru bebas di sisi DB setelah event diproses; registry on-chain langsung. `REGISTRY_ID` (env) mengaktifkan cek on-chain; kosong = hanya DB.
+Web: Register dan dialog ganti nama di Settings memanggil `/names/check` (debounce 350 ms) dan menampilkan satu baris: "Checking…" / "Available" / "Name already taken"; tombol submit nonaktif bila terpakai; error race 409 di layar Create treasury menampilkan "Name already taken" + tombol "Change name".
 
 ### 8.7 Tes backend
 | ID | Skenario | Diharapkan |
@@ -577,6 +607,7 @@ Hanya testnet. Akun `SPONSOR_SECRET` (backend, `.env`) membayar pembuatan akun d
 | T-PRIVY-07..09 | Sisi peramban (provider Privy, bridge palsu) | daftar dompet: Google/email teratas; connect/login ditutup = `rejected`; `signTransaction` memasang tanda tangan sah dengan hint kunci; alamat/tanda tangan salah ditolak |
 | T-CREATE-01..08 | Buat treasury | alur penuh; idempotensi (akun ada, trustline ada, deploy gagal lalu diulang, deploy sudah ada → diadopsi); batas harian, saldo rendah, rate limit, sponsor mati; validasi XDR trustline; HTTP; migrasi v2. Uji nyata testnet: `scripts/e2e-privy-create.ts` (`docs/privy-e2e-2026-12-20.md`) |
 | T-WEB-12 | Layar create (dompet uji) | register → create → dompet menandatangani trustline → treasury ter-deploy, nama on-chain; dompet bertoko diarahkan ke dashboard |
+| T-NAME-10..14 | Nama unik di backend | `NameChecker` (DB + registry, retired, diri sendiri, invalid, registry mati → error); `GET /names/check` (publik, hanya `{available}`, 400, rate limit 429, 503); create 409 sebelum XLM keluar (DB, registry, race, retry sendiri, adopsi, tanpa `REGISTRY_ID`); `/treasury/name` 409/503/nama sendiri. Uji nyata: `scripts/e2e-name-registry.ts` (`docs/name-registry-2026-12-20.md`) |
 | T-API-06 | `POST /treasury/name` | XDR `set_name` dengan sumber = dompet sesi; nama <2 / >50 → 400 |
 | T-IDX-01 | Parse event bentuk i128 | muxed_id null |
 | T-IDX-02 | Parse event bentuk map (fixture asli dari G2) | muxed_id & amount benar |
@@ -650,6 +681,7 @@ Header: menu dompet (Copy address / Switch account / Disconnect), toast. Switch 
 | T-WEB-05 | Refund | penerima menerima selisih, invoice punya event refund |
 | T-WEB-06 | Link stellar.expert tiap aksi | membuka tx yang benar |
 | T-WEB-07 | Tampilan HP (lebar 375px) halaman `/pay` | dapat dipakai |
+| T-NAME-15 | Cek nama di Register dan dialog ganti nama (`apps/web/e2e/names.spec.ts`, registry testnet nyata, hanya baca) | nama terpakai → "Name already taken" + tombol nonaktif; nama bebas → "Available"; nama sendiri tak pernah bentrok |
 | T-WEB-08 | Login dompet (penyedia uji E2E): dompet bertoko → dashboard; dompet tanpa toko → register; sesi bertahan setelah reload; Disconnect → `/login` | lulus (Playwright) |
 | T-WEB-09 | Rute privat tanpa sesi → `/login`; `/pay/:id` tetap terbuka tanpa login | lulus |
 | T-WEB-10 | Build produksi tanpa `NEXT_PUBLIC_E2E_WALLET` tidak memuat penyedia uji | lulus (runner `pnpm test:web` membangun dua kali: build tanpa bendera dipindai bersih, build berbendera harus mengandung penanda = kontrol positif; plus tes vitest `wallet.test.ts`) |

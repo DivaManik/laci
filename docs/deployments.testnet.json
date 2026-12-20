@@ -692,8 +692,128 @@
       "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
       "name": "Playwright Warung 185832",
       "status": "e2e"
+    },
+    {
+      "treasury_id": "CAHZZWLIRFMZMXUXQ3NC362DX7XBXBKCMCLNGBIRS4XL77H2YSEGKFWB",
+      "deploy_tx": "c2053779c3491247e742b5f9d77dd0e0e3cd04cca11a7c99ec1a49cd71e3bd13",
+      "start_ledger": 6348751,
+      "owner": "GAVZ7XFAM64GZMQVLRX7WWZOEOS4YUX5O7ISOVMA3YHWRXZNAXKZ6EDW",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T11:52:00.000Z",
+      "wasm_hash": "180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a",
+      "name": "Registry Test 114954 Renamed",
+      "registry": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
+      "note": "Unique-name e2e, first (partial) run of scripts/e2e-name-registry.ts; still holds its name in the registry; docs/name-registry-2026-12-20.md",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CBLAMLKGCWDWY2OKUS2CBXXB2ZVAAM5YPLEBQJI4I2VJCMLNVNBJDVNV",
+      "deploy_tx": "6fe367a2d9e281723f229e7298222523541703d9f52e90d08576c6d467060469",
+      "start_ledger": 6348774,
+      "owner": "GCYLJ5M46APZWQR2E32MCPVHOFGVUEHT6M6NWYUYPD7477YIGSQVO4LE",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T11:52:00.000Z",
+      "wasm_hash": "180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a",
+      "name": "Registry Test 115148 Renamed",
+      "registry": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
+      "note": "Unique-name e2e run 2, wallet A (created, then renamed via set_name tx 3a25c693...); docs/name-registry-2026-12-20.md",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CBOISRA6OGJK7IH2N2YFNL4QULBEPS5IKCT2A4WJ6Q4VYL5VNHLJMWUL",
+      "deploy_tx": "8b07acf4af827d7724edf16da947936fef49c4b6af05c9d7bf511921c56eee3a",
+      "start_ledger": 6348780,
+      "owner": "GAYOBWBLWXN5PYG4XKOKAGOWCG6KRBTX3HRDNZHF76XNYPCRS5QH26PR",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T11:52:00.000Z",
+      "wasm_hash": "180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a",
+      "name": "Registry Test 115148",
+      "registry": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
+      "note": "Unique-name e2e run 2, wallet B (took the name A freed by renaming); docs/name-registry-2026-12-20.md",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CCXQUUTHZJYBTBZ5HQYHQU4QQLBLXAOQRX4R7QIBOCAFVWPQSOBN3SSB",
+      "deploy_tx": "6df109ae92700eca9580b5e79c5051ea46f5ef7484edd29c16b318b085dfe6e7",
+      "start_ledger": 6348892,
+      "owner": "GDQ4WQ6Q2BKHE3YV6KSOQN3VVN64WBSUPOZFTCG5XJOBK2BHG5WBL3ST",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T12:01:56.000Z",
+      "wasm_hash": "180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a",
+      "name": "Playwright Warung 096527",
+      "registry": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
+      "note": "Created by the Playwright create spec (T-WEB-12, pnpm test:web) through the sponsor with the registry wasm",
+      "status": "e2e"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",
-  "note": "Entries are never deleted. status: active = the one treasury the app/.env points to; superseded = old owner key (GCXUBGS7…) or abandoned test; e2e = fresh treasury deployed by scripts/e2e-kopi-nusantara.ts with the current owner."
+  "note": "Entries are never deleted. status: active = the one treasury the app/.env points to; superseded = old owner key (GCXUBGS7…) or abandoned test; e2e = fresh treasury deployed by scripts/e2e-kopi-nusantara.ts with the current owner.",
+  "registry": {
+    "registry_id": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
+    "wasm_hash": "21554821479809478a8314439748c3fc22cec0b9ec014882be810298e2c40a70",
+    "upload_tx": "9303f752f16dbf2b92d58fcd73a7b6bdbe4d232bd4aba2a50b7875e4ee02665f",
+    "deploy_tx": "c99ea4eacd3be43211a40ac23197e800e70d3d4dd913ad259ce32b79d0b95dec",
+    "admin": "GDRUAWJPDMAQL6NFFBZOTWXIQCCFD4IXB3QAR4ZF55TYBUPMLL5Y7B6T",
+    "deployed_at": "2026-12-20T11:41:56.000Z",
+    "status": "active",
+    "note": "Unique store names (spec 7.12). Admin = the testnet sponsor (also the deployer of every new treasury). Treasuries deployed before this wasm are NOT protected; the two active shops below were registered by the admin as legacy claims.",
+    "legacy_claims": [
+      {
+        "name": "Brew & Co.",
+        "treasury_id": "CATQCMZBILECNLEA52GB7SVR5GHETMCVTRQUETHARVSKE7OWFL7CMCVB",
+        "tx": "df70b7ab13915ba01b9e8f4c428af5c9811b5cc9ef923d62a8d87107abb8d19d"
+      },
+      {
+        "name": "PT Mencari Cinta Sejati",
+        "treasury_id": "CCY3W4BTI4C625LIY7YNLXLLEBDOEWDMYDFIDF4CY2HVR3XVWCJZXCB3",
+        "tx": "2d21365f447ca9e478120b727cb09572ad65fd9280fc49ff6e1af8c5eed6467c"
+      }
+    ]
+  },
+  "treasury_wasm_with_registry": {
+    "wasm_hash": "180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a",
+    "upload_tx": "7d90cb12a9149ee21e5fd921b16c111569e15710d378b8a69381dfdc763413be",
+    "constructor": "(owner, usdc, vault, params, name, registry)",
+    "note": "Replaces wasm 78806f14... for new treasuries (backend TREASURY_WASM_HASH). Older treasuries keep their old wasm."
+  }
 }

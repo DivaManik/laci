@@ -14,6 +14,7 @@ import { StateRefresher } from "../indexer/state.js";
 import { apyEstimate, earnedSeries, flowsOf, putIn } from "../yield.js";
 import type { PrivyAuth } from "./privy.js";
 import { CreateError, type TreasuryCreator } from "../sponsor/create.js";
+import { NameCheckError, NameChecker, chainRegistryHolder } from "../names.js";
 
 export interface Deps {
   db: Db; cfg: Config; chain: Chain; now: () => number;
@@ -29,6 +30,8 @@ export interface Deps {
   privy?: PrivyAuth;
   /** Testnet sponsor + deploy (spec 8.6.3). Absent = POST /treasury/create answers 503. */
   creator?: TreasuryCreator;
+  /** Store-name availability (spec 8.7). Defaults to DB + the on-chain registry named by cfg.REGISTRY_ID. */
+  names?: NameChecker;
 }
 
 declare module "fastify" {
@@ -70,6 +73,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
   const defaultShop = () => repo.getMerchantByTreasury(d.db, d.cfg.TREASURY_ID) ?? repo.getMerchant(d.db) ?? null;
   const shopView = (m: repo.Merchant | null | undefined) => (m ? { id: m.id, name: m.name, name_source: m.name_source, treasury_id: m.treasury_id } : null);
   const meView = (address: string) => ({ address, merchant: shopView(repo.getActiveMerchantByOwner(d.db, address)) });
+  const names = d.names ?? new NameChecker({ db: d.db, holder: d.cfg.REGISTRY_ID ? chainRegistryHolder(d.chain, d.cfg.REGISTRY_ID) : null });
   const state = d.state ?? new StateRefresher(d.db, d.chain, d.now);
   /** Cache first; older than TREASURY_CACHE_MAX_AGE_SEC (or missing) -> read the chain. If the chain is unreachable a stale cache is returned, flagged. */
   const freshState = async (m: repo.Merchant) => {
@@ -92,6 +96,24 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     if (!i) return reply.code(404).send({ error: "not_found" });
     // public view: ONLY these fields (T-API-01)
     return { id: i.id, merchant_name: (d.db.prepare("SELECT name FROM merchants WHERE id=?").get(i.merchant_id) as { name: string }).name, w_address: i.w_address, amount_due: i.amount_due, paid_total: i.paid_total, status: i.status, due_at: i.due_at, usdc_sac: d.cfg.USDC_SAC };
+  });
+
+  /** Is this store name free? Public, rate limited per IP, answers ONLY {available}; never says who holds a name (spec 8.7). */
+  const nameHits = new Map<string, number[]>();
+  app.get("/names/check", async (req, reply) => {
+    const q = z.object({ name: z.string().max(200) }).safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ error: "bad_request" });
+    const t = d.now(); const recent = (nameHits.get(req.ip) ?? []).filter((x) => x > t - 60);
+    if (recent.length >= 60) return reply.code(429).send({ error: "rate_limited" });
+    recent.push(t); nameHits.set(req.ip, recent); if (nameHits.size > 10_000) nameHits.clear();
+    try {
+      const s = await names.check(q.data.name);
+      if (!s.valid) return reply.code(400).send({ error: "bad_name", detail: "2 to 50 characters" });
+      return { available: s.available };
+    } catch (e) {
+      if (e instanceof NameCheckError) return reply.code(503).send({ error: e.code });
+      throw e;
+    }
   });
 
   app.post("/demo/pay/:id", async (req, reply) => {
@@ -298,6 +320,12 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       const name = b.success ? b.data.name.replace(/\s+/g, " ").trim() : "";
       if (name.length < 2 || name.length > 50) return reply.code(400).send({ error: "bad_name", detail: "2 to 50 characters" });
       const m = req.shop!;
+      // Free? (the shop's own current name, e.g. a capitalisation change, never conflicts). Checked BEFORE building the tx so the owner is not asked to sign a doomed one.
+      try {
+        const s = await names.check(name, m.treasury_id);
+        if (!s.valid) return reply.code(400).send({ error: "bad_name", detail: "2 to 50 characters" });
+        if (!s.available) return reply.code(409).send({ error: "name_taken", detail: "another shop already uses this name" });
+      } catch (e) { if (e instanceof NameCheckError) return reply.code(503).send({ error: e.code }); throw e; }
       return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "set_name", [nativeToScVal(name, { type: "string" })]), name };
     });
 

@@ -228,17 +228,24 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 .unmatched{background:linear-gradient(180deg,#fff,#FFF0F6)}
 .auth h1,.unmatched h2{font-family:var(--head)}
 
-/* invoice expiry picker (create form) */
-.quick form .field.due{grid-column:1/-1}
-.due-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.due-opt{height:34px;padding:0 12px;border:var(--b-sm);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
-.due-opt:hover{background:var(--teal-tint)}
-.due-opt[aria-pressed="true"]{background:var(--ink);color:var(--cream);box-shadow:none;transform:translate(2px,2px)}
-.due-opt:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(255,77,157,.25)}
-.due-custom{display:inline-flex;align-items:center;gap:6px;margin-left:4px}
-.due-custom .input{width:92px;height:34px;padding:0 10px;font-size:13px}
-.due-unit{font-size:13px;color:var(--ink-2)}
+/* invoice expiry picker (create form): Neo dropdown; the Custom hours box sits beside it inside the same column */
+.quick{position:relative;z-index:5}
+.due-row{display:flex;gap:8px;align-items:center}
+.due-row .sel{flex:1 1 0;min-width:0}
+.due-row #due-custom{flex:0 0 76px;width:76px;padding:0 10px}
+.sel{position:relative}
+.sel-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;font-weight:500}
+.sel-btn:hover{border-color:var(--ink);background:var(--teal-tint)}
+.sel-btn[aria-expanded="true"]{border-color:var(--ink);box-shadow:0 0 0 4px rgba(255,77,157,.25)}
+.sel-caret{flex:none;transition:transform .15s}
+.sel-btn[aria-expanded="true"] .sel-caret{transform:rotate(180deg)}
+.sel-list{position:absolute;top:calc(100% + 6px);left:0;min-width:100%;z-index:40;margin:0;padding:6px;list-style:none;background:#fff;border:var(--b);border-radius:12px;box-shadow:var(--hs-sm);outline:none;animation:menuIn .15s var(--ease)}
+.sel-list li{padding:8px 10px;border-radius:8px;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+.sel-list li[data-active="true"]{background:var(--teal-tint)}
+.sel-list li[aria-selected="true"]{background:var(--teal);font-weight:700}
 @media (min-width:961px){
-  .quick form .field.due{grid-row:2}
-  .quick form .btn{grid-column:3;grid-row:1}
+  .quick form{grid-template-columns:1fr 1.618fr 188px auto}
+}
+@media (min-width:721px) and (max-width:960px){
+  .quick form .btn{grid-column:auto}
 }

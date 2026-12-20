@@ -7,6 +7,7 @@ import { api, errText, type Invoice } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { dateLabel, fmt, STATUS } from "@/lib/format";
 import { DUE_DEFAULT_HOURS, DUE_MAX_HOURS, DUE_PRESETS, parseDueHours } from "@/lib/view";
+import { Select } from "@/components/Select";
 import { useGuard } from "@/components/LaciProvider";
 import { Ico, StatusBadge, shake, useInk, useRise, useToast } from "@/components/ui";
 
@@ -17,7 +18,7 @@ export default function InvoicesPage() {
   const inv = usePoll(api.invoices, 5000);
   const [filter, setFilter] = useState<string>("all");
   const [amount, setAmount] = useState(""); const [desc, setDesc] = useState(""); const [err, setErr] = useState("");
-  const [dueH, setDueH] = useState<number>(DUE_DEFAULT_HOURS); const [dueCustom, setDueCustom] = useState("");
+  const [dueH, setDueH] = useState<number | "custom">(DUE_DEFAULT_HOURS); const [dueCustom, setDueCustom] = useState("");
   const [busy, setBusy] = useState(false); const [done, setDone] = useState(false); const [fresh, setFresh] = useState<number | null>(null);
   const form = useRef<HTMLFormElement>(null); const amountEl = useRef<HTMLInputElement>(null); const descEl = useRef<HTMLInputElement>(null); const dueEl = useRef<HTMLInputElement>(null);
   const list = inv.data ?? [];
@@ -34,7 +35,7 @@ export default function InvoicesPage() {
     let valid = true; try { parseUsdc(amount.replace(/,/g, "")); } catch { valid = false; }
     if (!valid) { setErr("Enter an amount greater than 0."); shake(form.current); amountEl.current?.focus(); return; }
     if (!desc.trim()) { setErr("Add a short description so you can recognize this invoice."); shake(form.current); descEl.current?.focus(); return; }
-    const hours = dueCustom.trim() ? parseDueHours(dueCustom) : dueH;
+    const hours = dueH === "custom" ? parseDueHours(dueCustom) : dueH;
     if (hours === null) { setErr(`Enter a whole number of hours from 1 to ${DUE_MAX_HOURS}.`); shake(form.current); dueEl.current?.focus(); return; }
     setErr(""); setBusy(true);
     try {
@@ -54,10 +55,10 @@ export default function InvoicesPage() {
         <form id="create" ref={form} noValidate onSubmit={create}>
           <div className="field"><label htmlFor="amount">Amount (USDC)</label><div className="input-wrap"><input ref={amountEl} className={`input has-suffix${err && /amount/i.test(err) ? " bad" : ""}`} id="amount" data-testid="amount-input" inputMode="decimal" placeholder="4.00" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} /><span className="suffix">USDC</span></div></div>
           <div className="field"><label htmlFor="desc">Description</label><input ref={descEl} className={`input${err && /description/i.test(err) ? " bad" : ""}`} id="desc" data-testid="desc-input" placeholder="20 coffee cups order" autoComplete="off" maxLength={60} value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
-          <div className="field due" role="group" aria-labelledby="due-l"><label id="due-l" htmlFor="due-custom">Expires in</label>
+          <div className="field due"><label id="due-l" htmlFor="due-select">Expires in</label>
             <div className="due-row">
-              {DUE_PRESETS.map((o) => <button key={o.h} type="button" className="due-opt" data-testid={`due-${o.h}`} aria-pressed={!dueCustom.trim() && dueH === o.h} onClick={() => { setDueH(o.h); setDueCustom(""); }}>{o.label}</button>)}
-              <span className="due-custom"><input ref={dueEl} className={`input${err && /hours/i.test(err) ? " bad" : ""}`} id="due-custom" data-testid="due-custom" inputMode="numeric" placeholder="Custom" autoComplete="off" maxLength={3} aria-label="Custom hours" value={dueCustom} onChange={(e) => setDueCustom(e.target.value.replace(/\D/g, ""))} /><span className="due-unit">hours</span></span>
+              <Select id="due-select" labelId="due-l" testid="due-select" value={dueH} onChange={(v) => { setDueH(v); if (v === "custom") setTimeout(() => dueEl.current?.focus(), 0); else setDueCustom(""); }} options={[...DUE_PRESETS.map((o) => ({ value: o.h as number | "custom", label: o.label })), { value: "custom", label: "Custom…" }]} />
+              {dueH === "custom" && <input ref={dueEl} className={`input${err && /hours/i.test(err) ? " bad" : ""}`} id="due-custom" data-testid="due-custom" inputMode="numeric" placeholder="hours" autoComplete="off" maxLength={3} aria-label="Custom hours" value={dueCustom} onChange={(e) => setDueCustom(e.target.value.replace(/\D/g, ""))} />}
             </div></div>
           <button className={`btn btn-primary${done ? " is-done" : ""}`} type="submit" id="create-btn" data-testid="create-submit" disabled={busy}>{busy ? <><span className="spin" />Creating</> : done ? <><Ico name="tick" />Created</> : "Create"}</button>
         </form>

@@ -16,3 +16,8 @@ export function loadWallets(): Promise<WalletEntry[]> {
   if (process.env.NEXT_PUBLIC_E2E_WALLET === "1") return import("./e2e").then((m) => selectWallets(m.E2E_WALLET));
   return Promise.resolve(selectWallets());
 }
+
+/** Test build only: a stand-in Privy session (see e2e.ts). Dead code in production builds, like loadWallets' test branch. */
+export function installE2ePrivy(): void {
+  if (process.env.NEXT_PUBLIC_E2E_WALLET === "1") void import("./e2e").then((m) => m.installFakePrivy());
+}

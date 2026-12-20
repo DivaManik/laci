@@ -7,7 +7,7 @@
 
 ## Commands
 ```
-cargo test -p treasury                         # T-C-01..T-C-20 (22 tests, mock-vault 🧪 unit tests only)
+cargo test -p treasury                         # T-C-01..T-C-25 (27 tests, mock-vault 🧪 unit tests only)
 stellar contract build --package treasury
 pnpm test                                      # vitest: shared + backend (72 tests)
 pnpm tsx scripts/deploy.ts --force             # new treasury (Seimbang W=500) -> docs/deployments.testnet.json

@@ -26,7 +26,7 @@ Baca dulu: `docs/spec.md` (sumber kebenaran) → `docs/gates.md` (hasil gate) �
 
 | Area | Lokasi | Tes | Perintah |
 |---|---|---|---|
-| Kontrak treasury (Rust, tanpa fungsi upgrade) | `contracts/treasury` | T-C-01..20 (+ ekstra) | `cargo test -p treasury` |
+| Kontrak treasury (Rust, tanpa fungsi upgrade) | `contracts/treasury` | T-C-01..25 (+ ekstra) | `cargo test -p treasury` |
 | 🧪 mock-vault (HANYA unit test kontrak) | `contracts/mock-vault` | dipakai T-C-* | — |
 | Shared (W-address, uang, preset, template alasan) | `packages/shared` | `shared.test.ts` | `pnpm test` |
 | Backend (DB, indexer, reconcile, keeper, API) | `apps/backend` | T-IDX, T-REC, T-KEEP, T-INV, T-API | `pnpm test` |

@@ -1,4 +1,4 @@
-use soroban_sdk::{contractevent, Address};
+use soroban_sdk::{contractevent, Address, String};
 
 use crate::params::Params;
 
@@ -56,4 +56,11 @@ pub struct ParamsSet {
 #[contractevent(topics = ["paused"])]
 pub struct PausedSet {
     pub paused: bool,
+}
+
+#[contractevent(topics = ["name"])]
+pub struct NameChanged {
+    #[topic]
+    pub nonce: u64,
+    pub name: String,
 }

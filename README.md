@@ -113,7 +113,7 @@ Tests:
 ```bash
 pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + 80 TS tests (shared, backend, web lib) — no network
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
-cargo test -p treasury               # 22 contract tests (T-C-01..20 + extras)
+cargo test -p treasury               # 27 contract tests (T-C-01..25 + extras)
 pnpm test:web                        # Playwright vs real testnet (18 tests incl. the API-key login gate; deploys + recycles a treasury)
 pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # the E2E above, ~4.5 min per run
 ```

@@ -12,4 +12,5 @@ pub enum Error {
     VaultError = 6,
     Overflow = 7,
     BadAmount = 8,
+    InvalidName = 9,
 }

@@ -18,11 +18,14 @@ mod test;
 pub use errors::Error;
 pub use params::{Action, Balances, Params};
 
-use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Env};
+use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Env, String};
 
 const DAY_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = DAY_LEDGERS * 7;
 const TTL_EXTEND_TO: u32 = DAY_LEDGERS * 30;
+/// Store name length limits in bytes (UTF-8); the UI limits to 2-50 characters.
+const NAME_MIN_BYTES: u32 = 2;
+const NAME_MAX_BYTES: u32 = 64;
 
 #[contracttype]
 enum Key {
@@ -32,6 +35,7 @@ enum Key {
     Params,
     Paused,
     Nonce,
+    Name,
 }
 
 #[contracttype]
@@ -46,6 +50,14 @@ pub struct Config {
 
 fn get<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(e: &Env, k: &Key) -> T {
     e.storage().instance().get(k).unwrap()
+}
+
+fn validate_name(name: &String) -> Result<(), Error> {
+    if (NAME_MIN_BYTES..=NAME_MAX_BYTES).contains(&name.len()) {
+        Ok(())
+    } else {
+        Err(Error::InvalidName)
+    }
 }
 
 fn bump(e: &Env) {
@@ -118,8 +130,10 @@ impl Treasury {
         usdc: Address,
         vault: Address,
         params: Params,
+        name: String,
     ) -> Result<(), Error> {
         params::validate(&params)?;
+        validate_name(&name)?;
         let s = e.storage().instance();
         s.set(&Key::Owner, &owner);
         s.set(&Key::Usdc, &usdc);
@@ -127,6 +141,7 @@ impl Treasury {
         s.set(&Key::Params, &params);
         s.set(&Key::Paused, &false);
         s.set(&Key::Nonce, &0u64);
+        s.set(&Key::Name, &name);
         bump(&e);
         Ok(())
     }
@@ -134,6 +149,10 @@ impl Treasury {
     // ---------- views ----------
     pub fn owner(e: Env) -> Address {
         get(&e, &Key::Owner)
+    }
+
+    pub fn name(e: Env) -> String {
+        get(&e, &Key::Name)
     }
 
     pub fn config(e: Env) -> Config {
@@ -212,6 +231,20 @@ impl Treasury {
         params::validate(&p)?;
         e.storage().instance().set(&Key::Params, &p);
         events::ParamsSet { params: p }.publish(&e);
+        bump(&e);
+        Ok(())
+    }
+
+    /// Display name of the store. Cosmetic only: never read by sweep/refill/withdraw/refund.
+    pub fn set_name(e: Env, name: String) -> Result<(), Error> {
+        require_owner(&e);
+        validate_name(&name)?;
+        e.storage().instance().set(&Key::Name, &name);
+        events::NameChanged {
+            nonce: next_nonce(&e),
+            name,
+        }
+        .publish(&e);
         bump(&e);
         Ok(())
     }

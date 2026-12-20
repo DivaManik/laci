@@ -6,7 +6,7 @@ use mock_vault::MockVault;
 use soroban_sdk::{
     testutils::{Address as _, Events as _},
     token::{StellarAssetClient, TokenClient},
-    xdr, Address, Env,
+    xdr, Address, Env, IntoVal, String,
 };
 
 const U: i128 = 10_000_000; // 1 USDC in stroops
@@ -44,7 +44,13 @@ fn setup_with<'a>(p: Params) -> Ctx<'a> {
     let vault = env.register(MockVault, (usdc_addr.clone(),));
     let id = env.register(
         Treasury,
-        (owner.clone(), usdc_addr.clone(), vault.clone(), p),
+        (
+            owner.clone(),
+            usdc_addr.clone(),
+            vault.clone(),
+            p,
+            String::from_str(&env, "Kopi Nusantara"),
+        ),
     );
     Ctx {
         sac: StellarAssetClient::new(&env, &usdc_addr),
@@ -157,6 +163,7 @@ fn t_c_02_invalid_params_rejected() {
             c.usdc.address.clone(),
             c.vault.clone(),
             b.clone(),
+            String::from_str(&c.env, "Kopi Nusantara"),
         );
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             c.env.register(Treasury, args)
@@ -444,6 +451,133 @@ fn extra_vault_withdraw_all_and_params_event() {
     assert_eq!(c.t.try_vault_withdraw_all(), Err(Ok(Error::NothingToDo)));
     c.t.set_params(&balanced());
     assert_eq!(last_event(&c.env).0, "params");
+}
+
+// ---------------------------------------------------------------- store name (T-C-21..25)
+fn nm(c: &Ctx, s: &str) -> String {
+    String::from_str(&c.env, s)
+}
+
+fn try_register(c: &Ctx, name: String) -> bool {
+    let args = (
+        c.owner.clone(),
+        c.usdc.address.clone(),
+        c.vault.clone(),
+        balanced(),
+        name,
+    );
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        c.env.register(Treasury, args)
+    }))
+    .is_ok()
+}
+
+#[test]
+fn t_c_21_name_stored_by_constructor_and_config_shape_unchanged() {
+    let c = setup();
+    assert_eq!(c.t.name(), nm(&c, "Kopi Nusantara"));
+    // Config keeps its old 5-field shape (old deployed treasuries are decoded with it)
+    assert_eq!(
+        c.t.config(),
+        Config {
+            owner: c.owner.clone(),
+            usdc: c.usdc.address.clone(),
+            vault: c.vault.clone(),
+            params: balanced(),
+            paused: false
+        }
+    );
+    // boundaries: 2 and 64 bytes accepted; multi-byte UTF-8 counts bytes
+    assert!(try_register(&c, nm(&c, "ab")));
+    assert!(try_register(&c, nm(&c, &"a".repeat(64))));
+    assert!(try_register(&c, nm(&c, "Warung Kopi \u{2615} Nusantara")));
+}
+
+#[test]
+fn t_c_22_invalid_name_length_rejected() {
+    let c = setup();
+    // constructor
+    assert!(!try_register(&c, nm(&c, "")), "empty");
+    assert!(!try_register(&c, nm(&c, "a")), "1 byte");
+    assert!(!try_register(&c, nm(&c, &"a".repeat(65))), "65 bytes");
+    // set_name; the last case is 66 bytes (33 two-byte chars) although only 33 characters
+    for bad in ["", "a", &"a".repeat(65), &"\u{e9}".repeat(33)] {
+        assert_eq!(c.t.try_set_name(&nm(&c, bad)), Err(Ok(Error::InvalidName)));
+    }
+    assert_eq!(
+        c.t.name(),
+        nm(&c, "Kopi Nusantara"),
+        "failed set_name leaves state"
+    );
+    c.t.set_name(&nm(&c, "ab"));
+    c.t.set_name(&nm(&c, &"a".repeat(64)));
+}
+
+#[test]
+fn t_c_23_set_name_owner_only() {
+    let c = setup();
+    c.no_mock_auth();
+    assert!(c.t.try_set_name(&nm(&c, "Toko Maling")).is_err());
+    assert_eq!(c.t.name(), nm(&c, "Kopi Nusantara"));
+    // with the owner's authorisation (and only it) the call goes through
+    c.env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+        address: &c.owner,
+        invoke: &soroban_sdk::testutils::MockAuthInvoke {
+            contract: &c.t.address,
+            fn_name: "set_name",
+            args: (nm(&c, "Toko Resmi"),).into_val(&c.env),
+            sub_invokes: &[],
+        },
+    }]);
+    c.t.set_name(&nm(&c, "Toko Resmi"));
+    assert_eq!(c.t.name(), nm(&c, "Toko Resmi"));
+}
+
+#[test]
+fn t_c_24_set_name_changes_name_and_emits_event() {
+    let c = setup();
+    c.pay(usd(1500));
+    c.t.sweep(); // nonce 1
+    c.t.set_name(&nm(&c, "Kopi Baru"));
+    assert_eq!(last_event(&c.env), ("name".into(), Some(2))); // events() = last invocation only
+    assert_eq!(c.t.name(), nm(&c, "Kopi Baru"));
+    c.t.set_name(&nm(&c, "Kopi Terbaru"));
+    assert_eq!(last_event(&c.env), ("name".into(), Some(3)));
+    assert_eq!(c.t.name(), nm(&c, "Kopi Terbaru"));
+}
+
+#[test]
+fn t_c_25_name_does_not_affect_sweep_refill_withdraw() {
+    let run = |rename: bool| {
+        let c = setup();
+        c.pay(usd(1500));
+        if rename {
+            c.t.set_name(&nm(&c, "Nama Lain"));
+        }
+        let swept = c.t.sweep();
+        if rename {
+            c.t.set_name(&nm(&c, "Nama Ketiga"));
+        }
+        let to = Address::generate(&c.env);
+        c.t.withdraw(&to, &usd(450), &1);
+        let pre = c.t.preview();
+        let refilled = c.t.refill();
+        (
+            swept,
+            pre,
+            refilled,
+            c.bal(),
+            c.usdc.balance(&to),
+            c.t.config(),
+        )
+    };
+    let (a, b) = (run(false), run(true));
+    assert_eq!(a.0, b.0);
+    assert_eq!(a.1, b.1);
+    assert_eq!(a.2, b.2);
+    assert_eq!(a.3, b.3);
+    assert_eq!(a.4, b.4);
+    assert_eq!(a.5, b.5);
 }
 
 // ---------------------------------------------------------------- T-C-20 property test

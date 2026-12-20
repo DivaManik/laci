@@ -245,6 +245,7 @@ USDC di Stellar = **7 desimal**. Semua jumlah = `i128` dalam stroop (1 USDC = 10
 | `Params` | instance | `Params` |
 | `Paused` | instance | `bool` |
 | `Nonce` | instance | `u64` (penghitung aksi, untuk event) |
+| `Name` | instance | `String` (nama toko, 2..=64 byte UTF-8; ditambahkan setelah D10) |
 
 Perpanjang TTL instance di setiap fungsi yang mengubah state (`extend_ttl(threshold ≈ 17_280*7, extend_to ≈ 17_280*30)`) — angka ledger perkiraan, sesuaikan.
 
@@ -271,14 +272,16 @@ pub struct Balances { pub op: i128, pub vault_shares: i128, pub vault_value: i12
 ### 7.4 Fungsi
 | Fungsi | Siapa | Perilaku |
 |---|---|---|
-| `__constructor(owner, usdc, vault, params)` | deploy | validasi params, simpan semua, `Paused=false`. |
-| `owner()`, `config()` | view | `config() -> Config{owner, usdc, vault, params, paused}` (D2) |
+| `__constructor(owner, usdc, vault, params, name)` | deploy | validasi params dan `name` (`InvalidName` bila panjang di luar 2..=64 byte), simpan semua, `Paused=false`. |
+| `owner()`, `config()` | view | `config() -> Config{owner, usdc, vault, params, paused}` (D2; bentuk `Config` TIDAK berubah, nama tidak masuk `Config`) |
+| `name() -> String` | view | nama toko. Treasury lama (sebelum fitur nama) tidak punya fungsi ini. |
 | `balances() -> Balances` | view | `op = usdc.balance(self)`; `vault_shares = vault.balance(self)`; `vault_value = vault.get_asset_amounts_per_shares(shares)[0]` (0 bila shares=0). |
 | `preview() -> Action` | view | lihat 7.5. |
 | `sweep() -> i128` | **siapa saja** | gagal jika paused. Hitung `preview`; jika bukan `Sweep(x)` → `Error::NothingToDo`. Deposit `x` ke vault (lihat 7.6). Emit `swept`. Return x. |
 | `refill() -> i128` | **siapa saja** | gagal jika paused. Jika bukan `Refill(x)` → `NothingToDo`. Tarik dari vault (7.7). Emit `refilled`. |
 | `set_params(p)` | owner (`require_auth`) | validasi, simpan, emit `params`. |
 | `set_paused(b)` | owner | emit `paused`. |
+| `set_name(name)` | owner | validasi sama dengan constructor, simpan, emit `name` (dengan nonce). Hanya kosmetik: tidak dibaca `sweep`/`refill`/`withdraw`/`refund`. |
 | `withdraw(to, amount, reference: u64)` | owner | jika `op < amount`, tarik kekurangan dari vault dulu; lalu `usdc.transfer(self, to, amount)`. Emit `withdraw`. `Error::Insufficient` bila total kurang. **Tidak** diblok pause (owner harus selalu bisa ambil uang). |
 | `refund(to, amount, invoice_id: u64)` | owner | sama seperti withdraw, event `refund` dengan `invoice_id`. |
 | `vault_withdraw_all()` | owner | tarik semua share ke treasury (tombol darurat). |
@@ -334,9 +337,10 @@ Setelah tarik, cek ulang `op` (log selisih pembulatan di event).
 | `("exit", nonce)` | `{amount, shares_burned}` (dari `vault_withdraw_all`, ditambahkan D2) |
 | `("params",)` | `{params: Params}` |
 | `("paused",)` | `{paused: bool}` |
+| `("name", nonce)` | `{name: String}` (dari `set_name`; memakai penghitung `Nonce` yang sama) |
 
 ### 7.9 Error enum
-`NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0)`.
+`NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0), InvalidName=9 (nama di luar 2..=64 byte)`.
 
 ### 7.10 Preset (di `packages/shared`, BUKAN di kontrak)
 W = perkiraan pengeluaran mingguan yang diisi merchant.
@@ -370,6 +374,11 @@ Demo: W = 500 USDC → Seimbang = 500 / 250 / 750. (Simulasi sebelumnya pakai 50
 | T-C-18 | amount ≤ 0 di withdraw/refund | `BadAmount` |
 | T-C-19 | Tidak ada jalur dana ke alamat selain vault/owner-tujuan | review + tes: sweep tidak menerima argumen alamat |
 | T-C-20 | Properti: 200 urutan acak (bayar/sweep/refill/withdraw) | `op + vault_value` = total masuk − total keluar (± toleransi pembulatan) |
+| T-C-21 | Constructor menyimpan nama; bentuk `Config` tidak berubah; batas 2 dan 64 byte diterima | `name()` = nama awal, `config()` sama seperti T-C-01 |
+| T-C-22 | Nama 0/1/65 byte (dan 66 byte UTF-8) di constructor dan `set_name` | `InvalidName`, state tidak berubah |
+| T-C-23 | `set_name` oleh non-owner | gagal auth, nama tetap |
+| T-C-24 | `set_name` oleh owner | nama berubah, event `name` memuat nonce berurutan |
+| T-C-25 | Rename di tengah sweep/refill/withdraw | hasil identik dengan tanpa rename |
 
 ---
 

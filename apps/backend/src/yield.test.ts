@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apyEstimate, earnedSeries, flowsOf, putIn, type FlowAction } from "./yield.js";
+import { MIN_APY_WINDOW_SEC, apyEstimate, earnedSeries, flowsOf, putIn, type FlowAction } from "./yield.js";
 import type { SnapshotRow } from "./db/repo.js";
 
 const U = 10_000_000n;
@@ -40,5 +40,19 @@ describe("T-API-03 yield maths (pure)", () => {
     expect(a.window_seconds).toBe(86_400); expect(a.apy_percent).toBe("1.825"); expect(a.method).toBe("share_price_linear_annualized");
     expect(apyEstimate([snap(0, 1, 100n * U, 100n * U), snap(86_400, 2, 100n * U, 99n * U)])!.apy_percent).toMatch(/^-/); // losses are reported, not hidden
     expect(apyEstimate([snap(0, 1, 100n * U, 100n * U), snap(86_400, 2, 50n * U, 50n * U)])!.apy_percent).toBe("0.000"); // pure withdrawal: price flat
+  });
+});
+
+describe("T-APY-WIN-01 APY_MIN_WINDOW_SEC", () => {
+  const two = (dt: number) => [snap(0, 1, 100n * U, 100n * U), snap(dt, 2, 100n * U, 101n * U)];
+  it("default stays 3600: 3599 s -> null, 3600 s -> a number", () => {
+    expect(MIN_APY_WINDOW_SEC).toBe(3600);
+    expect(apyEstimate(two(3599))).toBeNull(); expect(apyEstimate(two(3600))).not.toBeNull();
+  });
+  it("a smaller window shows APY earlier; a larger one hides it longer; still null with <2 snapshots", () => {
+    expect(apyEstimate(two(600), 300)).toMatchObject({ window_seconds: 600 });
+    expect(apyEstimate(two(600), 601)).toBeNull();
+    expect(apyEstimate(two(86_400), 172_800)).toBeNull();
+    expect(apyEstimate([snap(0, 1, 100n * U, 100n * U)], 60)).toBeNull();
   });
 });

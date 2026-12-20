@@ -227,3 +227,18 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 .um-row:hover{transform:translate(-2px,-2px);box-shadow:var(--hs-sm)}
 .unmatched{background:linear-gradient(180deg,#fff,#FFF0F6)}
 .auth h1,.unmatched h2{font-family:var(--head)}
+
+/* invoice expiry picker (create form) */
+.quick form .field.due{grid-column:1/-1}
+.due-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.due-opt{height:34px;padding:0 12px;border:var(--b-sm);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+.due-opt:hover{background:var(--teal-tint)}
+.due-opt[aria-pressed="true"]{background:var(--ink);color:var(--cream);box-shadow:none;transform:translate(2px,2px)}
+.due-opt:focus-visible{outline:none;box-shadow:0 0 0 4px rgba(255,77,157,.25)}
+.due-custom{display:inline-flex;align-items:center;gap:6px;margin-left:4px}
+.due-custom .input{width:92px;height:34px;padding:0 10px;font-size:13px}
+.due-unit{font-size:13px;color:var(--ink-2)}
+@media (min-width:961px){
+  .quick form .field.due{grid-row:2}
+  .quick form .btn{grid-column:3;grid-row:1}
+}

@@ -36,14 +36,14 @@ export interface ApyEstimate { apy_percent: string; from_ts: number; to_ts: numb
 
 /**
  * Share price = vault_value / vault_shares (only snapshots that hold shares). APY (linear, not compounded) = (p1/p0 - 1) * year / window.
- * Returns null when it cannot be estimated honestly: < 2 usable snapshots, window < 1 h, or a zero starting price.
+ * Returns null when it cannot be estimated honestly: < 2 usable snapshots, window < `minWindowSec` (default 1 h, env APY_MIN_WINDOW_SEC), or a zero starting price.
  */
-export function apyEstimate(snaps: SnapshotRow[]): ApyEstimate | null {
+export function apyEstimate(snaps: SnapshotRow[], minWindowSec: number = MIN_APY_WINDOW_SEC): ApyEstimate | null {
   const usable = snaps.filter((s) => BigInt(s.vault_shares) > 0n && BigInt(s.vault_value) > 0n);
   if (usable.length < 2) return null;
   const a = usable[0], b = usable[usable.length - 1];
   const window = b.ts - a.ts;
-  if (window < MIN_APY_WINDOW_SEC) return null;
+  if (window < minWindowSec) return null;
   const p0 = (BigInt(a.vault_value) * SCALE) / BigInt(a.vault_shares);
   const p1 = (BigInt(b.vault_value) * SCALE) / BigInt(b.vault_shares);
   if (p0 === 0n) return null;

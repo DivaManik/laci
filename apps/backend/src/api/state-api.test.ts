@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildApp } from "./routes.js";
+import { loadConfig } from "../config.js";
 import { ingestEvents } from "../indexer/ingest.js";
 import { StateRefresher } from "../indexer/state.js";
 import { getMerchant, insertSnapshot } from "../db/repo.js";
@@ -91,5 +92,28 @@ describe("T-API-03 GET /yield", () => {
     const { app, chain } = await setup(); chain.failReads = true; // no cache and chain down
     const y = (await get(app, "/yield")).json();
     expect(y).toMatchObject({ swept_total: "0", refilled_total: "0", pulled_total: "0", put_in: "0", vault_value: null, earned: null, earned_usdc: null, apy_estimate: null, series: [] });
+  });
+});
+
+describe("T-APY-WIN-02 GET /yield honours APY_MIN_WINDOW_SEC", () => {
+  async function twoSnaps(over: Parameters<typeof testCfg>[0]) {
+    const s = await setup(over);
+    insertSnapshot(s.db, { merchant_id: s.merchant.id, ts: T0, ledger: 100, vault_shares: (1000n * U).toString(), vault_value: (1000n * U).toString(), op: "0" });
+    insertSnapshot(s.db, { merchant_id: s.merchant.id, ts: T0 + 600, ledger: 200, vault_shares: (1000n * U).toString(), vault_value: (1000n * U + 1000n).toString(), op: "0" });
+    s.setNow(T0 + 600); return s;
+  }
+  it("default (3600): a 10-minute span gives null; APY_MIN_WINDOW_SEC=300 gives a real number; 900 gives null again", async () => {
+    expect((await get((await twoSnaps({})).app, "/yield?window_hours=1")).json().apy_estimate).toBeNull();
+    const y = (await get((await twoSnaps({ APY_MIN_WINDOW_SEC: 300 })).app, "/yield?window_hours=1")).json();
+    expect(y.apy_estimate).toMatchObject({ window_seconds: 600, method: "share_price_linear_annualized" });
+    expect((await get((await twoSnaps({ APY_MIN_WINDOW_SEC: 900 })).app, "/yield?window_hours=1")).json().apy_estimate).toBeNull();
+  });
+});
+describe("T-APY-WIN-03 env validation", () => {
+  const base = { USDC_SAC: USDC, DEFINDEX_VAULT: OTHER, TREASURY_ID: TREASURY, OWNER_PUBLIC: OWNER, SESSION_SECRET: "x".repeat(32), INDEXER_START_LEDGER: "1" };
+  it("unset = 3600; valid value is read; garbage / 0 / too small / too big are rejected", () => {
+    expect(loadConfig(base).APY_MIN_WINDOW_SEC).toBe(3600);
+    expect(loadConfig({ ...base, APY_MIN_WINDOW_SEC: "1800" }).APY_MIN_WINDOW_SEC).toBe(1800);
+    for (const bad of ["0", "59", "-5", "abc", "1.5", "31536001"]) expect(() => loadConfig({ ...base, APY_MIN_WINDOW_SEC: bad }), bad).toThrow();
   });
 });

@@ -9,7 +9,7 @@
 ```
 cargo test -p treasury                         # T-C-01..T-C-25 (27 tests, mock-vault 🧪 unit tests only)
 stellar contract build --package treasury
-pnpm test                                      # vitest: shared + backend (72 tests)
+pnpm test                                      # vitest: shared + backend + web lib (105 tests)
 pnpm tsx scripts/deploy.ts --force             # new treasury (Seimbang W=500) -> docs/deployments.testnet.json
 pnpm tsx scripts/d3-smoke.ts <treasuryId>      # real payment/sweep/withdraw/refill/refund against real vault
 cd apps/backend && pnpm tsx src/index.ts       # API :8787 + indexer + keeper (reads ../../.env)
@@ -17,6 +17,13 @@ pnpm tsx scripts/demo-payer.ts <invoiceId> [amount]   # 🧪 pays an invoice fro
 pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; top-up.ts / g4b-faucet-farm.ts for more USDC
 ```
 `.env` (gitignored) holds all secrets and is NOT copied by git. Required keys: see `.env.example` (+ OWNER/KEEPER/DEMO_PAYER/SUPPLIER `_SECRET`/`_PUBLIC`, `TREASURY_ID`, `INDEXER_START_LEDGER`).
+
+## Backend DB, indexer, yield (2026-12-20)
+- DB schema v1 (`PRAGMA user_version`): `merchants` (owner_pk unique among active shops, treasury_id unique, name + name_source chain|off-chain), `merchant_id` on payments/treasury_actions/keeper_runs/cursors, new `treasury_state` (fast cache) and `vault_snapshots` (yield series). Old DBs are upgraded automatically by `openDb` (tested: `db/migrate.test.ts`); it refuses to guess when several shops own derived rows.
+- Indexer = `IndexerSet`: one indexer + cursor per active shop; after events (and every `STATE_REFRESH_SEC`, default 300) `StateRefresher` reads `balances/config/preview/name` and stores state + a snapshot. `NameChanged` (`name` event) updates `merchants.name`.
+- API additions only: `GET /yield`, extra fields on `GET /treasury` (`name`, `cached`, `stale`, `as_of_ledger`, `updated_at`). `GET /treasury` + `/yield` read the cache while younger than `TREASURY_CACHE_MAX_AGE_SEC` (120).
+- Deploy a treasury with a name/preset: `pnpm tsx scripts/deploy.ts --force --weekly 500 --preset aggressive --name "Brew & Co." --status active` (call `node --import tsx scripts/deploy.ts ...` directly on Windows: `pnpm`/`cmd.exe` splits an argument containing `&`, which once deployed a stray treasury named "Brew"). Verify on-chain: `node --import tsx scripts/verify-treasury-name.ts <id> "<name>"`.
+- Windows sandbox: cargo build scripts fail with os error 5 in the worktree; build with `CARGO_TARGET_DIR` on another drive and copy `treasury.wasm` to `target/wasm32v1-none/release/` before `deploy.ts` (it reads the wasm from there).
 
 ## Known limitations / decisions (feed into README "Keterbatasan")
 - Invoice master data (amount_due, due_at, description) lives only in SQLite; the "wipe DB and re-index" test (T-IDX-08) wipes the *derived* tables (payments, treasury_actions, cursors, refunds, invoice status) and rebuilds them from chain; invoice master rows are kept. On-chain invoice registry = P1 (F-17).

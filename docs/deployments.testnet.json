@@ -604,6 +604,28 @@
       "upload_note": "wasm uploaded by the abandoned stray deploy (same wasm hash); this deploy reused it, so only the create tx is its own",
       "deploy_fee_charged_stroops": "2018421",
       "verification": "docs/name-deploy-2026-12-20.md"
+    },
+    {
+      "treasury_id": "CD3GAARTMK2WW3LSOYDNRTLJUWM6LLZGHDWCK73BOOZAPOENEO76UGN2",
+      "deploy_tx": "8b007a7d6ddfb958bd2cc17847a9db1bcfd994185e1b14b3c411f7f1ff4efac0",
+      "start_ledger": 6343739,
+      "owner": "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T04:52:42.124Z",
+      "note": "E2E Kopi Nusantara run 1 (scripts/e2e-kopi-nusantara.ts)",
+      "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
+      "name": "Laci demo",
+      "status": "e2e"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",

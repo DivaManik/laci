@@ -55,7 +55,8 @@ Stellar pieces used: **CAP-84 muxed contract addresses**, Stellar Asset Contract
 
 | What | ID |
 |---|---|
-| **Treasury — active / final** (Seimbang W=500, owner = deployer = Freighter Account 1) | `CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD` (deploy tx `2f804400d5adb92d549698e3915ca808c81d292d37779078395ea74656b5bcdb`, start ledger 6323914) |
+| **Treasury — active** ("Brew & Co.", Agresif W=500, name stored on-chain; owner = deployer = Freighter Account 1; deployed 2026-12-20, see [`docs/name-deploy-2026-12-20.md`](docs/name-deploy-2026-12-20.md)) | `CATQCMZBILECNLEA52GB7SVR5GHETMCVTRQUETHARVSKE7OWFL7CMCVB` (deploy tx `5dd7aea931bdeeb25b674d3c73e7264108f863f7e950c1f44a1d9a37dec29fe3`, start ledger 6343557, wasm hash `78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495`) |
+| Treasury — previous active (superseded 2026-12-20; no name on-chain, funds untouched) | `CDGYEFUFTKFXHDVSI4MGF72WBYCV7UUJMY4BA4S7GVC3A62NM6JAYFYD` (deploy tx `2f804400d5adb92d549698e3915ca808c81d292d37779078395ea74656b5bcdb`, start ledger 6323914) |
 | Owner (G account) | `GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG` — the only account that can `withdraw` / `refund` / `set_params` / `set_paused` |
 | Treasury — E2E run 1 / run 2 (fresh each, 2026-12-19) | `CBZW4ZTKKTOA4SNO32JY5DXUP52LK6LXEPUZJQ4FZBBOHQP5PYAFFE6T` / `CDOQLNUVT632YIZZRPTA67F7J3DWUXVVLWKWSZO43T7DG3UNVVWGR37Y` |
 | Earlier treasuries (old owner key, superseded; still on chain) | e.g. reference deployment `CDKVWV4KRO5B3LYAGVAPJULMSO6J6XCWJY3A3XP73AAWHS3QE7X6Q2ER` (tx `959c1f39d9ea08de1add11f8813dfdf381d88798a496893d352e1ccbaea863f2`, drained), E2E 2026-12-18 `CBTFI2ZK…` / `CAIQLV2C…` |
@@ -111,7 +112,7 @@ Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (7
 Tests:
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + 80 TS tests (shared, backend, web lib) — no network
+pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + 105 TS tests (shared, backend, web lib) — no network
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p treasury               # 27 contract tests (T-C-01..25 + extras)
 pnpm test:web                        # Playwright vs real testnet (18 tests incl. the API-key login gate; deploys + recycles a treasury)
@@ -135,9 +136,10 @@ There are similar-looking projects (e.g. TroqPay, and some SCF proposals). We ha
 - **Wallet support:** G5 passed with Freighter only; other wallets (xBull, …) and exchanges are untested and may not support CAP-84 `W…` addresses yet. The demo payer script (🧪) is the fallback.
 - **Invoice master data (amount, due date, description) lives only in SQLite.** Re-index rebuilds *derived* state (payments, actions, statuses, refund proposals) from the chain, not the invoice records themselves. An on-chain invoice registry is a P1 item that is **not** built.
 - **Third-party vault risk.** The DeFindex vault is upgradable by its manager, and yield comes from a Blend strategy; yield and share price are not guaranteed (share price ≈ 1.0005 USDC/share at test time; about 1 stroop lost per deposit→withdraw round trip, within our 0.1 % tolerance).
-- **Demo auth:** one shared `x-api-key`, one merchant, one treasury per backend. No SEP-10.
+- **Demo auth:** one shared `x-api-key`; the API serves the one shop selected by `TREASURY_ID`. The DB and the indexer are multi-shop (1 wallet = 1 shop = 1 treasury, enforced by unique indexes; switching `TREASURY_ID` for the same owner retires the old shop row and hides its invoices), but there is no per-shop login yet. No SEP-10.
 - **Keeper liveness:** if the keeper is down, funds simply stay where they are (safe), nothing breaks; anyone can run another keeper.
-- **RPC event retention (~7 days):** re-indexing only works inside the retention window; each deployment records its start ledger.
+- **RPC event retention (~7 days on the public RPC):** `getEvents` only serves recent ledgers, so a backfill (new DB, `start_ledger` older than the window, or a long outage) is incomplete or fails. `GET /yield` sums swept/refilled/withdraw events and `vault_snapshots` only exist from the time the backend first saw them: for a treasury older than the retention window, yield numbers and the chart are only valid if the DB indexed it before the events expired. Use an archive RPC / own indexer for production; each deployment records its start ledger.
+- **Yield/APY is an estimate from our own data:** `earned = vault_value − (swept − refilled − pulled)`; ±1 stroop rounding is visible (a fresh deposit shows −0.0000001). `apy_estimate` is `null` until ≥2 snapshots with shares span ≥ 1 hour and is a linear annualisation of the share-price change, not a promise.
 - **Single asset (testnet USDC) and a single vault.** CSV export, schedule-based buffers, a multi-merchant factory and the on-chain registry (P1: F-14..F-17) are not implemented.
 - **Refunds** go back to the address that made the last (over)payment; multi-payer refund policies are not implemented.
 - **Not deployed publicly yet:** there is no hosted demo URL or hosted backend; run it locally (above).

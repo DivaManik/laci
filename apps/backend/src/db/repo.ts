@@ -47,6 +47,8 @@ export function upsertMerchant(db: Db, m: MerchantInput): Merchant {
 }
 /** The active shop (lowest id). */
 export const getMerchant = (db: Db): Merchant | undefined => db.prepare("SELECT * FROM merchants WHERE retired_at IS NULL ORDER BY id LIMIT 1").get() as Merchant | undefined;
+/** 1 wallet = 1 shop: the active shop whose owner_pk is this wallet. */
+export const getActiveMerchantByOwner = (db: Db, owner: string): Merchant | undefined => db.prepare("SELECT * FROM merchants WHERE owner_pk=? AND retired_at IS NULL").get(owner) as Merchant | undefined;
 export const getMerchantByTreasury = (db: Db, treasury: string): Merchant | undefined => db.prepare("SELECT * FROM merchants WHERE treasury_id=?").get(treasury) as Merchant | undefined;
 export const listActiveMerchants = (db: Db): Merchant[] => db.prepare("SELECT * FROM merchants WHERE retired_at IS NULL ORDER BY id").all() as Merchant[];
 /** Name that came from the chain (NameChanged event or name() read). Sticky: off-chain config never overwrites it. */

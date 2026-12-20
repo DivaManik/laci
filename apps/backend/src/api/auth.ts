@@ -1,11 +1,8 @@
-import type { FastifyReply, FastifyRequest } from "fastify";
 import { timingSafeEqual } from "node:crypto";
 
-/** MVP "demo auth": header x-api-key == MERCHANT_API_KEY (labelled as demo auth in README). SEP-10 is P2. */
-export function apiKeyGuard(expected: string) {
-  const exp = Buffer.from(expected);
-  return async (req: FastifyRequest, reply: FastifyReply) => {
-    const got = Buffer.from(String(req.headers["x-api-key"] ?? ""));
-    if (got.length !== exp.length || !timingSafeEqual(got, exp)) return reply.code(401).send({ error: "unauthorized" });
-  };
+/** Legacy x-api-key check (scripts/tests). Always false when MERCHANT_API_KEY is not set. */
+export function apiKeyMatches(expected: string | undefined, header: unknown): boolean {
+  if (!expected) return false;
+  const exp = Buffer.from(expected), got = Buffer.from(String(header ?? ""));
+  return got.length === exp.length && timingSafeEqual(got, exp);
 }

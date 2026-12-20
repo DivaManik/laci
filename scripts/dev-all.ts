@@ -5,7 +5,7 @@ import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { start, stop, waitFor, type Managed } from "./lib/proc.js";
 
-const need = ["USDC_SAC", "DEFINDEX_VAULT", "TREASURY_ID", "OWNER_PUBLIC", "MERCHANT_API_KEY", "INDEXER_START_LEDGER", "KEEPER_SECRET"];
+const need = ["USDC_SAC", "DEFINDEX_VAULT", "TREASURY_ID", "OWNER_PUBLIC", "SESSION_SECRET", "INDEXER_START_LEDGER", "KEEPER_SECRET"];
 const missing = need.filter((k) => !process.env[k]);
 if (missing.length) { console.error(`✖ .env is missing: ${missing.join(", ")}\n  Run: pnpm setup:local`); process.exit(1); }
 const prod = process.argv.includes("--prod"), demo = !process.argv.includes("--no-demo-pay");
@@ -36,7 +36,7 @@ await waitFor(WEB + "/", 180_000);
 console.log(`
 ═══════════════════════════════════════════════════════
  Laci local (Stellar TESTNET)
- Web:       ${WEB}        (API key to paste: ${process.env.MERCHANT_API_KEY})
+ Web:       ${WEB}        (sign in with your wallet)
  API:       ${API}/health
  Treasury:  ${process.env.TREASURY_ID}
  Demo pay:  ${demo ? "ON — 🧪 'Bayar via skrip demo' button / pnpm tsx scripts/demo-payer.ts <invoiceId> (not a wallet)" : "off"}

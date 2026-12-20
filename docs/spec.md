@@ -517,7 +517,7 @@ setiap KEEPER_INTERVAL_MS:
 
 ### 8.6.2 Login dompet & sesi (menggantikan API key di web)
 - **Satu dompet = satu toko.** Toko sesi dicari lewat `merchants.owner_pk` (baris aktif, `retired_at IS NULL`). Semua rute privat HANYA memakai toko sesi: invoice, aktivitas, `/treasury*`, `/yield` milik toko lain tidak pernah terlihat (invoice toko lain → 404). Dompet tanpa toko: `/auth/me` → `merchant: null`; rute privat yang butuh toko → `403 {error:"no_shop"}`.
-- `POST /auth/nonce {address}`: `address` harus `G…` valid; header `Origin` harus ada di `WEB_ORIGINS`. Respons `{nonce, message, expires_at}`. Nonce 128-bit acak (hex), berlaku 5 menit, **terikat ke alamat + origin**, sekali pakai (disimpan di memori proses; maks 5 nonce terbuka per alamat, 10 000 total). Pesan (format tetap, dibangun server):
+- `POST /auth/nonce {address}`: `address` harus `G…` valid; header `Origin` harus ada di `WEB_ORIGINS`. Respons `{nonce, message, expires_at}`. Nonce 128-bit acak (hex), berlaku 5 menit, **terikat ke alamat + origin**, sekali pakai (disimpan di memori proses; maks 5 nonce terbuka per alamat — yang tertua dibuang, 10 000 total). Pesan (format tetap, dibangun server):
   ```
   {host} wants you to sign in with your Stellar account:
   {address}

@@ -8,7 +8,14 @@ const Env = z.object({
   TREASURY_ID: z.string().regex(/^C[A-Z2-7]{55}$/),
   OWNER_PUBLIC: z.string().regex(/^G[A-Z2-7]{55}$/),
   KEEPER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/).optional(),
-  MERCHANT_API_KEY: z.string().min(8),
+  /** Optional legacy key for scripts/tests (x-api-key). Unset = that path is closed. The web never uses it. */
+  MERCHANT_API_KEY: z.string().min(8).optional(),
+  /** Signs the wallet-login session cookie (spec 8.6.2). Local .env only. */
+  SESSION_SECRET: z.string().min(32),
+  SESSION_TTL_SEC: z.coerce.number().int().positive().default(7 * 24 * 3600),
+  /** Web origins allowed to call the API with the session cookie (comma separated). Default = PUBLIC_BASE_URL. */
+  WEB_ORIGINS: z.string().optional(),
+  NODE_ENV: z.string().optional(),
   MERCHANT_NAME: z.string().default("Kopi Nusantara"),
   WEEKLY_OUTFLOW_USDC: z.string().regex(/^\d+$/).default("500"),
   PRESET: z.enum(["conservative", "balanced", "aggressive", "custom"]).default("balanced"),

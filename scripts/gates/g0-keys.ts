@@ -1,6 +1,7 @@
 // D1 setup: generate local testnet keys (owner, keeper, payer, supplier) into .env and fund via friendbot.
 // Secrets are written ONLY to .env (gitignored) and never printed. Idempotent: existing keys are kept.
 import { Keypair } from "@stellar/stellar-sdk";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { log, server } from "./_common.js";
 
@@ -27,6 +28,7 @@ for (const [s, p] of roles) {
   setVar(p, Keypair.fromSecret(sec).publicKey());
 }
 if (!getVar("MERCHANT_API_KEY")) setVar("MERCHANT_API_KEY", Keypair.random().publicKey().slice(0, 24).toLowerCase());
+if (!getVar("SESSION_SECRET")) setVar("SESSION_SECRET", randomBytes(32).toString("hex")); // signs the wallet-login session cookie (spec 8.6.2)
 writeFileSync(ENV, env);
 
 for (const [s, p] of roles) {

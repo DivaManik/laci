@@ -1,14 +1,15 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { formatUsdc, parseUsdc, presetParams, validateParams, type Params, type PresetName } from "@laci/shared";
 import type { Db } from "../db/migrate.js";
 import * as repo from "../db/repo.js";
 import type { Chain } from "../chain.js";
 import type { Config } from "../config.js";
-import { apiKeyGuard } from "./auth.js";
+import { apiKeyMatches } from "./auth.js";
+import { COOKIE, NonceStore, clearCookie, nonceOf, parseCookies, readSession, setCookie, signSession, verifyMessageSignature } from "./session.js";
 import { StateRefresher } from "../indexer/state.js";
 import { apyEstimate, earnedSeries, flowsOf, putIn } from "../yield.js";
 
@@ -20,6 +21,17 @@ export interface Deps {
   keeperStatus: () => { state: "idle" | "ok" | "degraded" | "disabled"; failures: number };
   /** Cached chain state (spec 8.3). Defaults to a refresher over `chain`. */
   state?: StateRefresher;
+  /** Wallet-login nonces (spec 8.6.2). Defaults to a fresh in-memory store. */
+  nonces?: NonceStore;
+}
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** Who is calling a private route: a wallet session, or the legacy API key (scripts/tests). */
+    auth: { address: string | null; legacy: boolean } | null;
+    /** The caller's shop (set by the needShop preHandler). */
+    shop: repo.Merchant | null;
+  }
 }
 
 const u64 = (n: number | bigint) => nativeToScVal(BigInt(n), { type: "u64" });
@@ -39,7 +51,12 @@ const CreateInvoice = z.object({
 
 export async function buildApp(d: Deps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
-  await app.register(cors, { origin: true });
+  const origins = (d.cfg.WEB_ORIGINS ?? d.cfg.PUBLIC_BASE_URL).split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+  const secure = d.cfg.NODE_ENV === "production";
+  const nonces = d.nonces ?? new NonceStore(d.now);
+  app.decorateRequest("auth", null);
+  app.decorateRequest("shop", null);
+  await app.register(cors, { origin: origins, credentials: true });
   // A contract call that fails in simulation (e.g. withdrawing more than the treasury holds -> Error(Contract, #5)) is a client-side problem, not a server crash.
   app.setErrorHandler((err: any, _req, reply) => {
     const m = String(err?.message ?? err);
@@ -47,8 +64,10 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     const code = Number(err?.statusCode) >= 400 ? Number(err.statusCode) : 500;
     return reply.code(code).send({ statusCode: code, error: code >= 500 ? "Internal Server Error" : "Bad Request", message: m });
   });
-  const guard = apiKeyGuard(d.cfg.MERCHANT_API_KEY);
-  const merchant = () => repo.getMerchantByTreasury(d.db, d.cfg.TREASURY_ID) ?? repo.getMerchant(d.db)!;
+  /** Legacy key (scripts/tests) acts as the default shop. Wallet sessions act as the shop whose owner_pk is the wallet. */
+  const defaultShop = () => repo.getMerchantByTreasury(d.db, d.cfg.TREASURY_ID) ?? repo.getMerchant(d.db) ?? null;
+  const shopView = (m: repo.Merchant | null | undefined) => (m ? { id: m.id, name: m.name, name_source: m.name_source, treasury_id: m.treasury_id } : null);
+  const meView = (address: string) => ({ address, merchant: shopView(repo.getActiveMerchantByOwner(d.db, address)) });
   const state = d.state ?? new StateRefresher(d.db, d.chain, d.now);
   /** Cache first; older than TREASURY_CACHE_MAX_AGE_SEC (or missing) -> read the chain. If the chain is unreachable a stale cache is returned, flagged. */
   const freshState = async (m: repo.Merchant) => {
@@ -59,7 +78,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
   const invoiceView = (i: repo.InvoiceRow) => ({ ...i, amount_due_usdc: formatUsdc(BigInt(i.amount_due)), paid_total_usdc: formatUsdc(BigInt(i.paid_total)) });
 
   // ---- public ----
-  app.get("/config", async () => ({ network: "testnet", treasury_id: d.cfg.TREASURY_ID, usdc_sac: d.cfg.USDC_SAC, vault: d.cfg.DEFINDEX_VAULT, owner: d.cfg.OWNER_PUBLIC, merchant_name: merchant().name, demo_pay_enabled: d.demoPay !== undefined && d.cfg.DEMO_PAY_ENABLED === "1", mocks: [] as string[], explorer: "https://stellar.expert/explorer/testnet" }));
+  app.get("/config", async () => ({ network: "testnet", treasury_id: d.cfg.TREASURY_ID, usdc_sac: d.cfg.USDC_SAC, vault: d.cfg.DEFINDEX_VAULT, owner: d.cfg.OWNER_PUBLIC, merchant_name: defaultShop()?.name ?? "", demo_pay_enabled: d.demoPay !== undefined && d.cfg.DEMO_PAY_ENABLED === "1", mocks: [] as string[], explorer: "https://stellar.expert/explorer/testnet" }));
   app.get("/health", async () => {
     const ix = d.indexerStatus(); const k = d.keeperStatus(); const last = repo.lastKeeperRun(d.db);
     return { rpc_ok: ix.rpc_ok, last_indexed_ledger: ix.last_indexed_ledger, lag_ledgers: ix.lag_ledgers, keeper_state: k.state, last_keeper_run: last ? { ts: last.ts, decision: last.decision, ok: !!last.ok } : null };
@@ -82,37 +101,87 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     try { return { ...(await d.demoPay({ w_address: i.w_address, amount: remaining })), label: "DEMO payer script (not a wallet)" }; } catch (e: any) { return reply.code(502).send({ error: "demo_pay_failed", detail: String(e.message ?? e) }); }
   });
 
-  // ---- merchant (API key) ----
+  // ---- wallet login (spec 8.6.2) ----
+  const originOf = (req: { headers: Record<string, unknown> }) => { const o = String(req.headers.origin ?? "").replace(/\/+$/, ""); return origins.includes(o) ? o : null; };
+  app.post("/auth/nonce", async (req, reply) => {
+    const b = z.object({ address: z.string() }).safeParse(req.body);
+    if (!b.success || !StrKey.isValidEd25519PublicKey(b.data.address)) return reply.code(400).send({ error: "bad_address" });
+    const origin = originOf(req);
+    if (!origin) return reply.code(403).send({ error: "origin_not_allowed" });
+    const n = nonces.issue(b.data.address, origin);
+    if (!n) return reply.code(503).send({ error: "busy" });
+    return n;
+  });
+  app.post("/auth/verify", async (req, reply) => {
+    const b = z.object({ address: z.string(), message: z.string().max(1000), signature: z.string().max(200) }).safeParse(req.body);
+    if (!b.success) return reply.code(400).send({ error: "bad_request" });
+    const fail = (reason: string) => reply.code(401).send({ error: "signin_failed", reason });
+    const nonce = nonceOf(b.data.message);
+    if (!nonce) return fail("bad_message");
+    const rec = nonces.consume(nonce); // consumed now, whatever happens next: single use
+    if (!rec) return fail("unknown_or_used_nonce");
+    if (rec.expires_at <= d.now()) return fail("expired_nonce");
+    if (rec.address !== b.data.address) return fail("address_mismatch");
+    if (originOf(req) !== rec.origin) return fail("origin_mismatch");
+    if (b.data.message !== rec.message) return fail("message_mismatch");
+    if (!verifyMessageSignature(b.data.address, b.data.message, b.data.signature)) return fail("bad_signature");
+    reply.header("set-cookie", setCookie(signSession(d.cfg.SESSION_SECRET, b.data.address, d.now(), d.cfg.SESSION_TTL_SEC), d.cfg.SESSION_TTL_SEC, secure));
+    return meView(b.data.address);
+  });
+  app.post("/auth/logout", async (_req, reply) => { reply.header("set-cookie", clearCookie(secure)); return { ok: true }; });
+
+  // ---- merchant (wallet session; legacy API key only if MERCHANT_API_KEY is set) ----
   app.register(async (priv) => {
-    priv.addHook("onRequest", guard);
+    priv.addHook("onRequest", async (req, reply) => {
+      const address = readSession(d.cfg.SESSION_SECRET, parseCookies(req.headers.cookie)[COOKIE], d.now());
+      if (address) {
+        const o = req.headers.origin;
+        if (req.method !== "GET" && req.method !== "HEAD" && o !== undefined && !origins.includes(String(o).replace(/\/+$/, ""))) return reply.code(403).send({ error: "origin_not_allowed" });
+        req.auth = { address, legacy: false };
+        return;
+      }
+      if (apiKeyMatches(d.cfg.MERCHANT_API_KEY, req.headers["x-api-key"])) { req.auth = { address: null, legacy: true }; return; }
+      return reply.code(401).send({ error: "unauthorized" });
+    });
+    /** preHandler for shop routes: 1 wallet = 1 shop; a wallet without a shop gets 403 no_shop. */
+    const needShop = async (req: FastifyRequest, reply: FastifyReply) => {
+      const a = req.auth!;
+      const m = a.legacy ? defaultShop() : repo.getActiveMerchantByOwner(d.db, a.address!);
+      if (!m) return reply.code(403).send({ error: "no_shop" });
+      req.shop = m;
+    };
+    const S = { preHandler: needShop };
+
+    priv.get("/auth/me", async (req) => (req.auth!.legacy ? { address: null, legacy: true, merchant: shopView(defaultShop()) } : meView(req.auth!.address!)));
 
     /** Cheap key check for the web login gate (no chain/DB access): 200 with a valid x-api-key, else 401 from the guard. */
     priv.get("/auth/check", async () => ({ ok: true }));
 
-    priv.post("/invoices", async (req, reply) => {
+    priv.post("/invoices", S, async (req, reply) => {
       const body = CreateInvoice.safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: "bad_request", detail: body.error.issues });
       let amount: bigint;
       try { amount = parseUsdc(String(body.data.amount)); } catch (e: any) { return reply.code(400).send({ error: "bad_amount", detail: e.message }); }
-      const inv = repo.createInvoice(d.db, { merchant: merchant(), amount_due: amount, description: body.data.description, due_hours: body.data.due_hours, now: d.now(), startId: d.cfg.INVOICE_ID_START });
+      const inv = repo.createInvoice(d.db, { merchant: req.shop!, amount_due: amount, description: body.data.description, due_hours: body.data.due_hours, now: d.now(), startId: d.cfg.INVOICE_ID_START });
       const pay_url = `${d.cfg.PUBLIC_BASE_URL}/pay/${inv.id}`;
       return reply.code(201).send({ id: inv.id, w_address: inv.w_address, amount_due: inv.amount_due, pay_url, qr_png_data_url: await QRCode.toDataURL(pay_url) });
     });
 
-    priv.get("/invoices", async (req) => repo.listInvoices(d.db, (req.query as any).status, merchant().id).map(invoiceView));
+    priv.get("/invoices", S, async (req) => repo.listInvoices(d.db, (req.query as any).status, req.shop!.id).map(invoiceView));
 
-    priv.get("/invoices/:id", async (req, reply) => {
+    priv.get("/invoices/:id", S, async (req, reply) => {
       const id = Number((req.params as any).id); const i = repo.getInvoice(d.db, id);
-      if (!i) return reply.code(404).send({ error: "not_found" });
+      if (!i || i.merchant_id !== req.shop!.id) return reply.code(404).send({ error: "not_found" });
       const refund = d.db.prepare("SELECT * FROM refunds WHERE invoice_id=?").get(id);
       return { ...invoiceView(i), payments: repo.listPayments(d.db, id), refund: refund ?? null };
     });
 
-    priv.post("/invoices/:id/refund", async (req, reply) => {
+    priv.post("/invoices/:id/refund", S, async (req, reply) => {
       const id = Number((req.params as any).id);
+      if (repo.getInvoice(d.db, id)?.merchant_id !== req.shop!.id) return reply.code(404).send({ error: "not_found" });
       const r = d.db.prepare("SELECT * FROM refunds WHERE invoice_id=?").get(id) as { to_addr: string; amount: string; status: string } | undefined;
       if (!r || r.status !== "proposed") return reply.code(409).send({ error: "no_refund_proposed" });
-      const m = merchant();
+      const m = req.shop!;
       // UNSIGNED: backend never holds the owner key (spec 8.6)
       const xdrB64 = await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "refund", [new Address(r.to_addr).toScVal(), i128(BigInt(r.amount)), u64(id)]);
       return { xdr: xdrB64, invoice_id: id, to: r.to_addr, amount: r.amount };
@@ -124,8 +193,8 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       try { return await d.chain.submitSigned(b.data.xdr); } catch (e: any) { return reply.code(502).send({ error: "submit_failed", detail: String(e.message ?? e) }); }
     });
 
-    priv.get("/treasury", async () => {
-      const m = merchant();
+    priv.get("/treasury", S, async (req) => {
+      const m = req.shop!;
       const { row: s, cached, stale } = await freshState(m);
       const fresh = repo.getMerchantByTreasury(d.db, m.treasury_id)!; // name may have been updated by the refresh
       return {
@@ -138,10 +207,10 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       };
     });
 
-    priv.get("/yield", async (req, reply) => {
+    priv.get("/yield", S, async (req, reply) => {
       const q = z.object({ limit: z.coerce.number().int().min(1).max(5000).default(500), window_hours: z.coerce.number().positive().max(24 * 365).optional() }).safeParse(req.query);
       if (!q.success) return reply.code(400).send({ error: "bad_request", detail: q.error.issues });
-      const m = merchant();
+      const m = req.shop!;
       let st: Awaited<ReturnType<typeof freshState>> | null = null;
       try { st = await freshState(m); } catch { /* no cache and chain unreachable: report what the DB knows, vault_value stays null */ }
       const actions = repo.listFlowActions(d.db, m.id);
@@ -160,11 +229,11 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       };
     });
 
-    priv.post("/treasury/params", async (req, reply) => {
+    priv.post("/treasury/params", S, async (req, reply) => {
       const b = z.object({ preset: z.enum(["conservative", "balanced", "aggressive", "custom"]), weekly_outflow: z.string().optional(),
         custom: z.object({ target_op: z.string(), refill_below: z.string(), sweep_above: z.string(), min_action: z.string(), max_in_vault: z.string() }).optional() }).safeParse(req.body);
       if (!b.success) return reply.code(400).send({ error: "bad_request", detail: b.error.issues });
-      const m = merchant(); let p: Params;
+      const m = req.shop!; let p: Params;
       try {
         if (b.data.preset === "custom") {
           if (!b.data.custom) return reply.code(400).send({ error: "custom_required" });
@@ -178,24 +247,32 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       return { xdr: xdrB64, params: json(p) };
     });
 
-    priv.post("/treasury/pause", async (req, reply) => {
+    priv.post("/treasury/pause", S, async (req, reply) => {
       const b = z.object({ paused: z.boolean() }).safeParse(req.body);
       if (!b.success) return reply.code(400).send({ error: "bad_request" });
-      const m = merchant();
+      const m = req.shop!;
       return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "set_paused", [nativeToScVal(b.data.paused, { type: "bool" })]), paused: b.data.paused };
     });
 
-    priv.post("/treasury/withdraw", async (req, reply) => {
+    priv.post("/treasury/name", S, async (req, reply) => {
+      const b = z.object({ name: z.string().max(200) }).safeParse(req.body);
+      const name = b.success ? b.data.name.replace(/\s+/g, " ").trim() : "";
+      if (name.length < 2 || name.length > 50) return reply.code(400).send({ error: "bad_name", detail: "2 to 50 characters" });
+      const m = req.shop!;
+      return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "set_name", [nativeToScVal(name, { type: "string" })]), name };
+    });
+
+    priv.post("/treasury/withdraw", S, async (req, reply) => {
       const b = z.object({ to: z.string().regex(/^[GC][A-Z2-7]{55}$/), amount: z.union([z.string(), z.number()]), reference: z.number().int().nonnegative().optional() }).safeParse(req.body);
       if (!b.success) return reply.code(400).send({ error: "bad_request", detail: b.error.issues });
       let amount: bigint; try { amount = parseUsdc(String(b.data.amount)); } catch (e: any) { return reply.code(400).send({ error: "bad_amount", detail: e.message }); }
-      const m = merchant();
+      const m = req.shop!;
       return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "withdraw", [new Address(b.data.to).toScVal(), i128(amount), u64(b.data.reference ?? 0)]), to: b.data.to, amount: amount.toString() };
     });
 
-    priv.get("/activity", async (req) => {
+    priv.get("/activity", S, async (req) => {
       const limit = Math.min(200, Math.max(1, Number((req.query as any).limit ?? 20)));
-      const m = merchant();
+      const m = req.shop!;
       return { items: repo.activity(d.db, limit, m.id), unmatched: repo.listUnmatched(d.db, m.id) };
     });
   });

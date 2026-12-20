@@ -85,7 +85,7 @@ export class FakeChain implements Chain {
 
 export const testCfg = (over: Partial<Config> = {}): Config => ({
   RPC_URL: "http://localhost:1", NETWORK_PASSPHRASE: "Test SDF Network ; September 2015", USDC_SAC: USDC, DEFINDEX_VAULT: OTHER, TREASURY_ID: TREASURY,
-  OWNER_PUBLIC: OWNER, MERCHANT_API_KEY: "test-api-key-123", MERCHANT_NAME: "Kopi Nusantara", WEEKLY_OUTFLOW_USDC: "500", PRESET: "balanced",
+  OWNER_PUBLIC: OWNER, MERCHANT_API_KEY: "test-api-key-123", SESSION_SECRET: "test-session-secret-0123456789abcdef-xyz", SESSION_TTL_SEC: 604800, MERCHANT_NAME: "Kopi Nusantara", WEEKLY_OUTFLOW_USDC: "500", PRESET: "balanced",
   INDEXER_START_LEDGER: 1, KEEPER_INTERVAL_MS: 30000, INVOICE_ID_START: 1001, PUBLIC_BASE_URL: "http://localhost:3000", PORT: 0, DB_PATH: ":memory:", INDEXER_POLL_MS: 5000, STATE_REFRESH_SEC: 300, TREASURY_CACHE_MAX_AGE_SEC: 120, DEMO_PAY_ENABLED: "0", ...over,
 });
 

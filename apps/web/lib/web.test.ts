@@ -8,7 +8,8 @@ import { activityRows, unmatchedRows } from "./activity";
 import { dayPoints, gridMax } from "./chart";
 import { matchPreset, parseCustom, rulesOf, summary, toParams, whatIf, zoneFor } from "./rules";
 import { cleanName, nameError } from "./shop-name";
-import { DUE_DEFAULT_HOURS, DUE_PRESETS, parseDueHours, remaining, timelineOf, nextActionText } from "./view";
+import { DUE_DEFAULT_HOURS, DUE_PRESETS, remaining, timelineOf, nextActionText } from "./view";
+import { addDays, addMonths, clampEpoch, dayEnabled, defaultDue, dueAtValid, dueBounds, hourEnabled, minuteEnabled, monthEnabled, monthGrid, parts, pickDay, pickHour, pickMinute, toEpoch } from "./datepick";
 import type { ActivityItem, InvoiceDetail, TreasuryView } from "./api";
 import { StatusBadge } from "../components/ui";
 
@@ -117,13 +118,60 @@ describe("page helpers", () => {
 describe("T-DUE-01 invoice duration picker", () => {
   it("quick picks are 1h/6h/24h/3d/7d/30d, default 24h, all inside the backend limit (0 < h <= 720)", () => {
     expect(DUE_PRESETS.map((o) => o.h)).toEqual([1, 6, 24, 72, 168, 720]); expect(DUE_DEFAULT_HOURS).toBe(24);
-    expect(DUE_PRESETS.every((o) => parseDueHours(String(o.h)) === o.h)).toBe(true);
-  });
-  it("custom hours: whole numbers 1..720 only", () => {
-    expect(parseDueHours("1")).toBe(1); expect(parseDueHours(" 48 ")).toBe(48); expect(parseDueHours("720")).toBe(720);
-    for (const bad of ["", "0", "721", "1000", "-1", "1.5", "2h", "abc", "00001"]) expect(parseDueHours(bad), bad).toBeNull();
+    expect(DUE_PRESETS.every((o) => o.h > 0 && o.h <= 720)).toBe(true);
   });
   it("remaining() shows long lifetimes as days (what the pay page prints for 7 and 30 day invoices)", () => {
     expect(remaining(7 * 86400)).toBe("7d 0h"); expect(remaining(30 * 86400 - 60)).toBe("29d 23h"); expect(remaining(3600)).toBe("01:00:00");
+  });
+});
+
+describe("T-DUE-05 expiry date & time picker maths (fixed clock: 20 Dec 2026 14:37:25 local)", () => {
+  const NOW = toEpoch(2026, 11, 20, 14, 37) + 25, B = dueBounds(NOW);
+  it("window is now+1h .. now+30d, rounded inward to the minute", () => {
+    expect(B.min).toBe(toEpoch(2026, 11, 20, 15, 38)); expect(B.max).toBe(Math.floor((NOW + 30 * 86400) / 60) * 60);
+    expect(B.min).toBeGreaterThanOrEqual(NOW + 3600); expect(B.max).toBeLessThanOrEqual(NOW + 30 * 86400);
+    expect(dueBounds(1_800_000_000)).toEqual({ min: 1_800_003_600, max: 1_802_592_000 }); // exact minutes stay as they are
+  });
+  it("dueAtValid is the server rule: >= now+3600 and <= now+30d, integers only", () => {
+    expect(dueAtValid(NOW + 3600, NOW)).toBe(true); expect(dueAtValid(NOW + 3599, NOW)).toBe(false);
+    expect(dueAtValid(NOW + 30 * 86400, NOW)).toBe(true); expect(dueAtValid(NOW + 30 * 86400 + 1, NOW)).toBe(false);
+    expect(dueAtValid(null, NOW)).toBe(false); expect(dueAtValid(NOW + 7200.5, NOW)).toBe(false); expect(dueAtValid(NOW - 60, NOW)).toBe(false);
+  });
+  it("days: today is open only for its late hours, the day 30 days out only for its early hours, yesterday and day 31 are off", () => {
+    expect(dayEnabled({ y: 2026, m: 11, d: 19 }, B)).toBe(false); expect(dayEnabled({ y: 2026, m: 11, d: 20 }, B)).toBe(true);
+    expect(dayEnabled({ y: 2027, m: 0, d: 18 }, B)).toBe(true); expect(dayEnabled({ y: 2027, m: 0, d: 19 }, B)).toBe(true); expect(dayEnabled({ y: 2027, m: 0, d: 20 }, B)).toBe(false);
+    expect(monthEnabled(2026, 10, B)).toBe(false); expect(monthEnabled(2026, 11, B)).toBe(true); expect(monthEnabled(2027, 0, B)).toBe(true); expect(monthEnabled(2027, 1, B)).toBe(false);
+  });
+  it("hours and minutes outside the window are off on the boundary days only", () => {
+    const today = { y: 2026, m: 11, d: 20 };
+    expect(hourEnabled(today, 14, B)).toBe(false); expect(hourEnabled(today, 15, B)).toBe(true); expect(hourEnabled(today, 23, B)).toBe(true);
+    expect(minuteEnabled(today, 15, 37, B)).toBe(false); expect(minuteEnabled(today, 15, 38, B)).toBe(true); expect(minuteEnabled(today, 16, 0, B)).toBe(true);
+    const last = parts(B.max); const lastDay = { y: last.y, m: last.m, d: last.d };
+    expect(minuteEnabled(lastDay, last.h, last.mi, B)).toBe(true); expect(minuteEnabled(lastDay, last.h, last.mi + 1, B)).toBe(false); expect(hourEnabled(lastDay, last.h + 1, B)).toBe(false);
+    expect(hourEnabled({ y: 2026, m: 11, d: 25 }, 0, B)).toBe(true);
+  });
+  it("picking a day keeps the time and clamps it into the window; hour and minute picks clamp too", () => {
+    const at = (d: number, h: number, mi: number) => toEpoch(2026, 11, d, h, mi);
+    expect(pickDay(at(25, 9, 15), { y: 2026, m: 11, d: 20 }, B)).toBe(B.min);                       // 09:15 today is too early -> first allowed minute
+    expect(pickDay(at(25, 18, 5), { y: 2026, m: 11, d: 20 }, B)).toBe(at(20, 18, 5));               // fits -> untouched
+    expect(pickDay(at(25, 23, 59), { y: 2027, m: 0, d: 19 }, B)).toBe(B.max);                       // too late on the last day -> last allowed minute
+    expect(pickDay(at(21, 0, 0), { y: 2026, m: 11, d: 19 }, B)).toBe(B.min);                        // a disabled day can never go below the window
+    expect(pickHour(at(20, 18, 5), 15, B)).toBe(at(20, 15, 38)); expect(pickHour(at(20, 18, 50), 15, B)).toBe(at(20, 15, 50)); expect(pickMinute(at(20, 15, 50), 10, B)).toBe(B.min);
+    expect(clampEpoch(B.min - 1, B)).toBe(B.min); expect(clampEpoch(B.max + 1, B)).toBe(B.max);
+  });
+  it("month grid: 6 Sunday-first weeks, padded with neighbouring days (Dec 2026 starts on a Tuesday, Feb 2026 on a Sunday)", () => {
+    const g = monthGrid(2026, 11); expect(g).toHaveLength(6); g.forEach((w) => expect(w).toHaveLength(7));
+    expect(g[0].map((c) => `${c.m}/${c.d}`)).toEqual(["10/29", "10/30", "11/1", "11/2", "11/3", "11/4", "11/5"]); expect(g[0].map((c) => c.out)).toEqual([true, true, false, false, false, false, false]);
+    expect(g.flat().filter((c) => !c.out)).toHaveLength(31); expect(g[5][6]).toMatchObject({ y: 2027, m: 0, d: 9, out: true });
+    expect(monthGrid(2026, 1)[0][0]).toMatchObject({ m: 1, d: 1, out: false }); expect(monthGrid(2028, 1).flat().filter((c) => !c.out)).toHaveLength(29); // leap year
+  });
+  it("moving by days/months holds the day inside short months and rolls the year", () => {
+    expect(addMonths({ y: 2027, m: 0, d: 31 }, 1)).toEqual({ y: 2027, m: 1, d: 28 }); expect(addMonths({ y: 2028, m: 0, d: 31 }, 1)).toEqual({ y: 2028, m: 1, d: 29 });
+    expect(addMonths({ y: 2026, m: 11, d: 15 }, 1)).toEqual({ y: 2027, m: 0, d: 15 }); expect(addMonths({ y: 2027, m: 0, d: 15 }, -1)).toEqual({ y: 2026, m: 11, d: 15 });
+    expect(addDays({ y: 2026, m: 11, d: 31 }, 1)).toEqual({ y: 2027, m: 0, d: 1 }); expect(addDays({ y: 2027, m: 0, d: 1 }, -7)).toEqual({ y: 2026, m: 11, d: 25 });
+  });
+  it("epoch conversion: a local wall time becomes absolute seconds and back; default pick is tomorrow on a half hour", () => {
+    const e = toEpoch(2026, 11, 28, 17, 30); expect(Number.isInteger(e)).toBe(true); expect(parts(e)).toEqual({ y: 2026, m: 11, d: 28, h: 17, mi: 30 }); expect(e % 60).toBe(0);
+    const d = defaultDue(NOW, B); expect(d).toBeGreaterThanOrEqual(NOW + 86400); expect(d - (NOW + 86400)).toBeLessThan(1800); expect(d % 1800).toBe(0); expect(dueAtValid(d, NOW)).toBe(true);
   });
 });

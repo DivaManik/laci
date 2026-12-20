@@ -230,9 +230,9 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 
 /* invoice expiry picker (create form): Neo dropdown; the Custom hours box sits beside it inside the same column */
 .quick{position:relative;z-index:5}
-.due-row{display:flex;gap:8px;align-items:center}
+.due-row{display:flex;gap:8px;align-items:center;position:relative}
 .due-row .sel{flex:1 1 0;min-width:0}
-.due-row #due-custom{flex:0 0 76px;width:76px;padding:0 10px}
+.quick form.is-custom .due-row .sel{flex:0 0 112px}
 .sel{position:relative}
 .sel-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;font-weight:500}
 .sel-btn:hover{border-color:var(--ink);background:var(--teal-tint)}
@@ -243,8 +243,34 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 .sel-list li{padding:8px 10px;border-radius:8px;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
 .sel-list li[data-active="true"]{background:var(--teal-tint)}
 .sel-list li[aria-selected="true"]{background:var(--teal);font-weight:700}
+.due-row .dp{flex:1 1 0;min-width:0}
+.dp-btn{width:100%}
+.dp-btn>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-ph{color:var(--ink-3)}
+.dp-ico{flex:none}
+.dp-pop{position:absolute;top:calc(100% + 6px);left:0;width:100%;min-width:292px;max-width:100vw;z-index:40;padding:10px;background:#fff;border:var(--b);border-radius:12px;box-shadow:var(--hs-sm);animation:menuIn .15s var(--ease)}
+.dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-family:var(--head);font-size:15px}
+.dp-nav{width:32px;height:32px;display:grid;place-items:center;border:var(--b-sm);border-radius:8px;background:#fff;font:700 18px/1 var(--head);cursor:pointer}
+.dp-nav:hover:not([aria-disabled="true"]){background:var(--teal-tint)}
+.dp-nav[aria-disabled="true"],.dp-day[aria-disabled="true"],.dp-col [aria-disabled="true"]{opacity:.32;cursor:not-allowed}
+.dp-week,.dp-row{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.dp-week span{text-align:center;font-size:11px;font-weight:700;color:var(--ink-3);padding:3px 0}
+.dp-day{height:34px;border:2px solid transparent;border-radius:8px;background:none;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;padding:0}
+.dp-day[data-out="true"]{color:var(--ink-3);font-weight:500}
+.dp-day:hover:not([aria-disabled="true"]){background:var(--teal-tint);border-color:var(--ink)}
+.dp-day[data-today="true"]{box-shadow:inset 0 0 0 2px var(--amber)}
+.dp-day[aria-selected="true"],.dp-day[aria-selected="true"]:hover:not([aria-disabled="true"]){background:var(--teal);border-color:var(--ink);font-weight:800;color:var(--ink)}
+.dp-time{display:flex;align-items:flex-end;gap:8px;margin-top:8px;padding-top:8px;border-top:2px dashed var(--line)}
+.dp-tcol{display:grid;gap:3px;flex:1 1 0;min-width:0}
+.dp-tl{font-size:11px;font-weight:700;color:var(--ink-3)}
+.dp-col{height:112px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:3px;border:var(--b-sm);border-radius:10px;background:var(--cream);position:relative}
+.dp-col button{flex:none;height:30px;border:2px solid transparent;border-radius:7px;background:none;font:600 14px var(--head);color:var(--ink);cursor:pointer;padding:0}
+.dp-col button:hover:not([aria-disabled="true"]){background:var(--teal-tint);border-color:var(--ink)}
+.dp-col button[aria-selected="true"],.dp-col button[aria-selected="true"]:hover:not([aria-disabled="true"]){background:var(--teal);border-color:var(--ink);font-weight:800}
+.dp-done{flex:0 0 auto;align-self:flex-end;height:44px;padding:0 18px}
+.quick form.is-custom{--due-col:320px}
 @media (min-width:961px){
-  .quick form{grid-template-columns:1fr 1.618fr 188px auto}
+  .quick form{grid-template-columns:1fr 1.618fr var(--due-col,188px) auto}
 }
 @media (min-width:721px) and (max-width:960px){
   .quick form .btn{grid-column:auto}

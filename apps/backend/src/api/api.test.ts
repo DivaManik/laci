@@ -33,6 +33,21 @@ describe("invoices API", () => {
     expect((await create(app, 0.1 + 0.2)).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url: "/invoices", headers: H, payload: {} })).statusCode).toBe(400);
   });
+  it("T-DUE-04 due_at (epoch seconds): accepted from now+1h to now+30d (server clock), outside -> 400; due_hours still works; due_at wins when both are sent", async () => {
+    const { app } = await setup(); const dueOf = async (r: any) => (await app.inject({ method: "GET", url: `/pay/${r.json().id}` })).json().due_at;
+    expect(await dueOf(await create(app, "5", { due_at: T0 + 3600 }))).toBe(T0 + 3600);              // lower bound, inclusive
+    expect(await dueOf(await create(app, "5", { due_at: T0 + 30 * 86400 }))).toBe(T0 + 30 * 86400); // upper bound, inclusive
+    expect(await dueOf(await create(app, "5", { due_hours: 6 }))).toBe(T0 + 6 * 3600);
+    expect(await dueOf(await create(app, "5"))).toBe(T0 + 86400);
+    expect(await dueOf(await create(app, "5", { due_hours: 6, due_at: T0 + 2 * 86400 }))).toBe(T0 + 2 * 86400);
+    for (const bad of [T0 + 3599, T0 + 30 * 86400 + 1, T0 - 86400, T0]) {
+      const r = await create(app, "5", { due_at: bad }); expect(r.statusCode, String(bad)).toBe(400); expect(r.json().error).toBe("bad_due_at"); expect(r.json().detail).toMatch(/1 hour and 30 days/);
+    }
+    for (const bad of ["1900000000", 1.5, null, 1e30]) expect((await create(app, "5", { due_at: bad })).statusCode, String(bad)).toBe(400);
+    expect((await create(app, "5", { due_hours: "6" })).statusCode).toBe(400);                         // a malformed due_hours is refused even next to a good due_at
+    expect((await create(app, "5", { due_hours: "6", due_at: T0 + 7200 })).statusCode).toBe(400);
+    expect((await create(app, "5", { due_hours: 721 })).statusCode).toBe(400);
+  });
   it("T-INV-04 no / wrong API key -> 401 on private routes; /pay and /health stay public", async () => {
     const { app } = await setup();
     for (const [m, u] of [["POST", "/invoices"], ["GET", "/invoices"], ["GET", "/invoices/1001"], ["GET", "/treasury"], ["GET", "/activity"], ["POST", "/tx/submit"], ["POST", "/invoices/1001/refund"], ["POST", "/treasury/params"]] as const) {

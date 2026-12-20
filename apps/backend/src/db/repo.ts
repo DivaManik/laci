@@ -58,11 +58,11 @@ export function setChainName(db: Db, merchantId: number, name: string) {
 }
 
 /** id = max(id)+1 (start `startId`), inside one DB transaction (spec 8.2). */
-export function createInvoice(db: Db, p: { merchant: Merchant; amount_due: bigint; description?: string | null; due_hours?: number; now: number; startId: number }): InvoiceRow {
+export function createInvoice(db: Db, p: { merchant: Merchant; amount_due: bigint; description?: string | null; due_hours?: number; due_at?: number; now: number; startId: number }): InvoiceRow {
   return db.transaction(() => {
     const max = (db.prepare("SELECT MAX(id) AS m FROM invoices").get() as { m: number | null }).m;
     const id = max === null ? p.startId : Math.max(max + 1, p.startId);
-    const due_at = p.now + Math.round((p.due_hours ?? 24) * 3600);
+    const due_at = p.due_at ?? p.now + Math.round((p.due_hours ?? 24) * 3600);
     db.prepare(`INSERT INTO invoices(id,merchant_id,w_address,amount_due,description,created_at,due_at,status,paid_total)
       VALUES(?,?,?,?,?,?,?,'pending','0')`).run(id, p.merchant.id, encodeW(p.merchant.treasury_id, BigInt(id)), p.amount_due.toString(), p.description ?? null, p.now, due_at);
     return getInvoice(db, id)!;

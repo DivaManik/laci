@@ -52,7 +52,9 @@ const CreateInvoice = z.object({
   amount: z.union([z.string(), z.number()]),
   description: z.string().max(200).optional(),
   due_hours: z.number().positive().max(24 * 30).optional(),
+  due_at: z.number().int().optional(), // absolute epoch seconds; wins over due_hours when both are sent
 });
+const DUE_MIN_SEC = 3600, DUE_MAX_SEC = 30 * 24 * 3600;
 
 export async function buildApp(d: Deps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
@@ -208,7 +210,9 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       if (!body.success) return reply.code(400).send({ error: "bad_request", detail: body.error.issues });
       let amount: bigint;
       try { amount = parseUsdc(String(body.data.amount)); } catch (e: any) { return reply.code(400).send({ error: "bad_amount", detail: e.message }); }
-      const inv = repo.createInvoice(d.db, { merchant: req.shop!, amount_due: amount, description: body.data.description, due_hours: body.data.due_hours, now: d.now(), startId: d.cfg.INVOICE_ID_START });
+      const now = d.now(); const { due_at } = body.data;
+      if (due_at !== undefined && (due_at < now + DUE_MIN_SEC || due_at > now + DUE_MAX_SEC)) return reply.code(400).send({ error: "bad_due_at", detail: "due_at must be between 1 hour and 30 days from now" });
+      const inv = repo.createInvoice(d.db, { merchant: req.shop!, amount_due: amount, description: body.data.description, due_hours: body.data.due_hours, due_at, now, startId: d.cfg.INVOICE_ID_START });
       const pay_url = `${d.cfg.PUBLIC_BASE_URL}/pay/${inv.id}`;
       return reply.code(201).send({ id: inv.id, w_address: inv.w_address, amount_due: inv.amount_due, pay_url, qr_png_data_url: await QRCode.toDataURL(pay_url) });
     });

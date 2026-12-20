@@ -527,7 +527,7 @@ setiap KEEPER_INTERVAL_MS:
 | `POST /treasury/create` `{name, preset?, weekly_outflow?, signed_xdr?}` | sesi dompet (tanpa toko) | buat treasury lewat sponsor testnet, idempotent (8.6.3) |
 | `GET /names/check?name=` | publik (rate limit 60/mnt/IP) | `{available: boolean}`; normalisasi sama dengan kontrak; cek toko aktif di DB DAN registry on-chain; tanpa data pemilik; 400 `bad_name`; 503 `registry_unavailable` bila registry tak terbaca (tidak menebak "bebas") (8.6.4) |
 | `GET /auth/me` | sesi | `{address, merchant: {id, name, name_source, treasury_id} atau null}`; 401 bila tidak ada sesi |
-| `POST /invoices` `{amount, description?, due_hours?}` | sesi | buat invoice (F-02). `due_hours` > 0, maks 720, default 24; form web mengirimnya dari pilihan cepat (1j, 6j, 24j, 3h, 7h, 30h) atau jam sendiri 1..720 |
+| `POST /invoices` `{amount, description?, due_hours?, due_at?}` | sesi | buat invoice (F-02). `due_hours` > 0, maks 720, default 24. `due_at` = waktu ABSOLUT (epoch detik UTC, bilangan bulat); jika dikirim ia didahulukan dari `due_hours`, dan harus `now+3600 <= due_at <= now+30*24*3600` menurut jam server, kalau tidak 400 `bad_due_at`. Form web: pilihan cepat (1j, 6j, 24j, 3h, 7h, 30h) mengirim `due_hours`; "Custom…" membuka pemilih tanggal + jam (24 jam, zona waktu browser, maks 30 hari) dan mengirim `due_at` |
 | `GET /invoices?status=` | sesi | daftar |
 | `GET /invoices/:id` | sesi | detail + payments |
 | `GET /pay/:id` | publik | `{id, merchant_name, w_address, amount_due, paid_total, status, due_at, usdc_sac}` (tanpa data sensitif; `merchant_name` dari DB = nama on-chain bila ada). `GET /config` juga memakai nama itu. |
@@ -625,7 +625,9 @@ Web: Register dan dialog ganti nama di Settings memanggil `/names/check` (deboun
 | T-IDX-12 | Penyegaran state | `treasury_state` + `vault_snapshots` cocok dengan hasil baca rantai; ulang pada ledger sama = 1 snapshot |
 | T-API-03 | `/yield` | put_in/earned sesuai rumus 8.6.1; `apy_estimate=null` bila data kurang; angka benar bila cukup |
 | T-APY-WIN-01..03 | `APY_MIN_WINDOW_SEC` | default tetap 3600 (3599 dtk → `null`); nilai lebih kecil/besar mengubah ambang di `apyEstimate` dan `GET /yield`; env di luar 60..31 536 000 ditolak |
-| T-DUE-01..03 | Durasi invoice (web) | `parseDueHours` 1..720 bilangan bulat; `due_hours` terkirim dan tampil di `/pay` ("Expires in"); 390px dan 1440px tanpa scroll samping |
+| T-DUE-01..03 | Durasi invoice (web) | pilihan cepat mengirim `due_hours` dan tampil di `/pay` ("Expires in"); Custom tanpa pilihan ditolak sebelum request; popover pemilih muat di 390px dan 1440px tanpa scroll samping |
+| T-DUE-04 | `due_at` (backend) | batas bawah `now+3600` dan atas `now+30d` diterima (inklusif), di luar → 400 `bad_due_at`; `due_at` mengalahkan `due_hours`; format salah di salah satunya → 400 |
+| T-DUE-05 | Pemilih tanggal + jam (web) | logika murni (batas, penjepitan jam, grid bulan, epoch; jam dibekukan) + Playwright: hari/jam di luar jangkauan nonaktif, jam dijepit ke batas, keyboard (panah, PageUp/PageDown, Enter, Esc), klik luar menutup |
 | T-API-04 | `/treasury` cache vs fallback | cache segar → tanpa baca rantai; basi/kosong → baca rantai; bentuk respons lama utuh |
 | T-API-05 | Nama di `/config` dan `/pay/:id` | nama dari DB (bersumber rantai) |
 | T-REC-01..07 | Tabel status 8.4 (pending, partial, paid, overpaid+refund proposal, expired, late→needs_review, unmatched) | sesuai tabel |

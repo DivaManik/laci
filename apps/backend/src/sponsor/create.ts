@@ -22,6 +22,8 @@ export type CreateResult =
   | { status: "needs_signature"; step: "trustline"; xdr: string; steps: Step[]; fund_tx: string | null }
   | { status: "done"; steps: Step[]; merchant: repo.Merchant; deploy_tx: string | null; fund_tx: string | null };
 
+export const DEFAULT_PRESET: PresetName = "balanced";
+export const DEFAULT_WEEKLY_USDC = "500";
 const MIN_TRUST_RESERVE = 15_000_000n; // 1.5 XLM: base reserve x (2 + 1 trustline)
 
 export const cleanName = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -72,8 +74,8 @@ export class TreasuryCreator {
     if (!StrKey.isValidEd25519PublicKey(owner)) throw new CreateError("bad_owner", 400);
     const name = cleanName(input.name ?? "");
     if (name.length < 2 || name.length > 50) throw new CreateError("bad_name", 400, "2 to 50 characters");
-    const preset: PresetName = input.preset ?? (this.d.cfg.PRESET === "custom" ? "balanced" : this.d.cfg.PRESET);
-    const weekly = input.weekly_outflow ?? this.d.cfg.WEEKLY_OUTFLOW_USDC;
+    const preset: PresetName = input.preset ?? DEFAULT_PRESET; // not the operator's PRESET/WEEKLY_OUTFLOW_USDC: those describe the demo shop, not a new user's
+    const weekly = input.weekly_outflow ?? DEFAULT_WEEKLY_USDC;
     if (!/^\d{1,9}$/.test(weekly) || BigInt(weekly) <= 0n) throw new CreateError("bad_weekly_outflow", 400, "whole USDC, more than 0");
     const params = paramsForPreset(preset, BigInt(weekly));
     if (!validateParams(params)) throw new CreateError("bad_params", 400);

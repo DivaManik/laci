@@ -626,6 +626,72 @@
       "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
       "name": "Laci demo",
       "status": "e2e"
+    },
+    {
+      "treasury_id": "CC4W55ACJPH5XDPWWJIIB567IEMPE3UOPF77K5VMEK4HTYQX7EA7UNUX",
+      "deploy_tx": "8111fe435bca9d6b59d3f6b53596c98a8899928d9219b12981d300a33074fcc5",
+      "start_ledger": 6347014,
+      "owner": "GDYYHTCU26ETNWTPJN4C2U3ASP5RL5KFZKFDHZ5NNBPGZ2T5XCWXWMB7",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "2500000000",
+        "refill_below": "1250000000",
+        "sweep_above": "3750000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "250",
+      "deployed_at": "2026-12-20T09:25:08Z",
+      "note": "Privy + sponsor create, first real run (scripts/e2e-privy-create.ts); owner = app-owned Privy test wallet; deployer = sponsor GDRUAWJP...; see docs/privy-e2e-2026-12-20.md",
+      "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
+      "name": "Privy E2E 09:25:08",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CDOYXC2O6WZ4YWHB766VAQABCSZMSEZL2AUWLSCAXIUZW27L42WPFY52",
+      "deploy_tx": "40097d40c5db6209ca592ea6a6a25fe15d79a3f3c08a4a8c68512066bb15f895",
+      "start_ledger": 6347131,
+      "owner": "GACUYAA3LLMU4ND2VQZTH3CXEEF6LFMJ3MEP72WUHHRTMKEGJZZ3BFLH",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T09:34:53Z",
+      "note": "Privy + sponsor create, recorded run (scripts/e2e-privy-create.ts); owner = app-owned Privy test wallet; deployer = sponsor GDRUAWJP...; see docs/privy-e2e-2026-12-20.md",
+      "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
+      "name": "Privy E2E 09:34:53",
+      "status": "e2e"
+    },
+    {
+      "treasury_id": "CBURKVJIK3GLLFUZMYF7VP6QM532UQMFKDXKQQUJPTCG5YCBIU7QQM7W",
+      "deploy_tx": null,
+      "start_ledger": 6347110,
+      "owner": "GCSUEE2IZPFTRPVL6P66BLBQUPFBNXH47JDBZJR3H7IELKOATMUAMIQI",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "2500000000",
+        "refill_below": "1250000000",
+        "sweep_above": "3750000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "aggressive",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T09:33:27Z",
+      "note": "Created by the Playwright create spec (T-WEB-12, pnpm test:web) through the sponsor; owner = throwaway test wallet; deploy tx hash was not logged by that run (look it up from the contract in the explorer)",
+      "wasm_hash": "78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495",
+      "name": "Playwright Warung 185832",
+      "status": "e2e"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",

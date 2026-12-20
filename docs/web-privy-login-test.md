@@ -10,7 +10,9 @@ Tujuan: memastikan login **Google / email sungguhan** lewat Privy dan pembuatan 
 | Alur create nyata di testnet: sponsor buat akun, trustline ditandatangani Privy raw sign, deploy, indexer mengenali, `name()` terbaca | ✅ nyata (wallet Privy app-owned sebagai "pengguna") | `docs/privy-e2e-2026-12-20.md` (hash tx) |
 | Layar create di web dengan dompet uji (Playwright, deploy nyata) | ✅ | `pnpm test:web` (T-WEB-12) |
 | Provider Privy di browser: penandatanganan hash → DecoratedSignature sah | ✅ unit (bridge palsu) | `apps/web/lib/wallet/privy.test.ts` |
-| ⛔ Modal Privy "Continue with Google / email" benar-benar login | **belum** | langkah 2 |
+| Tombol "Continue with Google / email" paling atas di dialog; menekannya membuka modal Privy asli (kolom email + tombol Google) dan dialog Laci menyingkir; menutup modal Privy mengembalikan dialog dengan pesan "declined" | ✅ dicoba agen di browser (tanpa login) | smoke manual agen, dev server, Chromium |
+| Modal Privy hanya mau dibingkai di origin yang diizinkan (`http://localhost:3000`); di port lain Privy memblokir frame (CSP `frame-ancestors`) | ✅ teramati | gunakan **port 3000** |
+| ⛔ Login Google/email benar-benar selesai dan sesi Laci terbentuk | **belum** | langkah 2 |
 | ⛔ `useCreateWallet({chainType:'stellar'})` membuat wallet Stellar milik user di browser | **belum** | langkah 2 |
 | ⛔ `useSignRawHash` menandatangani trustline di browser (tanpa modal konfirmasi Privy) | **belum** | langkah 3 |
 | ⛔ Sesi pulih setelah reload, logout menutup sesi Privy | **belum** | langkah 5 |

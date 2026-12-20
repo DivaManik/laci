@@ -72,6 +72,10 @@ describe("T-CREATE-01 happy path", () => {
     const { IndexerSet } = await import("../indexer/poller.js"); const set = new IndexerSet(s.db, { getEvents: async () => ({ events: [], cursor: null, latestLedger: 1 }), getLatestLedger: async () => 1 } as any, { usdc: "C", defaultStartLedger: 1 });
     expect([...set.sync().keys()].length).toBe(1);
   });
+  it("defaults are balanced / 500 USDC a week, whatever the operator's demo PRESET / WEEKLY_OUTFLOW_USDC say", async () => {
+    const s = setup({ PRESET: "aggressive", WEEKLY_OUTFLOW_USDC: "250" }); await full(s, s.kp);
+    const m = repo.getActiveMerchantByOwner(s.db, s.kp.publicKey())!; expect(m.preset).toBe("balanced"); expect(m.weekly_outflow).toBe("500");
+  });
   it("preset and weekly outflow are honoured", async () => {
     const s = setup(); const a = await s.creator.run(s.kp.publicKey(), { name: "AB", preset: "aggressive", weekly_outflow: "1000" });
     await s.creator.run(s.kp.publicKey(), { name: "AB", preset: "aggressive", weekly_outflow: "1000", signed_xdr: signTrust((a as any).xdr, s.kp) });

@@ -67,6 +67,8 @@ export const api = {
   paramsXdr: (body: unknown) => req<{ xdr: string; params: Record<string, string> }>("/treasury/params", { method: "POST", body }),
   pauseXdr: (paused: boolean) => req<{ xdr: string }>("/treasury/pause", { method: "POST", body: { paused } }),
   withdrawXdr: (to: string, amount: string) => req<{ xdr: string }>("/treasury/withdraw", { method: "POST", body: { to, amount } }),
+  /** Public. true = the name is free (checked against our shops and the on-chain registry). */
+  nameAvailable: async (name: string) => (await req<{ available: boolean }>(`/names/check?name=${encodeURIComponent(name)}`)).available,
   nameXdr: (name: string) => req<{ xdr: string; name: string }>("/treasury/name", { method: "POST", body: { name } }),
   /** Create the caller's treasury (testnet sponsor). Repeat until status is "done"; "needs_signature" returns the USDC trustline XDR for the wallet to sign. */
   createTreasury: (name: string, signed_xdr?: string) => req<CreateResult>("/treasury/create", { method: "POST", body: { name, ...(signed_xdr ? { signed_xdr } : {}) } }),

@@ -4,6 +4,9 @@ import { formatUsdc, parseUsdc } from "@laci/shared";
 import { api, type TreasuryView } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { cleanName, nameError } from "@/lib/shop-name";
+import { normalizeName } from "@laci/shared";
+import { useNameAvailability } from "@/lib/name-check";
+import { NameStatus } from "@/components/NameStatus";
 import { fmt, fmtNum, short, timeLabel } from "@/lib/format";
 import { PRESET_INFO, PRESET_KEYS, RULE_FIELDS, matchPreset, parseWeekly, rulesOf, sameParams, summary, toParams, toText, type PresetKey, type RuleKey } from "@/lib/rules";
 import { ownerRun, useGuard, useLaci } from "@/components/LaciProvider";
@@ -166,9 +169,11 @@ function NameDialog({ open, current, onClose, treasury, onSaved }: { open: boole
   const [name, setName] = useState(current); const [err, setErr] = useState(""); const form = useRef<HTMLFormElement>(null);
   useEffect(() => { if (open) { setName(current); setErr(""); } }, [open, current]);
   const n = cleanName(name).length;
+  const nameState = useNameAvailability(open ? name : "", (c) => normalizeName(c) === normalizeName(current)); // the shop's own name never conflicts with itself
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const msg = nameError(name);
+    if (!msg && nameState === "taken") { setErr("Name already taken."); shake(form.current); return; }
     if (msg) { setErr(msg); shake(form.current); return; }
     const next = cleanName(name);
     if (next === current) { onClose(); toast("Name is unchanged", "info"); return; }
@@ -186,9 +191,10 @@ function NameDialog({ open, current, onClose, treasury, onSaved }: { open: boole
       <form className="form tr-name-form" id="tr-name-form" ref={form} noValidate onSubmit={submit}>
         <div className="field"><label htmlFor="tr-newname">Business name</label><input className={`input${n > 50 ? " bad" : ""}`} id="tr-newname" data-testid="name-input" autoComplete="organization" spellCheck={false} maxLength={60} autoFocus value={name} onChange={(e) => { setName(e.target.value); setErr(cleanName(e.target.value).length > 50 ? "Use 50 characters or fewer." : ""); }} /></div>
         <small className="muted" id="tr-hint">2 to 50 characters. <span id="tr-count">{n}/50</span></small>
+        <NameStatus state={nameState} id="tr-status" />
         <p className="err" id="tr-newerr" role="alert">{err}</p>
         <p className="fine tr-edit-note">Saving signs one transaction with your wallet. Only your wallet can change this name.</p>
-        <div className="modal-actions"><button className="btn btn-outline" type="button" onClick={onClose}>Cancel</button><button className="btn btn-primary" type="submit" data-testid="name-continue">Continue to sign</button></div>
+        <div className="modal-actions"><button className="btn btn-outline" type="button" onClick={onClose}>Cancel</button><button className="btn btn-primary" type="submit" data-testid="name-continue" disabled={nameState === "taken" || nameState === "checking"}>Continue to sign</button></div>
       </form>
     </Layer>
   );

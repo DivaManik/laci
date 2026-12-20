@@ -13,7 +13,7 @@ export default function TreasuryPage() {
   const ok = useGuard({ needShop: false });
   const a = useLaci(); const rise = useRise(ok); const router = useRouter();
   const [pending, setPending] = useState<string | null>(null); const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false); const [states, setStates] = useState<StepState[] | null>(null);
+  const [taken, setTaken] = useState(false); const [busy, setBusy] = useState(false); const [states, setStates] = useState<StepState[] | null>(null);
   const fresh = useRef(false); // true once this page created the treasury, so the summary stays instead of redirecting
   useEffect(() => { document.title = "Create your treasury · Laci"; setPending(sessionStorage.getItem(PENDING_NAME) ?? ""); }, []);
   // A wallet that already has a store goes to its dashboard; a wallet without a name typed goes back to register.
@@ -44,7 +44,7 @@ export default function TreasuryPage() {
   /** One idempotent backend call per round: fund -> (you sign the USDC trustline) -> deploy -> register. A failed round can simply be repeated. */
   async function create(card: Element | null) {
     if (busy) return;
-    setBusy(true); setErr(""); setStates(createStates(null));
+    setBusy(true); setErr(""); setTaken(false); setStates(createStates(null));
     try {
       let res: CreateResult = await api.createTreasury(pending!);
       if (res.status === "needs_signature") {
@@ -70,7 +70,8 @@ export default function TreasuryPage() {
       fresh.current = true; sessionStorage.removeItem(PENDING_NAME);
       await a.refresh();
     } catch (e) {
-      setErr(errText(e)); setStates(null); shake(card);
+      const nameTaken = (e as { body?: { error?: string } })?.body?.error === "name_taken"; // lost a race: somebody took the name after the check on /register
+      setTaken(nameTaken); setErr(nameTaken ? "Name already taken. Choose another name." : errText(e)); setStates(null); shake(card);
     } finally { setBusy(false); }
   }
   return (
@@ -86,6 +87,7 @@ export default function TreasuryPage() {
       </dl>
       {states && <Stepper steps={CREATE_STEPS} states={states} />}
       <p className="err" id="tr-err" role="alert">{err}</p>
+      {taken && <Link className="btn btn-outline btn-block" href="/register" id="tr-rename" data-testid="tr-rename">Change name</Link>}
       <button className="btn btn-primary btn-block btn-lg" type="button" id="tr-create" data-testid="tr-create" disabled={busy}
         onClick={(e) => create(e.currentTarget.closest(".tr-card"))}>{busy ? "Creating…" : "Create treasury"}</button>
       <small className="muted auth-foot">You sign one transaction in {a.walletName ?? "your wallet"}.</small>

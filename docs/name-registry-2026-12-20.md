@@ -62,6 +62,11 @@ PASS  registry.owner_of(old name) = B's treasury
 sponsor XLM after 9909.6552131; spent in this run 5.6534 XLM
 ```
 
+## Browser (Playwright, `pnpm test:web`, throwaway test wallet, real backend + registry)
+- `names.spec.ts` T-NAME-15 passed: Register shows "Name already taken" for ` BREW   & co. ` (legacy claim) and disables the button, "Available" for a free name; the Settings rename dialog treats the shop's own name (any capitalisation) as fine, refuses `pt  mencari CINTA sejati`, enables the button for a free name.
+- `create.spec.ts` (T-WEB-12) passed with the new wasm: a real treasury `CCXQUUTHZJYBTBZ5HQYHQU4QQLBLXAOQRX4R7QIBOCAFVWPQSOBN3SSB`, deploy tx `6df109ae92700eca9580b5e79c5051ea46f5ef7484edd29c16b318b085dfe6e7` (name claimed in the registry by the constructor).
+- Full run with create: 29 passed, 1 failed (my spec first used the wallet that had just created a shop, fixed to the no-shop wallet); rerun with `--no-create`: 28 passed, 2 skipped (the create specs).
+
 ## Fees actually charged (sponsor)
 | Tx | Fee |
 |---|---|
@@ -73,10 +78,10 @@ sponsor XLM after 9909.6552131; spent in this run 5.6534 XLM
 | later treasury deploys | 0.33 XLM each |
 | funding of 3 throwaway wallets | 2.5 XLM each (7.5 XLM, left in those wallets) |
 
-Sponsor balance 9973.46 → 9909.66 XLM: **about 63.8 XLM used in total**.
+Sponsor balance 9973.46 → 9906.82 XLM: **about 66.6 XLM used in total** (incl. 10 XLM funding of 4 throwaway wallets and the Playwright create).
 
 ## Not proven
-- A browser run of the new name check (Register / rename dialog) against the real backend; only typecheck + lint + unit tests cover the web part.
+- A real wallet (Freighter) / Privy login in a browser with the new screens: Playwright used the test wallet. The signed `set_name` of a rename in the UI was not run in a browser (the e2e script signs it with a throwaway key).
 - `registry.extend` is never called by the app: a name's storage entries expire if nothing writes to them for ~30 days (TTL is bumped on claim / rename only). A keeper/operator job to call `extend` is not built.
 - Legacy treasuries renaming through the old wasm do not update the registry (spec 7.12).
 - The `name_taken` race handling is covered by unit tests with a fake network, not by a real two-wallet race.

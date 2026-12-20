@@ -761,6 +761,29 @@
       "registry": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
       "note": "Unique-name e2e run 2, wallet B (took the name A freed by renaming); docs/name-registry-2026-12-20.md",
       "status": "e2e"
+    },
+    {
+      "treasury_id": "CCXQUUTHZJYBTBZ5HQYHQU4QQLBLXAOQRX4R7QIBOCAFVWPQSOBN3SSB",
+      "deploy_tx": "6df109ae92700eca9580b5e79c5051ea46f5ef7484edd29c16b318b085dfe6e7",
+      "start_ledger": 6348892,
+      "owner": "GDQ4WQ6Q2BKHE3YV6KSOQN3VVN64WBSUPOZFTCG5XJOBK2BHG5WBL3ST",
+      "usdc": "CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU",
+      "vault": "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN",
+      "params": {
+        "target_op": "5000000000",
+        "refill_below": "2500000000",
+        "sweep_above": "7500000000",
+        "min_action": "100000000",
+        "max_in_vault": "0"
+      },
+      "preset": "balanced",
+      "weekly_outflow_usdc": "500",
+      "deployed_at": "2026-12-20T12:01:56.000Z",
+      "wasm_hash": "180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a",
+      "name": "Playwright Warung 096527",
+      "registry": "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB",
+      "note": "Created by the Playwright create spec (T-WEB-12, pnpm test:web) through the sponsor with the registry wasm",
+      "status": "e2e"
     }
   ],
   "spike_gate_contract": "CA75GOLIE4Q7UHQNOY65PGAIZYHUF2C7MT47CHHB3NO5YQ7NRNJJLGS2 (G2/G3 spike only; not product)",

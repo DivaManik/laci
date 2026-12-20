@@ -681,6 +681,7 @@ Header: menu dompet (Copy address / Switch account / Disconnect), toast. Switch 
 | T-WEB-05 | Refund | penerima menerima selisih, invoice punya event refund |
 | T-WEB-06 | Link stellar.expert tiap aksi | membuka tx yang benar |
 | T-WEB-07 | Tampilan HP (lebar 375px) halaman `/pay` | dapat dipakai |
+| T-NAME-15 | Cek nama di Register dan dialog ganti nama (`apps/web/e2e/names.spec.ts`, registry testnet nyata, hanya baca) | nama terpakai → "Name already taken" + tombol nonaktif; nama bebas → "Available"; nama sendiri tak pernah bentrok |
 | T-WEB-08 | Login dompet (penyedia uji E2E): dompet bertoko → dashboard; dompet tanpa toko → register; sesi bertahan setelah reload; Disconnect → `/login` | lulus (Playwright) |
 | T-WEB-09 | Rute privat tanpa sesi → `/login`; `/pay/:id` tetap terbuka tanpa login | lulus |
 | T-WEB-10 | Build produksi tanpa `NEXT_PUBLIC_E2E_WALLET` tidak memuat penyedia uji | lulus (runner `pnpm test:web` membangun dua kali: build tanpa bendera dipindai bersih, build berbendera harus mengandung penanda = kontrol positif; plus tes vitest `wallet.test.ts`) |

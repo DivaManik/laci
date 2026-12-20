@@ -7,7 +7,10 @@
 
 ## Commands
 ```
-cargo test -p treasury                         # T-C-01..T-C-25 (27 tests, mock-vault 🧪 unit tests only)
+cargo test -p treasury -p registry --release   # T-C-01..25 + T-NAME-01..08 (35) and T-REG-01..14 (14); mock-vault 🧪 unit tests only; --release because debug link fails here
+# on this machine build outside the workspace (disk): CARGO_TARGET_DIR=E:/Hackaton/cargo-target-<name>
+pnpm tsx scripts/deploy.ts --force               # now deploys with SPONSOR_SECRET (= registry admin) and REGISTRY_ID; the default name is unique per call
+pnpm tsx scripts/e2e-name-registry.ts          # real testnet: unique names (needs SPONSOR_SECRET + REGISTRY_ID, spends ~6 XLM + the first-deploy rent)
 stellar contract build --package treasury
 pnpm test                                      # vitest: shared + backend + web lib (105 tests)
 pnpm tsx scripts/deploy.ts --force             # new treasury (Seimbang W=500) -> docs/deployments.testnet.json

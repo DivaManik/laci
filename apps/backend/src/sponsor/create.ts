@@ -142,9 +142,11 @@ export class TreasuryCreator {
       const min = xlmToStroops(cfg.SPONSOR_MIN_BALANCE_XLM);
       const r = await this.serial(async () => {
         if ((await net.sponsorBalance()) < min) throw new CreateError("sponsor_low_balance", 503, "the testnet sponsor is out of funds");
-        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name, registry: cfg.REGISTRY_ID! }).catch((e) => {
-          // lost a race: somebody took the name between our check and the deploy simulation (nothing was sent, no fee spent)
+        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name, registry: cfg.REGISTRY_ID! }).catch(async (e) => {
+          // Lost a race? Somebody may have taken the name between our check and the deploy simulation. The RPC only says "Error(Context, InvalidAction)" for a failed
+          // constructor (the contract error #10 is hidden in diagnostic events), so ask again: if the name is taken now, that is the reason (nothing was sent, no fee spent).
           if (/Error\(Contract, #10\)/.test(String(e?.message ?? e))) throw new CreateError("name_taken", 409, "another shop already uses this name");
+          await this.assertNameFree(name, predicted).catch((ce) => { if (ce instanceof CreateError && ce.code === "name_taken") throw ce; });
           throw e;
         });
       });

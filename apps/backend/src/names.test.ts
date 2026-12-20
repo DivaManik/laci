@@ -140,6 +140,13 @@ describe("T-NAME-13 create refuses a duplicate name before the sponsor spends an
     await expect(s.creator.run(s.kp.publicKey(), { name: "Fresh Name" })).rejects.toMatchObject({ code: "name_taken", status: 409 });
     s.net.deployError = new Error("rpc timeout"); await expect(s.creator.run(s.kp.publicKey(), { name: "Fresh Name" })).rejects.toThrow(/rpc timeout/);
   });
+  it("race, as the real RPC reports it (only a generic 'Error(Context, InvalidAction)'): the name is re-checked; taken now -> 409 name_taken, still free -> the original error", async () => {
+    let calls = 0; const s = creatorFor(async () => (++calls === 1 ? null : OTHER)); // free at the pre-check, claimed by somebody else before the deploy fails
+    s.net.deployError = new Error("HostError: Error(Context, InvalidAction)");
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Fresh Name" })).rejects.toMatchObject({ code: "name_taken", status: 409 });
+    const f = creatorFor(async () => null); f.net.deployError = new Error("HostError: Error(Context, InvalidAction)");
+    await expect(f.creator.run(f.kp.publicKey(), { name: "Fresh Name" })).rejects.toThrow(/InvalidAction/);
+  });
   it("a retry after a half-done deploy: the registry says the name is held by THIS wallet's own treasury -> allowed", async () => {
     const s = creatorFor(); const own = s.net.predictId(s.kp.publicKey());
     const c2 = new TreasuryCreator({ db: s.db, cfg: s.cfg, net: s.net, now: () => T0, names: new NameChecker({ db: s.db, holder: async () => own }) });

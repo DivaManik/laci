@@ -9,6 +9,9 @@ import { HttpEventsRpc } from "./indexer/rpc.js";
 import { IndexerSet } from "./indexer/poller.js";
 import { StateRefresher } from "./indexer/state.js";
 import { RpcChain } from "./chain.js";
+import { createPrivyAuth } from "./api/privy.js";
+import { StellarCreateNet } from "./sponsor/net.js";
+import { TreasuryCreator } from "./sponsor/create.js";
 import { buildApp } from "./api/routes.js";
 import { Keeper } from "./keeper/loop.js";
 import { Address, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
@@ -30,6 +33,10 @@ const keeper = cfg.KEEPER_SECRET ? new Keeper(db, chain, Keypair.fromSecret(cfg.
 keeper?.start();
 const demoKp = cfg.DEMO_PAY_ENABLED === "1" && cfg.DEMO_PAYER_SECRET ? Keypair.fromSecret(cfg.DEMO_PAYER_SECRET) : null;
 const demoPay = demoKp ? async (inv: { w_address: string; amount: bigint }) => { const r = await chain.invokeSigned(demoKp, cfg.USDC_SAC, "transfer", [new Address(demoKp.publicKey()).toScVal(), Address.fromString(inv.w_address).toScVal(), nativeToScVal(inv.amount, { type: "i128" })]); return { hash: r.hash }; } : undefined;
-const app = await buildApp({ db, cfg, chain, now, demoPay, state, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0 }) });
+// Privy login + testnet sponsor: each is off (503) unless its secrets are in the env. The app secret / sponsor key stay in this process.
+const privy = cfg.PRIVY_APP_ID && cfg.PRIVY_APP_SECRET ? createPrivyAuth({ appId: cfg.PRIVY_APP_ID, appSecret: cfg.PRIVY_APP_SECRET }) : undefined;
+const net = cfg.SPONSOR_SECRET ? new StellarCreateNet({ sponsorSecret: cfg.SPONSOR_SECRET, passphrase: cfg.NETWORK_PASSPHRASE, horizonUrl: cfg.HORIZON_URL, rpcUrl: cfg.RPC_URL, wasmHash: cfg.TREASURY_WASM_HASH, usdcSac: cfg.USDC_SAC, chain }) : null;
+const creator = new TreasuryCreator({ db, cfg, net, now, onRegistered: async (m) => { await state.refresh(m); } }); // the IndexerSet picks the new shop up on its next tick
+const app = await buildApp({ db, cfg, chain, now, demoPay, state, privy, creator, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0 }) });
 await app.listen({ port: cfg.PORT, host: "0.0.0.0" });
 console.log(`laci backend on :${cfg.PORT} treasury=${cfg.TREASURY_ID} startLedger=${cfg.INDEXER_START_LEDGER}`);

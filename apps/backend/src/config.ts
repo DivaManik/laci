@@ -35,6 +35,22 @@ const Env = z.object({
   STATE_REFRESH_SEC: z.coerce.number().int().positive().default(300),
   /** /treasury and /yield read the DB cache while it is younger than this; older -> read the chain. */
   TREASURY_CACHE_MAX_AGE_SEC: z.coerce.number().int().positive().default(120),
+  /** Privy login (spec 8.6.2). Both unset = /auth/privy answers 503 and only wallet-signature login works. App secret: backend only, never sent to the web. */
+  PRIVY_APP_ID: opt(z.string().min(5)),
+  PRIVY_APP_SECRET: opt(z.string().min(10)),
+  /** Testnet sponsor (spec 8.6.3): funds new wallets and deploys their treasury. Unset = POST /treasury/create answers 503. */
+  SPONSOR_SECRET: opt(z.string().regex(/^S[A-Z2-7]{55}$/)),
+  /** XLM given to a new wallet (account reserve + USDC trustline reserve + a few fees). */
+  SPONSOR_FUND_XLM: z.string().regex(/^\d{1,6}(\.\d{1,7})?$/).default("2.5"),
+  /** Most XLM the sponsor gives away in any rolling 24 h. */
+  SPONSOR_DAILY_LIMIT_XLM: z.string().regex(/^\d{1,9}(\.\d{1,7})?$/).default("50"),
+  /** Refuse to sponsor while the sponsor account holds less than this. */
+  SPONSOR_MIN_BALANCE_XLM: z.string().regex(/^\d{1,9}(\.\d{1,7})?$/).default("20"),
+  /** Max POST /treasury/create calls per wallet per minute. */
+  CREATE_RATE_PER_MIN: z.coerce.number().int().positive().default(10),
+  /** Treasury wasm already uploaded to testnet (hash only; the sponsor never uploads). */
+  TREASURY_WASM_HASH: z.string().regex(/^[0-9a-f]{64}$/).default("78806f14a13e4bcea5f7f4613faaa908da8a13556234b57d7cdd182c36bc0495"),
+  HORIZON_URL: z.string().url().default("https://horizon-testnet.stellar.org"),
 });
 export type Config = z.infer<typeof Env>;
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => Env.parse(env);

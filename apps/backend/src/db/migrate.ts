@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 export type Db = Database.Database;
 
 /** Bump when schema.sql changes; add a step to `steps`. Stored in PRAGMA user_version. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const schemaSql = () => readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
 
 /** v0 (schema of D5-D10: no merchant_id outside invoices, cursors keyed by name) -> v1. See spec 8.1. */
@@ -47,7 +47,8 @@ export function migrate(db: Db, now = Math.floor(Date.now() / 1000)) {
   try {
     db.transaction(() => {
       if (fresh) db.exec(schemaSql());
-      else v0toV1(db, now);
+      else if (version === 0) v0toV1(db, now);
+      else db.exec(schemaSql()); // v1 -> v2: only adds tables/indexes (IF NOT EXISTS), existing rows untouched
       const bad = db.pragma("foreign_key_check") as unknown[];
       if (bad.length) throw new Error("migration left foreign key violations: " + JSON.stringify(bad.slice(0, 3)));
       db.pragma(`user_version = ${SCHEMA_VERSION}`);

@@ -43,3 +43,6 @@ CREATE TABLE IF NOT EXISTS vault_snapshots(id INTEGER PRIMARY KEY, merchant_id I
   ts INTEGER NOT NULL, ledger INTEGER NOT NULL, vault_shares TEXT NOT NULL, vault_value TEXT NOT NULL, op TEXT NOT NULL,
   UNIQUE(merchant_id, ledger));
 CREATE INDEX IF NOT EXISTS snapshots_merchant_ts ON vault_snapshots(merchant_id, ts);
+-- Testnet sponsor ledger (v2): every XLM the sponsor account gave to a new wallet. Used for the daily funding cap (SPONSOR_DAILY_LIMIT_XLM).
+CREATE TABLE IF NOT EXISTS sponsor_grants(id INTEGER PRIMARY KEY, owner_pk TEXT NOT NULL, stroops TEXT NOT NULL, ts INTEGER NOT NULL, tx_hash TEXT);
+CREATE INDEX IF NOT EXISTS sponsor_grants_ts ON sponsor_grants(ts);

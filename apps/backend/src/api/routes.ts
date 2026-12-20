@@ -2,8 +2,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cors from "@fastify/cors";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { Address, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { formatUsdc, parseUsdc, presetParams, validateParams, type Params, type PresetName } from "@laci/shared";
+import { Address, StrKey, nativeToScVal } from "@stellar/stellar-sdk";
+import { formatUsdc, paramsToScVal, parseUsdc, presetParams, validateParams, type Params, type PresetName } from "@laci/shared";
 import type { Db } from "../db/migrate.js";
 import * as repo from "../db/repo.js";
 import type { Chain } from "../chain.js";
@@ -12,6 +12,8 @@ import { apiKeyMatches } from "./auth.js";
 import { COOKIE, NonceStore, clearCookie, nonceOf, parseCookies, readSession, setCookie, signSession, verifyMessageSignature } from "./session.js";
 import { StateRefresher } from "../indexer/state.js";
 import { apyEstimate, earnedSeries, flowsOf, putIn } from "../yield.js";
+import type { PrivyAuth } from "./privy.js";
+import { CreateError, type TreasuryCreator } from "../sponsor/create.js";
 
 export interface Deps {
   db: Db; cfg: Config; chain: Chain; now: () => number;
@@ -23,6 +25,10 @@ export interface Deps {
   state?: StateRefresher;
   /** Wallet-login nonces (spec 8.6.2). Defaults to a fresh in-memory store. */
   nonces?: NonceStore;
+  /** Privy login (spec 8.6.2). Absent = POST /auth/privy answers 503. */
+  privy?: PrivyAuth;
+  /** Testnet sponsor + deploy (spec 8.6.3). Absent = POST /treasury/create answers 503. */
+  creator?: TreasuryCreator;
 }
 
 declare module "fastify" {
@@ -36,11 +42,7 @@ declare module "fastify" {
 
 const u64 = (n: number | bigint) => nativeToScVal(BigInt(n), { type: "u64" });
 const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
-/** Params struct -> ScMap with symbol keys in alphabetical order (soroban contracttype struct encoding). */
-export function paramsToScVal(p: Params): xdr.ScVal {
-  const entries: [string, bigint][] = [["max_in_vault", p.max_in_vault], ["min_action", p.min_action], ["refill_below", p.refill_below], ["sweep_above", p.sweep_above], ["target_op", p.target_op]];
-  return xdr.ScVal.scvMap(entries.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: i128(v) })));
-}
+export { paramsToScVal };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
 
 const CreateInvoice = z.object({
@@ -125,6 +127,28 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     if (originOf(req) !== rec.origin) return fail("origin_mismatch");
     if (b.data.message !== rec.message) return fail("message_mismatch");
     if (!verifyMessageSignature(b.data.address, b.data.message, b.data.signature)) return fail("bad_signature");
+    reply.header("set-cookie", setCookie(signSession(d.cfg.SESSION_SECRET, b.data.address, d.now(), d.cfg.SESSION_TTL_SEC), d.cfg.SESSION_TTL_SEC, secure));
+    return meView(b.data.address);
+  });
+  /**
+   * Privy login: the browser sends the Privy access token and the G address of its Stellar wallet. The token is verified against the app's JWKS and the address
+   * must be one of the Stellar wallets the Privy API lists for that user (read with the app secret). Nothing the browser says about the address is trusted.
+   */
+  const privyHits = new Map<string, number[]>();
+  app.post("/auth/privy", async (req, reply) => {
+    if (!d.privy) return reply.code(503).send({ error: "privy_disabled" });
+    const b = z.object({ access_token: z.string().min(20).max(4000), address: z.string() }).safeParse(req.body);
+    if (!b.success || !StrKey.isValidEd25519PublicKey(b.data.address)) return reply.code(400).send({ error: "bad_request" });
+    if (!originOf(req)) return reply.code(403).send({ error: "origin_not_allowed" });
+    const t = d.now(); const recent = (privyHits.get(req.ip) ?? []).filter((x) => x > t - 60);
+    if (recent.length >= 30) return reply.code(429).send({ error: "rate_limited" });
+    recent.push(t); privyHits.set(req.ip, recent); if (privyHits.size > 10_000) privyHits.clear();
+    const fail = (reason: string, code = 401) => reply.code(code).send({ error: "signin_failed", reason });
+    let userId: string;
+    try { userId = (await d.privy.verify(b.data.access_token)).userId; } catch { return fail("invalid_token"); }
+    let wallets: string[];
+    try { wallets = await d.privy.stellarWallets(userId); } catch { return fail("privy_unreachable", 502); }
+    if (!wallets.includes(b.data.address)) return fail("address_not_owned");
     reply.header("set-cookie", setCookie(signSession(d.cfg.SESSION_SECRET, b.data.address, d.now(), d.cfg.SESSION_TTL_SEC), d.cfg.SESSION_TTL_SEC, secure));
     return meView(b.data.address);
   });
@@ -227,6 +251,21 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
         as_of_ledger: st?.row.ledger ?? null, cached: st?.cached ?? null, stale: st?.stale ?? null,
         series: earnedSeries(snaps, actions), apy_estimate: apyEstimate(snaps),
       };
+    });
+
+    /** Create the caller's treasury (testnet sponsor, spec 8.6.3). Needs a wallet session but NOT a shop yet. Idempotent: repeat it until status is "done". */
+    priv.post("/treasury/create", async (req, reply) => {
+      if (req.auth!.legacy || !req.auth!.address) return reply.code(403).send({ error: "wallet_session_required" });
+      if (!d.creator) return reply.code(503).send({ error: "sponsor_disabled" });
+      const b = z.object({ name: z.string().max(200), preset: z.enum(["conservative", "balanced", "aggressive"]).optional(), weekly_outflow: z.string().optional(), signed_xdr: z.string().min(10).max(20000).optional() }).safeParse(req.body);
+      if (!b.success) return reply.code(400).send({ error: "bad_request", detail: b.error.issues });
+      try {
+        const r = await d.creator.run(req.auth!.address, b.data);
+        return r.status === "done" ? { status: "done", steps: r.steps, shop: shopView(r.merchant), deploy_tx: r.deploy_tx, fund_tx: r.fund_tx } : r;
+      } catch (e) {
+        if (e instanceof CreateError) return reply.code(e.status).send({ error: e.code, detail: e.detail });
+        throw e;
+      }
     });
 
     priv.post("/treasury/params", S, async (req, reply) => {

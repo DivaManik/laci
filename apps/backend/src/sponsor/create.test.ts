@@ -1,0 +1,218 @@
+// T-CREATE-01..10: the sponsor create flow against a fake network (rules, idempotency, limits). The real testnet run is scripts/e2e-privy-create.ts.
+import { describe, expect, it } from "vitest";
+import { Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, Account } from "@stellar/stellar-sdk";
+import { predictContractId, treasurySalt, type Params } from "@laci/shared";
+import { CreateError, TreasuryCreator, checkTrustlineTx, cleanName } from "./create.js";
+import { xlmToStroops, type AccountInfo, type CreateNet, type DeployResult, type OnChainTreasury, type UsdcAsset } from "./net.js";
+import { buildApp } from "../api/routes.js";
+import { COOKIE, signSession } from "../api/session.js";
+import * as repo from "../db/repo.js";
+import { openDb } from "../db/migrate.js";
+import { FakeChain, T0, testCfg } from "../testkit.js";
+
+const PASS = "Test SDF Network ; September 2015";
+const USDC: UsdcAsset = { code: "USDC", issuer: Keypair.random().publicKey() };
+const SPONSOR = Keypair.random();
+
+class FakeNet implements CreateNet {
+  sponsorAddress = SPONSOR.publicKey();
+  accounts = new Map<string, { xlm: bigint; trust: boolean }>();
+  deployed = new Map<string, { owner: string; name: string; ledger: number }>();
+  balance = xlmToStroops("1000");
+  log: string[] = []; deploys: { owner: string; params: Params; name: string }[] = [];
+  failDeployOnce = false; failSubmitOnce = false; submits = 0;
+  async sponsorBalance() { return this.balance; }
+  async usdcAsset() { return USDC; }
+  async account(a: string): Promise<AccountInfo | null> { const x = this.accounts.get(a); return x ? { xlm: x.xlm, hasUsdcTrust: x.trust } : null; }
+  async fundAccount(dest: string, s: bigint) { this.log.push("fund"); this.balance -= s; this.accounts.set(dest, { xlm: s, trust: false }); return { hash: "a".repeat(64) }; }
+  async trustlineXdr(a: string) { this.log.push("trustline-xdr"); return new TransactionBuilder(new Account(a, "1"), { fee: BASE_FEE, networkPassphrase: PASS }).addOperation(Operation.changeTrust({ asset: new Asset(USDC.code, USDC.issuer) })).setTimeout(600).build().toXDR(); }
+  async submitClassic(x: string) {
+    this.submits++; if (this.failSubmitOnce) { this.failSubmitOnce = false; throw new Error("tx_bad_seq"); }
+    const tx = TransactionBuilder.fromXDR(x, PASS) as any; const a = this.accounts.get(tx.source)!; a.trust = true; this.log.push("trust-submit"); return { hash: "b".repeat(64) };
+  }
+  predictId(owner: string) { return predictContractId(this.sponsorAddress, treasurySalt(owner), PASS); }
+  async treasuryAt(id: string): Promise<OnChainTreasury | null> { return this.deployed.get(id) ?? null; }
+  async deploy(a: { owner: string; params: Params; name: string }): Promise<DeployResult> {
+    if (this.failDeployOnce) { this.failDeployOnce = false; throw new Error("rpc timeout"); }
+    this.log.push("deploy"); this.deploys.push(a); const id = this.predictId(a.owner);
+    this.deployed.set(id, { owner: a.owner, name: a.name, ledger: 777 }); return { contractId: id, hash: "c".repeat(64), ledger: 777 };
+  }
+  async latestLedger() { return 9999; }
+}
+
+const signTrust = (xdrB64: string, kp: Keypair) => { const t = TransactionBuilder.fromXDR(xdrB64, PASS); t.sign(kp); return t.toXDR(); };
+function setup(over: Partial<ReturnType<typeof testCfg>> = {}, net: FakeNet | null = new FakeNet()) {
+  const db = openDb(":memory:"); let now = T0; const refreshed: string[] = [];
+  const cfg = testCfg(over);
+  const creator = new TreasuryCreator({ db, cfg, net, now: () => now, onRegistered: (m) => { refreshed.push(m.treasury_id); } });
+  return { db, net: net!, creator, cfg, refreshed, setNow: (n: number) => (now = n), kp: Keypair.random() };
+}
+/** Run to completion the way the web does: first call (needs signature) -> sign -> second call. */
+async function full(s: ReturnType<typeof setup>, kp: Keypair, name = "Warung Sari") {
+  const a = await s.creator.run(kp.publicKey(), { name });
+  if (a.status !== "needs_signature") return a;
+  return s.creator.run(kp.publicKey(), { name, signed_xdr: signTrust(a.xdr, kp) });
+}
+
+describe("T-CREATE-01 happy path", () => {
+  it("new wallet: fund -> (user signs trustline) -> deploy -> register; steps in order; owner = the wallet; name/params from the request", async () => {
+    const s = setup(); const first = await s.creator.run(s.kp.publicKey(), { name: "  Warung   Sari " });
+    expect(first.status).toBe("needs_signature");
+    expect(s.net.log).toEqual(["fund", "trustline-xdr"]);
+    const r = await s.creator.run(s.kp.publicKey(), { name: "Warung Sari", signed_xdr: signTrust((first as any).xdr, s.kp) });
+    expect(r.status).toBe("done"); expect(s.net.log).toEqual(["fund", "trustline-xdr", "trust-submit", "deploy"]);
+    const m = (r as any).merchant as repo.Merchant;
+    expect(m.owner_pk).toBe(s.kp.publicKey()); expect(m.name).toBe("Warung Sari"); expect(m.treasury_id).toBe(s.net.predictId(s.kp.publicKey()));
+    expect(m.start_ledger).toBe(777); expect(m.preset).toBe("balanced"); expect(m.weekly_outflow).toBe("500");
+    expect(s.net.deploys[0].name).toBe("Warung Sari"); expect(s.net.deploys[0].params.target_op).toBe(5_000_000_000n);
+    expect(repo.getActiveMerchantByOwner(s.db, s.kp.publicKey())?.id).toBe(m.id); expect(s.refreshed).toEqual([m.treasury_id]);
+  });
+  it("the registered shop is picked up by IndexerSet.sync() without a restart", async () => {
+    const s = setup(); await full(s, s.kp);
+    const { IndexerSet } = await import("../indexer/poller.js"); const set = new IndexerSet(s.db, { getEvents: async () => ({ events: [], cursor: null, latestLedger: 1 }), getLatestLedger: async () => 1 } as any, { usdc: "C", defaultStartLedger: 1 });
+    expect([...set.sync().keys()].length).toBe(1);
+  });
+  it("preset and weekly outflow are honoured", async () => {
+    const s = setup(); const a = await s.creator.run(s.kp.publicKey(), { name: "AB", preset: "aggressive", weekly_outflow: "1000" });
+    await s.creator.run(s.kp.publicKey(), { name: "AB", preset: "aggressive", weekly_outflow: "1000", signed_xdr: signTrust((a as any).xdr, s.kp) });
+    expect(s.net.deploys[0].params.target_op).toBe(5_000_000_000n); expect(repo.getActiveMerchantByOwner(s.db, s.kp.publicKey())?.preset).toBe("aggressive");
+  });
+});
+
+describe("T-CREATE-02 idempotency / resume", () => {
+  it("a second create for a wallet that already has a shop returns it and touches nothing", async () => {
+    const s = setup(); const first = await full(s, s.kp); const n = s.net.log.length;
+    const again = await s.creator.run(s.kp.publicKey(), { name: "Something else" });
+    expect(again.status).toBe("done"); expect((again as any).merchant.id).toBe((first as any).merchant.id); expect(s.net.log.length).toBe(n);
+  });
+  it("account already exists (user funded it): no funding, no grant recorded", async () => {
+    const s = setup(); s.net.accounts.set(s.kp.publicKey(), { xlm: xlmToStroops("5"), trust: false });
+    await full(s, s.kp); expect(s.net.log).not.toContain("fund"); expect(repo.sponsorGrantedSince(s.db, 0)).toBe(0n);
+  });
+  it("trustline already there: no signature asked, goes straight to deploy", async () => {
+    const s = setup(); s.net.accounts.set(s.kp.publicKey(), { xlm: xlmToStroops("5"), trust: true });
+    const r = await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" }); expect(r.status).toBe("done"); expect(s.net.log).toEqual(["deploy"]);
+  });
+  it("deploy fails after funding + trustline -> error; the repeat does NOT fund or sign again, it only deploys", async () => {
+    const s = setup(); const a = (await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })) as any; s.net.failDeployOnce = true;
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari", signed_xdr: signTrust(a.xdr, s.kp) })).rejects.toThrow(/rpc timeout/);
+    expect(repo.getActiveMerchantByOwner(s.db, s.kp.publicKey())).toBeUndefined();
+    const r = await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" });
+    expect(r.status).toBe("done"); expect(s.net.log.filter((x) => x === "fund").length).toBe(1); expect(s.net.log.filter((x) => x === "deploy").length).toBe(1);
+  });
+  it("treasury deployed but DB write lost -> the repeat adopts the on-chain treasury (name from chain), never deploys a second one", async () => {
+    const s = setup(); s.net.deployed.set(s.net.predictId(s.kp.publicKey()), { owner: s.kp.publicKey(), name: "On Chain Name", ledger: 555 });
+    const r = (await s.creator.run(s.kp.publicKey(), { name: "Typed Again" })) as any;
+    expect(r.status).toBe("done"); expect(r.merchant.name).toBe("On Chain Name"); expect(r.merchant.start_ledger).toBe(555); expect(s.net.log).toEqual([]);
+  });
+  it("a contract at the predicted id owned by someone else is refused (409)", async () => {
+    const s = setup(); s.net.deployed.set(s.net.predictId(s.kp.publicKey()), { owner: Keypair.random().publicKey(), name: "X", ledger: 1 });
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).rejects.toMatchObject({ code: "treasury_owner_mismatch", status: 409 });
+  });
+  it("the salt is unique per wallet and stable for one wallet", () => {
+    const a = Keypair.random().publicKey(), b = Keypair.random().publicKey();
+    expect(treasurySalt(a).equals(treasurySalt(a))).toBe(true); expect(treasurySalt(a).equals(treasurySalt(b))).toBe(false); expect(treasurySalt(a).length).toBe(32);
+    expect(predictContractId(SPONSOR.publicKey(), treasurySalt(a), PASS)).not.toBe(predictContractId(SPONSOR.publicKey(), treasurySalt(b), PASS));
+  });
+  it("two simultaneous creates for one wallet: the second gets 409 in_progress", async () => {
+    const s = setup(); const p1 = s.creator.run(s.kp.publicKey(), { name: "Warung Sari" });
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).rejects.toMatchObject({ code: "in_progress", status: 409 }); await p1;
+  });
+});
+
+describe("T-CREATE-03 sponsor limits", () => {
+  it("daily cap: the funding that would pass SPONSOR_DAILY_LIMIT_XLM is refused (429) and nothing is sent; a day later it works", async () => {
+    const s = setup({ SPONSOR_DAILY_LIMIT_XLM: "5", SPONSOR_FUND_XLM: "2.5" });
+    await s.creator.run(Keypair.random().publicKey(), { name: "Shop One" }); await s.creator.run(Keypair.random().publicKey(), { name: "Shop Two" }); // 2 x 2.5 = 5, exactly at the cap
+    const k3 = Keypair.random(); const before = s.net.log.length;
+    await expect(s.creator.run(k3.publicKey(), { name: "Shop Three" })).rejects.toMatchObject({ code: "sponsor_daily_limit", status: 429 });
+    expect(s.net.log.length).toBe(before); expect(repo.sponsorGrantedSince(s.db, 0)).toBe(xlmToStroops("5"));
+    s.setNow(T0 + 86_401); expect((await s.creator.run(k3.publicKey(), { name: "Shop Three" })).status).toBe("needs_signature");
+  });
+  it("low sponsor balance: refuses (503) before funding", async () => {
+    const s = setup({ SPONSOR_MIN_BALANCE_XLM: "20" }); s.net.balance = xlmToStroops("21");
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).rejects.toMatchObject({ code: "sponsor_low_balance", status: 503 }); expect(s.net.log).toEqual([]);
+  });
+  it("rate limit per wallet: the 11th call within a minute is 429; fine again after it", async () => {
+    const s = setup({ CREATE_RATE_PER_MIN: 10 }); s.net.accounts.set(s.kp.publicKey(), { xlm: xlmToStroops("5"), trust: false });
+    for (let i = 0; i < 10; i++) await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" }); // each returns needs_signature
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).rejects.toMatchObject({ code: "rate_limited", status: 429 });
+    s.setNow(T0 + 61); expect((await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).status).toBe("needs_signature");
+  });
+  it("disabled sponsor (no SPONSOR_SECRET): 503, but a wallet that already has a shop still gets it", async () => {
+    const s = setup({}, null); await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).rejects.toMatchObject({ code: "sponsor_disabled", status: 503 });
+    repo.upsertMerchant(s.db, { name: "Old", owner_pk: s.kp.publicKey(), treasury_id: testCfg().TREASURY_ID, weekly_outflow: "500", preset: "balanced" });
+    expect((await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })).status).toBe("done");
+  });
+});
+
+describe("T-CREATE-04 input validation", () => {
+  it("name 2..50 after collapsing spaces; weekly outflow whole USDC > 0", async () => {
+    const s = setup(); const k = s.kp.publicKey();
+    for (const name of ["", " ", "A", "x".repeat(51)]) await expect(s.creator.run(k, { name })).rejects.toMatchObject({ code: "bad_name" });
+    for (const w of ["0", "-1", "1.5", "abc", ""]) await expect(s.creator.run(k, { name: "Warung Sari", weekly_outflow: w })).rejects.toMatchObject({ code: "bad_weekly_outflow" });
+    expect(cleanName("  Warung   Sari ")).toBe("Warung Sari"); expect(s.net.log).toEqual([]);
+  });
+});
+
+describe("T-CREATE-05 the signed trustline is checked before the sponsor submits it", () => {
+  const owner = Keypair.random(), other = Keypair.random();
+  const mk = (src: Keypair, ops: any[], sign: Keypair[] = [src], fee = BASE_FEE) => { const t = new TransactionBuilder(new Account(src.publicKey(), "1"), { fee, networkPassphrase: PASS }); ops.forEach((o) => t.addOperation(o)); const tx = t.setTimeout(600).build(); sign.forEach((k) => tx.sign(k)); return tx.toXDR(); };
+  const trust = Operation.changeTrust({ asset: new Asset(USDC.code, USDC.issuer) });
+  const bad = (x: string) => expect(() => checkTrustlineTx(x, owner.publicKey(), USDC, PASS)).toThrow(CreateError);
+  it("accepts exactly: USDC changeTrust, source = owner, signed by owner", () => { expect(checkTrustlineTx(mk(owner, [trust]), owner.publicKey(), USDC, PASS).source).toBe(owner.publicKey()); });
+  it("refuses: other source, unsigned, signed by someone else, wrong asset, removal (limit 0), extra operation, payment, huge fee, garbage", () => {
+    bad(mk(other, [trust])); bad(mk(owner, [trust], [])); bad(mk(owner, [trust], [other]));
+    bad(mk(owner, [Operation.changeTrust({ asset: new Asset("EVIL", USDC.issuer) })])); bad(mk(owner, [Operation.changeTrust({ asset: new Asset(USDC.code, other.publicKey()) })]));
+    bad(mk(owner, [Operation.changeTrust({ asset: new Asset(USDC.code, USDC.issuer), limit: "0" })]));
+    bad(mk(owner, [trust, Operation.payment({ destination: other.publicKey(), asset: Asset.native(), amount: "1" })]));
+    bad(mk(owner, [Operation.payment({ destination: other.publicKey(), asset: Asset.native(), amount: "1" })])); bad(mk(owner, [trust], [owner], "5000000")); bad("AAAA");
+    bad(mk(owner, [Operation.changeTrust({ asset: new Asset(USDC.code, USDC.issuer), source: other.publicKey() })]));
+  });
+  it("a trustline submit that errors but did land (double send) does not fail the flow; one that really failed does", async () => {
+    const s = setup(); const a = (await s.creator.run(s.kp.publicKey(), { name: "Warung Sari" })) as any;
+    s.net.failSubmitOnce = true; await expect(s.creator.run(s.kp.publicKey(), { name: "Warung Sari", signed_xdr: signTrust(a.xdr, s.kp) })).rejects.toMatchObject({ code: "trustline_failed", status: 502 });
+    expect((await s.creator.run(s.kp.publicKey(), { name: "Warung Sari", signed_xdr: signTrust(a.xdr, s.kp) })).status).toBe("done");
+  });
+});
+
+describe("T-CREATE-06 POST /treasury/create (HTTP)", () => {
+  async function http(net: FakeNet | null = new FakeNet()) {
+    const db = openDb(":memory:"); const cfg = testCfg(); const creator = new TreasuryCreator({ db, cfg, net, now: () => T0 });
+    const app = await buildApp({ db, cfg, chain: new FakeChain(), now: () => T0, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 1, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }), creator });
+    const kp = Keypair.random(); const cookie = `${COOKIE}=${signSession(cfg.SESSION_SECRET, kp.publicKey(), T0, 3600)}`;
+    return { app, kp, cookie, net, db };
+  }
+  it("needs a session (401); the legacy API key is refused (403)", async () => {
+    const { app } = await http();
+    expect((await app.inject({ method: "POST", url: "/treasury/create", payload: { name: "Warung Sari" } })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/treasury/create", headers: { "x-api-key": testCfg().MERCHANT_API_KEY! }, payload: { name: "Warung Sari" } })).statusCode).toBe(403);
+  });
+  it("a session without a shop gets the unsigned trustline, then the shop; the response never contains a secret", async () => {
+    const { app, kp, cookie } = await http();
+    const a = await app.inject({ method: "POST", url: "/treasury/create", headers: { cookie }, payload: { name: "Warung Sari" } });
+    expect(a.statusCode).toBe(200); expect(a.json().status).toBe("needs_signature"); expect(a.json().steps.map((x: any) => x.state)).toEqual(["done", "needs_signature", "todo", "todo"]);
+    const b = await app.inject({ method: "POST", url: "/treasury/create", headers: { cookie }, payload: { name: "Warung Sari", signed_xdr: signTrust(a.json().xdr, kp) } });
+    expect(b.statusCode).toBe(200); expect(b.json().status).toBe("done"); expect(b.json().shop.name).toBe("Warung Sari");
+    expect(JSON.stringify([a.json(), b.json()])).not.toMatch(/S[A-Z2-7]{55}/);
+    const me = await app.inject({ method: "GET", url: "/auth/me", headers: { cookie } }); expect(me.json().merchant.name).toBe("Warung Sari");
+  });
+  it("errors map to their status; bad body 400; disabled 503", async () => {
+    const { app, cookie } = await http();
+    expect((await app.inject({ method: "POST", url: "/treasury/create", headers: { cookie }, payload: { name: "A" } })).json()).toMatchObject({ error: "bad_name" });
+    expect((await app.inject({ method: "POST", url: "/treasury/create", headers: { cookie }, payload: {} })).statusCode).toBe(400);
+    const off = await http(null);
+    const db = openDb(":memory:"); const cfg = testCfg();
+    const app2 = await buildApp({ db, cfg, chain: new FakeChain(), now: () => T0, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 1, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }) });
+    expect((await app2.inject({ method: "POST", url: "/treasury/create", headers: { cookie: off.cookie }, payload: { name: "Warung Sari" } })).statusCode).toBe(503);
+  });
+});
+
+describe("T-CREATE-07 migration v1 -> v2 and shared helpers", () => {
+  it("sponsor_grants exists on a fresh DB and a v1 DB is upgraded in place", async () => {
+    const Database = (await import("better-sqlite3")).default; const { migrate, SCHEMA_VERSION } = await import("../db/migrate.js");
+    const fresh = openDb(":memory:"); expect(fresh.prepare("SELECT COUNT(*) c FROM sponsor_grants").get()).toEqual({ c: 0 });
+    const v1 = new Database(":memory:"); migrate(v1); v1.exec("DROP TABLE sponsor_grants"); v1.pragma("user_version = 1");
+    migrate(v1); expect(v1.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION); expect(v1.prepare("SELECT COUNT(*) c FROM sponsor_grants").get()).toEqual({ c: 0 });
+  });
+});

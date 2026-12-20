@@ -171,3 +171,12 @@ export function listSnapshots(db: Db, merchantId: number, opts: { sinceTs?: numb
 /** Treasury events that move money between treasury and vault, oldest first (input of the yield maths). */
 export const listFlowActions = (db: Db, merchantId: number) =>
   db.prepare("SELECT kind, amount, data_json, ledger FROM treasury_actions WHERE merchant_id=? AND kind IN ('swept','refilled','exit','withdraw','refund') ORDER BY ledger, event_id").all(merchantId) as { kind: string; amount: string | null; data_json: string; ledger: number }[];
+
+// ---- testnet sponsor ledger (v2) ----
+export function recordSponsorGrant(db: Db, g: { owner_pk: string; stroops: bigint; ts: number; tx_hash: string | null }) {
+  db.prepare("INSERT INTO sponsor_grants(owner_pk,stroops,ts,tx_hash) VALUES(?,?,?,?)").run(g.owner_pk, g.stroops.toString(), g.ts, g.tx_hash);
+}
+/** Stroops of XLM the sponsor gave away since `sinceTs` (rolling window). Summed as BigInt (money is never a float). */
+export function sponsorGrantedSince(db: Db, sinceTs: number): bigint {
+  return (db.prepare("SELECT stroops FROM sponsor_grants WHERE ts>?").all(sinceTs) as { stroops: string }[]).reduce((a, r) => a + BigInt(r.stroops), 0n);
+}

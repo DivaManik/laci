@@ -1,0 +1,144 @@
+// "Create your treasury" for a wallet that has no shop yet (spec 8.6.3). One idempotent call that does as many steps as it can:
+//   1 account   the sponsor creates the wallet's testnet account (skipped when it exists)
+//   2 trustline the USER signs changeTrust(USDC) (we return it unsigned; the next call carries the signed XDR; skipped when it exists)
+//   3 deploy    the sponsor deploys the treasury from the already-uploaded wasm (owner = the wallet; the constructor needs no owner signature)
+//   4 register  merchants row (+ the IndexerSet picks the new treasury up on its next tick, no restart)
+// Every step first looks at the chain / DB, so a call that died half way is simply repeated. The sponsor key never leaves this process.
+import { Keypair, Transaction, TransactionBuilder, Operation, Asset, StrKey } from "@stellar/stellar-sdk";
+import { paramsForPreset, validateParams, type PresetName } from "@laci/shared";
+import type { Db } from "../db/migrate.js";
+import * as repo from "../db/repo.js";
+import type { Config } from "../config.js";
+import { xlmToStroops, type CreateNet, type UsdcAsset } from "./net.js";
+
+export class CreateError extends Error {
+  constructor(public code: string, public status: number, public detail?: string) { super(detail ? `${code}: ${detail}` : code); }
+}
+
+export type StepId = "account" | "trustline" | "deploy" | "register";
+export interface Step { id: StepId; state: "done" | "todo" | "needs_signature" }
+export interface CreateInput { name: string; preset?: PresetName; weekly_outflow?: string; signed_xdr?: string }
+export type CreateResult =
+  | { status: "needs_signature"; step: "trustline"; xdr: string; steps: Step[] }
+  | { status: "done"; steps: Step[]; merchant: repo.Merchant; deploy_tx: string | null; fund_tx: string | null };
+
+const MIN_TRUST_RESERVE = 15_000_000n; // 1.5 XLM: base reserve x (2 + 1 trustline)
+
+export const cleanName = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** The signed trustline the user sends back must be exactly "add USDC trust for MY account", signed by me, and nothing else. */
+export function checkTrustlineTx(signedXdr: string, owner: string, usdc: UsdcAsset, passphrase: string): Transaction {
+  let tx: Transaction;
+  try {
+    const t = TransactionBuilder.fromXDR(signedXdr, passphrase);
+    if (!(t instanceof Transaction) || "innerTransaction" in t) throw new Error("fee bump");
+    tx = t;
+  } catch { throw new CreateError("bad_trustline_tx", 400, "not a transaction for this network"); }
+  if (tx.source !== owner) throw new CreateError("bad_trustline_tx", 400, "the source account is not your wallet");
+  if (tx.operations.length !== 1) throw new CreateError("bad_trustline_tx", 400, "must contain exactly one operation");
+  const op = tx.operations[0] as Operation.ChangeTrust;
+  if (op.type !== "changeTrust" || op.source !== undefined && op.source !== owner) throw new CreateError("bad_trustline_tx", 400, "must be a change-trust operation on your own account");
+  const a = op.line as Asset;
+  if (!("code" in a) || a.code !== usdc.code || a.issuer !== usdc.issuer) throw new CreateError("bad_trustline_tx", 400, "wrong asset");
+  if (op.limit === "0.0000000") throw new CreateError("bad_trustline_tx", 400, "this would remove the trustline");
+  if (Number(tx.fee) > 1_000_000) throw new CreateError("bad_trustline_tx", 400, "fee too high");
+  const kp = Keypair.fromPublicKey(owner);
+  if (!tx.signatures.some((s) => kp.verify(Buffer.from(tx.hash()), Buffer.from(((s.signature as any).value ?? s.signature) as Uint8Array)))) throw new CreateError("bad_trustline_tx", 400, "not signed by your wallet");
+  return tx;
+}
+
+export class TreasuryCreator {
+  private busy = new Set<string>();
+  private hits = new Map<string, number[]>();
+  private sponsorLock: Promise<unknown> = Promise.resolve();
+  constructor(private d: { db: Db; cfg: Config; net: CreateNet | null; now: () => number; onRegistered?: (m: repo.Merchant) => Promise<void> | void }) {}
+
+  get enabled() { return this.d.net !== null; }
+
+  /** Sponsor-signed transactions share one sequence number: run them one at a time. */
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.sponsorLock.then(fn, fn);
+    this.sponsorLock = p.catch(() => undefined);
+    return p;
+  }
+  private rateLimit(owner: string) {
+    const t = this.d.now(); const recent = (this.hits.get(owner) ?? []).filter((x) => x > t - 60);
+    if (recent.length >= this.d.cfg.CREATE_RATE_PER_MIN) throw new CreateError("rate_limited", 429, "too many attempts, wait a minute");
+    recent.push(t); this.hits.set(owner, recent);
+    if (this.hits.size > 10_000) for (const [k, v] of this.hits) if (!v.some((x) => x > t - 60)) this.hits.delete(k);
+  }
+
+  async run(owner: string, input: CreateInput): Promise<CreateResult> {
+    if (!StrKey.isValidEd25519PublicKey(owner)) throw new CreateError("bad_owner", 400);
+    const name = cleanName(input.name ?? "");
+    if (name.length < 2 || name.length > 50) throw new CreateError("bad_name", 400, "2 to 50 characters");
+    const preset: PresetName = input.preset ?? (this.d.cfg.PRESET === "custom" ? "balanced" : this.d.cfg.PRESET);
+    const weekly = input.weekly_outflow ?? this.d.cfg.WEEKLY_OUTFLOW_USDC;
+    if (!/^\d{1,9}$/.test(weekly) || BigInt(weekly) <= 0n) throw new CreateError("bad_weekly_outflow", 400, "whole USDC, more than 0");
+    const params = paramsForPreset(preset, BigInt(weekly));
+    if (!validateParams(params)) throw new CreateError("bad_params", 400);
+
+    const existing = repo.getActiveMerchantByOwner(this.d.db, owner);
+    if (existing) return { status: "done", steps: doneSteps(), merchant: existing, deploy_tx: null, fund_tx: null };
+    const net = this.d.net;
+    if (!net) throw new CreateError("sponsor_disabled", 503, "creating a treasury is not enabled on this server");
+    this.rateLimit(owner);
+    if (this.busy.has(owner)) throw new CreateError("in_progress", 409, "this wallet already has a create in progress");
+    this.busy.add(owner);
+    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr); } finally { this.busy.delete(owner); }
+  }
+
+  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string): Promise<CreateResult> {
+    const { cfg, db } = this.d;
+    const usdc = await net.usdcAsset();
+    let fundTx: string | null = null, deployTx: string | null = null;
+
+    // Already deployed for this wallet (a previous attempt died before it was written to the DB)? Adopt it, never deploy twice.
+    const predicted = net.predictId(owner);
+    let onChain = await net.treasuryAt(predicted);
+    if (onChain && onChain.owner !== owner) throw new CreateError("treasury_owner_mismatch", 409, `contract ${predicted} is owned by another wallet`);
+
+    if (!onChain) {
+      // 1 account
+      let acct = await net.account(owner, usdc);
+      if (!acct) {
+        const fund = xlmToStroops(cfg.SPONSOR_FUND_XLM);
+        const limit = xlmToStroops(cfg.SPONSOR_DAILY_LIMIT_XLM), min = xlmToStroops(cfg.SPONSOR_MIN_BALANCE_XLM);
+        const out = await this.serial(async () => {
+          if (repo.sponsorGrantedSince(db, this.d.now() - 86_400) + fund > limit) throw new CreateError("sponsor_daily_limit", 429, "the testnet sponsor reached today's limit, try again tomorrow");
+          if ((await net.sponsorBalance()) - fund < min) throw new CreateError("sponsor_low_balance", 503, "the testnet sponsor is out of funds");
+          const r = await net.fundAccount(owner, fund);
+          repo.recordSponsorGrant(db, { owner_pk: owner, stroops: fund, ts: this.d.now(), tx_hash: r.hash });
+          return r;
+        });
+        fundTx = out.hash;
+        for (let i = 0; i < 10 && !acct; i++) { acct = await net.account(owner, usdc); if (!acct) await new Promise((r) => setTimeout(r, 1000)); }
+        if (!acct) throw new CreateError("account_not_visible", 502, "the new account is not visible yet, try again");
+      }
+      // 2 trustline (the user signs)
+      if (!acct.hasUsdcTrust) {
+        if (acct.xlm < MIN_TRUST_RESERVE) throw new CreateError("account_underfunded", 409, "this account needs at least 1.5 XLM to add USDC");
+        if (!signedXdr) return { status: "needs_signature", step: "trustline", xdr: await net.trustlineXdr(owner, usdc), steps: [{ id: "account", state: "done" }, { id: "trustline", state: "needs_signature" }, { id: "deploy", state: "todo" }, { id: "register", state: "todo" }] };
+        checkTrustlineTx(signedXdr, owner, usdc, cfg.NETWORK_PASSPHRASE);
+        try { await net.submitClassic(signedXdr); } catch (e: any) {
+          const again = await net.account(owner, usdc); // a double submit of the same tx must not fail the flow
+          if (!again?.hasUsdcTrust) throw new CreateError("trustline_failed", 502, String(e?.response?.data?.extras?.result_codes ? JSON.stringify(e.response.data.extras.result_codes) : e?.message ?? e));
+        }
+      }
+      // 3 deploy
+      const min = xlmToStroops(cfg.SPONSOR_MIN_BALANCE_XLM);
+      const r = await this.serial(async () => {
+        if ((await net.sponsorBalance()) < min) throw new CreateError("sponsor_low_balance", 503, "the testnet sponsor is out of funds");
+        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name });
+      });
+      deployTx = r.hash;
+      onChain = { owner, name, ledger: r.ledger };
+    }
+
+    // 4 register (the on-chain name is the truth when we adopted an earlier deploy)
+    const m = repo.upsertMerchant(db, { name: onChain.name || name, owner_pk: owner, treasury_id: predicted, weekly_outflow: weekly, preset, start_ledger: onChain.ledger, now: this.d.now() });
+    try { await this.d.onRegistered?.(m); } catch (e) { console.warn("[create] state refresh after register failed:", String((e as Error)?.message ?? e)); }
+    return { status: "done", steps: doneSteps(), merchant: repo.getActiveMerchantByOwner(db, owner) ?? m, deploy_tx: deployTx, fund_tx: fundTx };
+  }
+}
+const doneSteps = (): Step[] => (["account", "trustline", "deploy", "register"] as const).map((id) => ({ id, state: "done" as const }));

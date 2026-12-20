@@ -10,7 +10,7 @@ async function onChainBalances() {
   const tx = new TransactionBuilder(new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0"), { fee: "100", networkPassphrase: "Test SDF Network ; September 2015" })
     .addOperation(new Contract(TREASURY).call("balances")).setTimeout(30).build();
   const sim: any = await server.simulateTransaction(tx);
-  return scValToNative(sim.result.retval) as { op: bigint; vault_value: bigint; total: bigint };
+  return scValToNative(sim.result.retval) as { op: bigint; vault_shares: bigint; vault_value: bigint; total: bigint };
 }
 
 test.describe.serial("shop", () => {
@@ -115,6 +115,30 @@ test.describe.serial("shop", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click(); await page.getByRole("dialog").locator(".modal-actions").getByRole("button", { name: "Close" }).click();
     // withdraw validation
     await page.getByTestId("withdraw-btn").click(); await expect(page.locator("#w-err")).toHaveText("Enter a destination address that starts with G.");
+  });
+
+  test("T-VAULT-06 settings: Withdraw from vault shows the vault value, opens the sign dialog (Reject sends nothing), and is off when the vault is empty", async ({ page }) => {
+    await signInOwner(page);
+    await page.getByRole("link", { name: "Settings" }).first().click();
+    await expect(page).toHaveURL(/\/settings/);
+    const chain = await onChainBalances();
+    const btn = page.getByTestId("vault-withdraw");
+    await expect(btn).toContainText("Withdraw from vault");
+    await expect(page.getByTestId("vault-withdraw-value")).toHaveText(`${f2(chain.vault_value.toString())} USDC in vault`);
+    if (chain.vault_shares <= 0n) { await expect(btn).toBeDisabled(); return; }
+    await expect(btn).toBeEnabled();
+    await btn.click();
+    const dlg = page.getByRole("dialog");
+    await expect(dlg.getByRole("heading", { name: "Withdraw from vault" })).toBeVisible();
+    await expect(dlg).toContainText("vault_withdraw_all");
+    await dlg.getByRole("button", { name: "Reject" }).click();
+    await expect(dlg).toContainText("Nothing was sent and no fee was charged.");
+    await dlg.getByRole("button", { name: "Try again" }).click();
+    await dlg.getByTestId("tx-approve").click();
+    // the throwaway test key is not the owner, so the transaction cannot be built: an error, never a success toast
+    await expect(dlg.locator(".sign-err")).toBeVisible({ timeout: 30_000 });
+    await dlg.locator(".modal-actions").getByRole("button", { name: "Close" }).click();
+    await expect(page.locator(".toast")).toHaveCount(0);
   });
 
   test("settings: Edit business name validates 2-50 characters before any signing", async ({ page }) => {

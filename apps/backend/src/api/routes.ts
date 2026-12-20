@@ -214,7 +214,12 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     priv.post("/tx/submit", async (req, reply) => {
       const b = z.object({ xdr: z.string().min(10) }).safeParse(req.body);
       if (!b.success) return reply.code(400).send({ error: "bad_request" });
-      try { return await d.chain.submitSigned(b.data.xdr); } catch (e: any) { return reply.code(502).send({ error: "submit_failed", detail: String(e.message ?? e) }); }
+      let sent: Awaited<ReturnType<Chain["submitSigned"]>>;
+      try { sent = await d.chain.submitSigned(b.data.xdr); } catch (e: any) { return reply.code(502).send({ error: "submit_failed", detail: String(e.message ?? e) }); }
+      // the cached state is only a cache: re-read it now so the screen shows the result of the owner's action (best effort)
+      const shop = req.auth!.legacy ? defaultShop() : repo.getActiveMerchantByOwner(d.db, req.auth!.address!);
+      if (shop) { try { await state.refresh(shop); } catch { /* the indexer refreshes it on the next event */ } }
+      return sent;
     });
 
     priv.get("/treasury", S, async (req) => {
@@ -291,6 +296,15 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       if (!b.success) return reply.code(400).send({ error: "bad_request" });
       const m = req.shop!;
       return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "set_paused", [nativeToScVal(b.data.paused, { type: "bool" })]), paused: b.data.paused };
+    });
+
+    /** Owner exit: burn every vault share; the money lands in the treasury's operating cash. Unsigned XDR, like every owner action. */
+    priv.post("/treasury/vault-withdraw", S, async (req, reply) => {
+      const m = req.shop!;
+      let vault: { shares: bigint; value: bigint } | null = null;
+      try { const r = await state.refresh(m); vault = { shares: BigInt(r.vault_shares), value: BigInt(r.vault_value) }; } catch { /* chain unreachable: the simulation below decides */ }
+      if (vault && vault.shares <= 0n) return reply.code(409).send({ error: "vault_empty", detail: "There is nothing in the vault to withdraw." });
+      return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "vault_withdraw_all", []), vault_value: vault?.value.toString() ?? null };
     });
 
     priv.post("/treasury/name", S, async (req, reply) => {

@@ -36,7 +36,7 @@ Tujuan: memastikan login **Google / email sungguhan** lewat Privy dan pembuatan 
 | 9 | Dompet lain: Disconnect → **Connect wallet → Freighter** (Account 1) | Freighter tetap bekerja persis seperti di `docs/web-freighter-login-test.md`. |
 
 ## Batasan yang perlu diketahui
-- Toko yang dibuat lewat web **belum punya keeper otomatis** (keeper berjalan untuk `TREASURY_ID` di env saja). Saldo/aktivitas/invoice toko baru berjalan; sweep/refill otomatis belum.
+- Toko yang dibuat lewat web diawasi keeper otomatis (`KeeperSet`, tanpa restart; butuh `KEEPER_SECRET` di backend). Saldo/aktivitas/invoice toko baru berjalan, dan sweep/refill otomatis juga (bukti nyata: `docs/keeper-multi-2026-12-20.md`).
 - Faucet USDC testnet terbatas; toko baru mulai dengan saldo USDC 0 (trustline saja).
 - Sponsor testnet: 2,5 XLM per akun baru, batas harian `SPONSOR_DAILY_LIMIT_XLM` (50), tolak bila saldo sponsor < 20 XLM.
 - Hanya Privy + Freighter yang dirancang; xBull/LOBSTR tetap belum diuji.

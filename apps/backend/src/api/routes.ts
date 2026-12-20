@@ -20,7 +20,7 @@ export interface Deps {
   indexerStatus: () => { rpc_ok: boolean; last_indexed_ledger: number; lag_ledgers: number };
   /** 🧪 optional labelled fallback payer (gate G5). Only wired when DEMO_PAY_ENABLED=1 and DEMO_PAYER_SECRET is set. */
   demoPay?: (inv: { w_address: string; amount: bigint }) => Promise<{ hash: string }>;
-  keeperStatus: () => { state: "idle" | "ok" | "degraded" | "disabled"; failures: number };
+  keeperStatus: () => { state: "idle" | "ok" | "degraded" | "disabled"; failures: number; shops?: number; failing?: number; low_xlm?: boolean };
   /** Cached chain state (spec 8.3). Defaults to a refresher over `chain`. */
   state?: StateRefresher;
   /** Wallet-login nonces (spec 8.6.2). Defaults to a fresh in-memory store. */
@@ -83,7 +83,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
   app.get("/config", async () => ({ network: "testnet", treasury_id: d.cfg.TREASURY_ID, usdc_sac: d.cfg.USDC_SAC, vault: d.cfg.DEFINDEX_VAULT, owner: d.cfg.OWNER_PUBLIC, merchant_name: defaultShop()?.name ?? "", demo_pay_enabled: d.demoPay !== undefined && d.cfg.DEMO_PAY_ENABLED === "1", mocks: [] as string[], explorer: "https://stellar.expert/explorer/testnet" }));
   app.get("/health", async () => {
     const ix = d.indexerStatus(); const k = d.keeperStatus(); const last = repo.lastKeeperRun(d.db);
-    return { rpc_ok: ix.rpc_ok, last_indexed_ledger: ix.last_indexed_ledger, lag_ledgers: ix.lag_ledgers, keeper_state: k.state, last_keeper_run: last ? { ts: last.ts, decision: last.decision, ok: !!last.ok } : null };
+    return { rpc_ok: ix.rpc_ok, last_indexed_ledger: ix.last_indexed_ledger, lag_ledgers: ix.lag_ledgers, keeper_state: k.state, ...(k.shops !== undefined ? { keeper_shops: k.shops, keeper_failing: k.failing ?? 0, keeper_low_xlm: k.low_xlm ?? false } : {}), last_keeper_run: last ? { ts: last.ts, decision: last.decision, ok: !!last.ok } : null };
   });
 
   app.get("/pay/:id", async (req, reply) => {

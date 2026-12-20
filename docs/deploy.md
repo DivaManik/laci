@@ -33,7 +33,7 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `PUBLIC_BASE_URL` | yes in prod | the web's public URL |
 | `RPC_URL`, `NETWORK_PASSPHRASE` | no | defaults = testnet |
 | `PORT` (8787), `DB_PATH` (`data/app.db`) | no | set `DB_PATH` onto the persistent volume |
-| `KEEPER_INTERVAL_MS` (30000), `INDEXER_POLL_MS` (5000) | no | |
+| `KEEPER_INTERVAL_MS` (30000), `INDEXER_POLL_MS` (5000) | no | one keeper loop covers every active shop (spec 8.5); `KEEPER_MIN_XLM` (20) = low-balance warning threshold for the keeper account |
 | `MERCHANT_NAME`, `WEEKLY_OUTFLOW_USDC`, `PRESET`, `INVOICE_ID_START` | no | defaults: Kopi Nusantara, 500, balanced, 1001 |
 | `DEMO_PAY_ENABLED` | no | **keep `0` in any shared deployment.** `1` + `DEMO_PAYER_SECRET` exposes the 🧪 "Bayar via skrip demo" endpoint that pays from a server-side key |
 

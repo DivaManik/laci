@@ -13,12 +13,12 @@ import { createPrivyAuth } from "./api/privy.js";
 import { StellarCreateNet } from "./sponsor/net.js";
 import { TreasuryCreator } from "./sponsor/create.js";
 import { buildApp } from "./api/routes.js";
-import { Keeper } from "./keeper/loop.js";
+import { KeeperSet, horizonXlmBalance } from "./keeper/set.js";
 import { Address, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 
 const cfg = loadConfig();
 const db = openDb(cfg.DB_PATH);
-const merchant = upsertMerchant(db, { name: cfg.MERCHANT_NAME, owner_pk: cfg.OWNER_PUBLIC, treasury_id: cfg.TREASURY_ID, weekly_outflow: cfg.WEEKLY_OUTFLOW_USDC, preset: cfg.PRESET, start_ledger: cfg.INDEXER_START_LEDGER });
+upsertMerchant(db, { name: cfg.MERCHANT_NAME, owner_pk: cfg.OWNER_PUBLIC, treasury_id: cfg.TREASURY_ID, weekly_outflow: cfg.WEEKLY_OUTFLOW_USDC, preset: cfg.PRESET, start_ledger: cfg.INDEXER_START_LEDGER });
 const now = () => Math.floor(Date.now() / 1000);
 const chain = new RpcChain(cfg.RPC_URL, cfg.NETWORK_PASSPHRASE);
 const state = new StateRefresher(db, chain, now);
@@ -29,7 +29,9 @@ void state.refreshAll(listActiveMerchants(db));                                 
 setInterval(() => void state.refreshAll(listActiveMerchants(db)), cfg.STATE_REFRESH_SEC * 1000); // periodic snapshot for the yield chart / APY
 recomputeOpenInvoices(db, now());                                  // at startup too (e.g. after a re-index: pending -> expired right away)
 setInterval(() => recomputeOpenInvoices(db, now()), 60_000); // pending -> expired etc. as time passes
-const keeper = cfg.KEEPER_SECRET ? new Keeper(db, chain, Keypair.fromSecret(cfg.KEEPER_SECRET), { treasury: cfg.TREASURY_ID, merchantId: merchant.id, intervalMs: cfg.KEEPER_INTERVAL_MS }, now) : null;
+// One keeper loop for ALL active shops (new shops are picked up on the next pass, retired ones dropped); txs are sent one at a time (single keeper account = single sequence number)
+const keeperKp = cfg.KEEPER_SECRET ? Keypair.fromSecret(cfg.KEEPER_SECRET) : null;
+const keeper = keeperKp ? new KeeperSet(db, chain, keeperKp, { intervalMs: cfg.KEEPER_INTERVAL_MS, minXlm: cfg.KEEPER_MIN_XLM, xlmBalance: () => horizonXlmBalance(cfg.HORIZON_URL, keeperKp.publicKey()) }, now) : null;
 keeper?.start();
 const demoKp = cfg.DEMO_PAY_ENABLED === "1" && cfg.DEMO_PAYER_SECRET ? Keypair.fromSecret(cfg.DEMO_PAYER_SECRET) : null;
 const demoPay = demoKp ? async (inv: { w_address: string; amount: bigint }) => { const r = await chain.invokeSigned(demoKp, cfg.USDC_SAC, "transfer", [new Address(demoKp.publicKey()).toScVal(), Address.fromString(inv.w_address).toScVal(), nativeToScVal(inv.amount, { type: "i128" })]); return { hash: r.hash }; } : undefined;
@@ -37,6 +39,6 @@ const demoPay = demoKp ? async (inv: { w_address: string; amount: bigint }) => {
 const privy = cfg.PRIVY_APP_ID && cfg.PRIVY_APP_SECRET ? createPrivyAuth({ appId: cfg.PRIVY_APP_ID, appSecret: cfg.PRIVY_APP_SECRET }) : undefined;
 const net = cfg.SPONSOR_SECRET ? new StellarCreateNet({ sponsorSecret: cfg.SPONSOR_SECRET, passphrase: cfg.NETWORK_PASSPHRASE, horizonUrl: cfg.HORIZON_URL, rpcUrl: cfg.RPC_URL, wasmHash: cfg.TREASURY_WASM_HASH, usdcSac: cfg.USDC_SAC, chain }) : null;
 const creator = new TreasuryCreator({ db, cfg, net, now, onRegistered: async (m) => { await state.refresh(m); } }); // the IndexerSet picks the new shop up on its next tick
-const app = await buildApp({ db, cfg, chain, now, demoPay, state, privy, creator, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0 }) });
+const app = await buildApp({ db, cfg, chain, now, demoPay, state, privy, creator, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0, shops: 0, failing: 0, low_xlm: false }) });
 await app.listen({ port: cfg.PORT, host: "0.0.0.0" });
 console.log(`laci backend on :${cfg.PORT} treasury=${cfg.TREASURY_ID} startLedger=${cfg.INDEXER_START_LEDGER}`);

@@ -486,6 +486,7 @@ setiap KEEPER_INTERVAL_MS:
     catat keeper_runs + reason
   gagal → failures++, backoff 30s·2^n (maks 10 menit); 5 gagal beruntun → /health = degraded
 ```
+**Banyak toko (`KeeperSet`, `apps/backend/src/keeper/set.ts`).** Satu loop, satu kunci `KEEPER_SECRET` (permissionless; hanya fee payer). Tiap putaran: `sync()` (satu SELECT `merchants WHERE retired_at IS NULL`) menambah `Keeper` untuk toko baru (mis. dari `POST /treasury/create`, tanpa restart) dan membuang toko yang di-retire; lalu toko dikunjungi **berurutan satu per satu** (round-robin). Satu akun keeper = satu sequence number, jadi tidak pernah ada dua tx keeper in-flight (loop tunggal + penjaga `running` bila `tick()` dipanggil tumpang tindih). Isolasi gagal: tiap toko punya `Keeper` sendiri (failures, backoff 30s·2^n, state); error satu toko dicatat di `keeper_runs` toko itu dan toko lain tetap jalan. Keputusan = `preview()` on-chain per treasury, params dibaca dari rantai; logika keputusan tidak berubah, tanpa LLM. Log ringkas: tiap sweep/refill; kegagalan sebuah toko maksimal tiap 10 menit; pemulihan sekali. `/health` memuat angka agregat saja (`keeper_shops`, `keeper_failing`, `keeper_low_xlm`); `keeper_state` = terburuk di antara toko (degraded > ok > idle; satu toko = status toko itu). Saldo XLM akun keeper dicek lewat Horizon tiap ≤ 10 menit; di bawah `KEEPER_MIN_XLM` (20) → peringatan di log dan `keeper_low_xlm: true`, tanpa crash. Skala: biaya per putaran ≈ N panggilan `preview` (read) + tx hanya untuk toko yang perlu aksi (± 5–30 dtk per tx, berurutan); aman sampai puluhan toko dengan `KEEPER_INTERVAL_MS` 30 dtk. Di atas itu, sweep yang lama menunda toko di belakangnya; solusinya beberapa akun keeper (satu `KeeperSet` per kunci, toko dipartisi), belum dibangun.
 **Template alasan** (`packages/shared/reasons.ts`, deterministik, angka diformat 2 desimal):
 - Sweep: `"Saldo operasional {op} USDC > batas sweep {sweep_above}. Menyimpan {x} USDC ke vault agar saldo kembali ke target {target}."`
 - Refill: `"Saldo operasional {op} USDC < batas refill {refill_below}. Menarik {x} USDC dari vault (nilai vault {v})."`
@@ -512,7 +513,7 @@ setiap KEEPER_INTERVAL_MS:
 | `POST /treasury/params` | sesi | return XDR `set_params` (owner tanda tangan) |
 | `GET /activity?limit=` | sesi | gabungan payments + treasury_actions + keeper_runs, urut waktu |
 | `GET /export.csv` | sesi | P1 F-14 |
-| `GET /health` | publik | `{rpc_ok, last_indexed_ledger, lag_ledgers, keeper_state, last_keeper_run}` |
+| `GET /health` | publik | `{rpc_ok, last_indexed_ledger, lag_ledgers, keeper_state, keeper_shops, keeper_failing, keeper_low_xlm, last_keeper_run}` |
 
 ### 8.6.1 `GET /yield` (hanya baca, dihitung dari `treasury_actions` + `treasury_state` + `vault_snapshots`)
 - `swept_total = Σ swept.amount`, `refilled_total = Σ refilled.amount`, `pulled_total = Σ (withdraw.pulled_from_vault + refund.pulled_from_vault + exit.amount)`.
@@ -553,7 +554,7 @@ Hanya testnet. Akun `SPONSOR_SECRET` (backend, `.env`) membayar pembuatan akun d
 1. **account** — akun pengguna belum ada → sponsor `CreateAccount` `SPONSOR_FUND_XLM` (default 2,5 XLM: reserve akun 1 + trustline 0,5 + sisa untuk fee). Sudah ada → lewati (tanpa pendanaan).
 2. **trustline** — USDC dibaca dari nama SAC (`CODE:ISSUER`). Belum ada → respons `{status:"needs_signature", step:"trustline", xdr}` (XDR `changeTrust` BELUM bertanda tangan, sumber = akun pengguna). Klien menandatangani lewat dompetnya dan memanggil lagi dengan `signed_xdr`. Backend memeriksa ketat sebelum mengirim: satu operasi `changeTrust` USDC pada akun pengguna, bukan penghapusan (limit 0), fee ≤ 0,1 XLM, bertanda tangan pemilik; selain itu 400 `bad_trustline_tx`.
 3. **deploy** — sponsor sebagai sumber tx men-deploy dari wasm yang sudah di-upload (`TREASURY_WASM_HASH`; backend tidak pernah meng-upload) dengan constructor `(owner = alamat G pengguna, usdc, vault, params dari preset, name)`. Constructor tidak memanggil `require_auth` pada owner, jadi tanpa tanda tangan pengguna. **Salt = sha256("laci/treasury/v1/" + owner)**: satu salt per dompet, id kontrak dapat dihitung (`predictContractId`) dan deploy ulang jatuh ke id yang sama. Bila kontrak di id itu sudah ada dan `owner()` = pengguna → diadopsi (nama dari rantai, `start_ledger` dari entri instance), tidak pernah deploy dua kali; owner lain → 409.
-4. **register** — `upsertMerchant` (owner_pk, treasury_id, name, preset, weekly_outflow default `WEEKLY_OUTFLOW_USDC`, `start_ledger` = ledger deploy) lalu refresh state (nama dibaca dari rantai → `name_source='chain'`). `IndexerSet.sync()` memunculkan indexer toko baru pada tick berikutnya tanpa restart. Keeper otomatis hanya berjalan untuk `TREASURY_ID` di env; toko baru belum punya keeper (batasan).
+4. **register** — `upsertMerchant` (owner_pk, treasury_id, name, preset, weekly_outflow default `WEEKLY_OUTFLOW_USDC`, `start_ledger` = ledger deploy) lalu refresh state (nama dibaca dari rantai → `name_source='chain'`). `IndexerSet.sync()` memunculkan indexer toko baru pada tick berikutnya tanpa restart. `KeeperSet` (8.5) juga mengawasi toko baru pada putaran berikutnya tanpa restart.
 - **Batas penyalahgunaan sponsor:** 1 dompet = 1 toko (dompet yang sudah punya toko mendapat tokonya, tanpa langkah sponsor); `SPONSOR_DAILY_LIMIT_XLM` (default 50) total pendanaan dalam 24 jam (tabel `sponsor_grants`, 429 `sponsor_daily_limit`); saldo sponsor − pendanaan < `SPONSOR_MIN_BALANCE_XLM` (default 20) → 503 `sponsor_low_balance` (juga sebelum deploy); `CREATE_RATE_PER_MIN` (default 10) panggilan per dompet per menit (429); satu create berjalan per dompet (409 `in_progress`); tx yang ditandatangani sponsor diserialkan. Tanpa `SPONSOR_SECRET` → 503 `sponsor_disabled`. Respons tidak pernah memuat secret. Sesi API-key lama → 403.
 - Validasi: `name` 2–50 karakter setelah normalisasi spasi (sama dengan `/treasury/name`); `preset` ∈ conservative/balanced/aggressive; `weekly_outflow` bilangan bulat USDC > 0.
 
@@ -601,6 +602,12 @@ Hanya testnet. Akun `SPONSOR_SECRET` (backend, `.env`) membayar pembuatan akun d
 | T-KEEP-03 | Dua tick bersamaan | hanya 1 tx in-flight |
 | T-KEEP-04 | tx gagal | backoff, failures naik, /health degraded setelah 5 |
 | T-KEEP-05 | Template alasan | snapshot test string |
+| T-KEEP-MULTI-01 | Dua toko aktif, keduanya Sweep | keduanya di-sweep ke treasury masing-masing, bukan hanya `TREASURY_ID` |
+| T-KEEP-MULTI-02 | Satu toko gagal (tx / RPC) | toko lain tetap jalan; backoff & failures per toko |
+| T-KEEP-MULTI-03 | Toko dibuat saat jalan; toko di-retire | toko baru diawasi tanpa restart; toko retired berhenti |
+| T-KEEP-MULTI-04 | `tick()` tumpang tindih, 3 toko | maks 1 tx in-flight (serialisasi) |
+| T-KEEP-MULTI-05 | Gagal beruntun | log gagal ≤ 1 per 10 menit, 1 baris recovered |
+| T-KEEP-MULTI-06 | XLM keeper < ambang | peringatan sekali + `keeper_low_xlm`, tanpa crash; parsing stroops Horizon |
 | T-API-01 | `/pay/:id` tidak bocorkan data lain | hanya field publik |
 | T-API-02 | refund XDR | XDR decode → kontrak & fungsi & argumen benar |
 

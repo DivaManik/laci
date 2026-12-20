@@ -59,3 +59,6 @@ pnpm dev:all         # backend :8787 + web :3000 (next dev); --prod = build+star
 - Owner = Freighter Account 1 (`OWNER_PUBLIC`); the same key is in the local `.env` as `OWNER_SECRET` only so scripts (e2e, recycle, top-up) can sign owner actions on testnet. It must never reach the backend host. A git worktree can reuse the main checkout's `.env` without copying it: `DOTENV_CONFIG_PATH=<path to main>/.env pnpm tsx scripts/...`.
 - Backend-down test: `pnpm tsx scripts/demo-payer.ts <id> <amount>` works with the API stopped (computes the W-address from `TREASURY_ID`).
 - Evidence of a clean-clone run: `docs/local-deploy-test-2026-12-19.md`. Deploy configs (not executed): `docs/deploy.md`.
+
+## Keeper for all shops
+One `KeeperSet` loop (one `KEEPER_SECRET`) visits every active shop one after another; new shops from `POST /treasury/create` are picked up on the next pass, retired ones dropped. Restart the backend once after upgrading so the old single-shop keeper is replaced. Warns (log + `/health` `keeper_low_xlm`) when the keeper account holds < `KEEPER_MIN_XLM` (20) XLM; top it up with friendbot on testnet. To try it against a DB copy: `DB_PATH=<copy> PORT=8799 pnpm --filter @laci/backend start` (never point two backends at the same SQLite file). Evidence: `docs/keeper-multi-2026-12-20.md`.

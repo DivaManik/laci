@@ -24,6 +24,8 @@ const Env = z.object({
   PRESET: z.enum(["conservative", "balanced", "aggressive", "custom"]).default("balanced"),
   INDEXER_START_LEDGER: z.coerce.number().int().positive(),
   KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(30000),
+  /** Warn in the log and /health when the keeper account holds less XLM than this (whole XLM). */
+  KEEPER_MIN_XLM: z.coerce.number().int().positive().default(20),
   INVOICE_ID_START: z.coerce.number().int().positive().default(1001),
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
   PORT: z.coerce.number().int().default(8787),

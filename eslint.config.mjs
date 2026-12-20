@@ -6,7 +6,7 @@ import next from "@next/eslint-plugin-next";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/.next/**", "target/**", "data/**", "test-results/**", "**/*.d.ts", "docs/**", "contracts/**"] },
+  { ignores: ["**/node_modules/**", "**/.next/**", "**/.next-*/**", "target/**", "data/**", "test-results/**", "**/*.d.ts", "docs/**", "contracts/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

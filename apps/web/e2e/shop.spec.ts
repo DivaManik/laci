@@ -95,7 +95,8 @@ test.describe.serial("shop", () => {
 
   test("settings: signing dialogs open for rules / pause / withdraw; Reject says nothing was sent; a failing build shows an error, never a success", async ({ page }) => {
     await signInOwner(page);
-    await page.goto("/settings");
+    await page.getByRole("link", { name: "Settings" }).first().click(); // in-app navigation keeps the wallet connected
+    await expect(page).toHaveURL(/\/settings/);
     await page.locator('label[data-preset="conservative"]').click();
     await page.getByTestId("save-params").click();
     const dlg = page.getByRole("dialog");
@@ -106,19 +107,20 @@ test.describe.serial("shop", () => {
     await dlg.getByTestId("tx-approve").click();
     // the throwaway key is not the treasury owner (and not funded), so the backend cannot build the transaction: the dialog must say so
     await expect(dlg.locator(".sign-err")).toBeVisible({ timeout: 30_000 });
-    await expect(dlg.getByRole("button", { name: "Close" })).toBeVisible();
-    await dlg.getByRole("button", { name: "Close" }).click();
+    await expect(dlg.locator(".modal-actions").getByRole("button", { name: "Close" })).toBeVisible();
+    await dlg.locator(".modal-actions").getByRole("button", { name: "Close" }).click();
     await expect(page.locator(".toast")).toHaveCount(0);
     await page.getByTestId("toggle-pause").click();
     await expect(page.getByRole("dialog").getByRole("heading", { name: /(Pause|Resume) autopilot/ })).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click(); await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click(); await page.getByRole("dialog").locator(".modal-actions").getByRole("button", { name: "Close" }).click();
     // withdraw validation
     await page.getByTestId("withdraw-btn").click(); await expect(page.locator("#w-err")).toHaveText("Enter a destination address that starts with G.");
   });
 
   test("settings: Edit business name validates 2-50 characters before any signing", async ({ page }) => {
     await signInOwner(page);
-    await page.goto("/settings");
+    await page.getByRole("link", { name: "Settings" }).first().click();
+    await expect(page).toHaveURL(/\/settings/);
     await page.getByTestId("edit-name").click();
     const dlg = page.getByRole("dialog");
     await dlg.getByTestId("name-input").fill("A"); await dlg.getByTestId("name-continue").click();

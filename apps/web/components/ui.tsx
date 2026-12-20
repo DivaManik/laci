@@ -192,6 +192,8 @@ export function shake(el: Element | null) { if (!el) return; el.classList.remove
 /** Sliding ink under tabs / segmented controls (mockup `moveInk`). */
 export function useInk(selector: string, dep: unknown, inset = false) {
   const ref = useRef<HTMLDivElement>(null);
+  // Runs after every render: the element is often not there on the first one (pages show a loading state until data arrives),
+  // and moving the ink to an unchanged position is free (same left/width, no transition).
   useEffect(() => {
     const place = () => {
       const root = ref.current; if (!root) return;
@@ -204,7 +206,8 @@ export function useInk(selector: string, dep: unknown, inset = false) {
     window.addEventListener("resize", place);
     document.fonts?.ready.then(place);
     return () => { cancelAnimationFrame(r); window.removeEventListener("resize", place); };
-  }, [selector, dep, inset]);
+  }); // no dependency array on purpose (see above); `dep` only documents what moves the ink
+  void dep;
   return ref;
 }
 export const useStable = <T,>(v: T): T => useMemo(() => v, [v]);

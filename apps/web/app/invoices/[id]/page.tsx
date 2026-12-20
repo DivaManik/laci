@@ -1,24 +1,13 @@
 "use client";
 import Link from "next/link";
 import { use, useEffect } from "react";
-import { api, ApiError, type InvoiceDetail } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
-import { dateTime, expertTx, fmt, short } from "@/lib/format";
+import { expertTx, fmt, short } from "@/lib/format";
 import { ownerRun, useGuard, useLaci } from "@/components/LaciProvider";
 import { Ico, StatusBadge, useRise, useToast } from "@/components/ui";
+import { timelineOf } from "@/lib/view";
 
-interface Item { tone: "ok" | "warn" | "bad" | "idle"; title: string; when: string }
-/** Timeline from what is on record: the invoice, each payment, the refund, expiry. */
-export function timelineOf(i: InvoiceDetail): Item[] {
-  const items: Item[] = [{ tone: "ok", title: "Invoice created", when: dateTime(i.created_at) }];
-  for (const p of i.payments) items.push({ tone: "ok", title: `Payment received ${fmt(p.amount)} USDC`, when: dateTime(p.ts) });
-  const diff = BigInt(i.paid_total) - BigInt(i.amount_due);
-  if (i.status === "expired") items.push({ tone: "bad", title: "Invoice expired", when: dateTime(i.due_at) });
-  if (i.refund) items.push(i.refund.status === "done" ? { tone: "ok", title: `Refund sent ${fmt(i.refund.amount)} USDC`, when: i.refund.tx_hash ? `Tx ${short(i.refund.tx_hash, 6, 6)}` : "" } : { tone: "warn", title: `Refund proposed ${fmt(i.refund.amount)} USDC`, when: i.payments.length ? dateTime(i.payments[i.payments.length - 1].ts) : "" });
-  else if (diff > 0n && i.status === "overpaid") items.push({ tone: "warn", title: `Overpaid by ${fmt(diff)} USDC`, when: "" });
-  if (i.status === "pending" || i.status === "partial") items.push({ tone: "idle", title: "Waiting for payment", when: `Due ${dateTime(i.due_at)}` });
-  return items;
-}
 
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);

@@ -1,29 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { api, type TreasuryView } from "@/lib/api";
+import { api } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
 import { activityRows, typeClass, unmatchedRows, type ActRow } from "@/lib/activity";
 import { apyShort, dayPoints, yieldDays } from "@/lib/chart";
 import { clamp, dateLabel, fmt, fmtInt, short } from "@/lib/format";
 import { useGuard, useLaci } from "@/components/LaciProvider";
 import { CountUp, Ico, useInk, useRise } from "@/components/ui";
+import { nextActionText } from "@/lib/view";
 import { BalanceChart } from "@/components/charts";
 import { TxDrawer, YieldPanel } from "@/components/DashboardParts";
 
 const PRESET_LABEL: Record<string, string> = { conservative: "Conservative", balanced: "Balanced", aggressive: "Aggressive", custom: "Custom" };
 
-/** The "Next action" sentence, from the live balances and the keeper's own preview. */
-export function nextActionText(t: TreasuryView, empty: boolean): string {
-  const { op, vault_value } = t.balances; const p = t.config.params;
-  if (t.config.paused) return "Autopilot is paused. No sweeps or refills run until you resume it in Settings.";
-  if (empty) return "Your treasury is empty. Create an invoice and share its pay link to receive your first payment.";
-  const [kind, amt] = t.preview;
-  if (kind === "Sweep") return `Sweep due: operating balance is above the ${fmt(p.sweep_above, 0)} USDC threshold. The keeper moves ${fmt(amt ?? "0")} USDC to the vault on its next check.`;
-  if (kind === "Refill") return `Refill due: operating balance is below ${fmt(p.refill_below, 0)} USDC. The keeper pulls ${fmt(amt ?? "0")} USDC from the vault.`;
-  if (BigInt(op) < BigInt(p.refill_below)) return BigInt(vault_value) > 0n ? `Operating balance is below ${fmt(p.refill_below, 0)} USDC. The keeper pulls from the vault on its next check.` : `Operating balance is below ${fmt(p.refill_below, 0)} USDC and the vault is empty, so there is nothing to refill.`;
-  return `No sweep needed yet: operating balance is below the ${fmt(p.sweep_above, 0)} USDC threshold`;
-}
 const ago = (s: number) => (s < 60 ? `${Math.max(0, s)}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`);
 
 export default function DashboardPage() {

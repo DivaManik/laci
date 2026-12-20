@@ -13,6 +13,10 @@ const API_PORT = process.env.TEST_API_PORT ?? "8791", WEB_PORT = process.env.TES
 const API_URL = `http://localhost:${API_PORT}`, WEB_URL = `http://localhost:${WEB_PORT}`;
 const envFile = parse(readFileSync(process.env.DOTENV_CONFIG_PATH ?? ".env", "utf8"));
 const pick = (k: string) => { const v = envFile[k] ?? process.env[k]; if (!v) throw new Error(`${k} is missing from the env file`); return v; };
+const RPC = envFile.RPC_URL ?? "https://soroban-testnet.stellar.org";
+// The test DB starts empty, so invoice numbers restart at 1001. Replaying the treasury's old payments (which carry earlier invoice ids) would
+// "pay" the new invoices, so the indexer starts at the current ledger. Balances on screen still come from the live chain.
+const latestLedger = async () => { const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }) }); return String(((await r.json()) as { result: { sequence: number } }).result.sequence); };
 const owner = Keypair.random(), other = Keypair.random(); // throwaway: never funded, never saved, never a real owner key
 const sh = (cmd: string, args: string[], cwd: string, env: Record<string, string>) => spawnSync(cmd, args, { cwd, shell: true, encoding: "utf8", env: { ...process.env, ...env } });
 
@@ -30,8 +34,8 @@ try {
   console.log("▶ build 2/2: build WITH the test wallet (served for the tests)");
   build(".next-e2e", true); check(".next-e2e", "--expect-present");
   procs.push(start("backend", "npx", ["tsx", "apps/backend/src/index.ts"], { log: "data/web-test-backend.log", env: {
-    LACI_ENV_FILE: "none", RPC_URL: envFile.RPC_URL ?? "https://soroban-testnet.stellar.org", USDC_SAC: pick("USDC_SAC"), DEFINDEX_VAULT: pick("DEFINDEX_VAULT"), TREASURY_ID: pick("TREASURY_ID"),
-    INDEXER_START_LEDGER: pick("INDEXER_START_LEDGER"), OWNER_PUBLIC: owner.publicKey(), MERCHANT_NAME: "Test shop", SESSION_SECRET: randomBytes(32).toString("hex"),
+    LACI_ENV_FILE: "none", RPC_URL: RPC, USDC_SAC: pick("USDC_SAC"), DEFINDEX_VAULT: pick("DEFINDEX_VAULT"), TREASURY_ID: pick("TREASURY_ID"),
+    INDEXER_START_LEDGER: await latestLedger(), OWNER_PUBLIC: owner.publicKey(), MERCHANT_NAME: "Test shop", SESSION_SECRET: randomBytes(32).toString("hex"),
     DB_PATH: "data/web-test.db", PORT: API_PORT, PUBLIC_BASE_URL: WEB_URL, WEB_ORIGINS: WEB_URL, INDEXER_POLL_MS: "3000", PRESET: envFile.PRESET ?? "balanced", WEEKLY_OUTFLOW_USDC: envFile.WEEKLY_OUTFLOW_USDC ?? "500",
     MERCHANT_API_KEY: "", KEEPER_SECRET: "", DEMO_PAYER_SECRET: "", OWNER_SECRET: "", DEMO_PAY_ENABLED: "0" } })); // blanks = off, even if the shell exports them
   await waitFor(API_URL + "/health");

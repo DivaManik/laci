@@ -7,17 +7,11 @@ import { usePoll } from "@/lib/hooks";
 import { buildPayXdr, sendAndWait } from "@/lib/tx";
 import { expertAccount, expertContract, expertTx, fmt, short } from "@/lib/format";
 import { useLaci } from "@/components/LaciProvider";
+import { remaining } from "@/lib/view";
 import { CopyButton, CountUp, Ico, Stepper, confetti, useRise, type StepState } from "@/components/ui";
 
 const storeInitial = (n: string) => (n.match(/[A-Za-z0-9]/) ?? ["?"])[0].toUpperCase();
 const storeTone = (n: string) => [...n].reduce((t, c) => t + c.charCodeAt(0), 0) % 3;
-/** Remaining time as "2d 3h", "05:12:09" or "14:32". */
-export function remaining(sec: number): string {
-  if (sec <= 0) return "00:00";
-  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${p(h)}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
-}
 function Tip({ id, label, text, children }: { id: string; label: string; text: string; children: React.ReactNode }) {
   return <span className="tip"><button className="tip-btn" type="button" aria-label={label} aria-describedby={id}>{children}</button><span className="tip-bubble" id={id} role="tooltip">{text}</span></span>;
 }

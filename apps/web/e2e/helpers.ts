@@ -9,12 +9,12 @@ export const API = process.env.API_URL ?? "http://localhost:8791";
 export const TREASURY = process.env.TREASURY_ID!;
 
 /** Gives the page the test wallet's key (localStorage, set before any script runs). */
-export async function useWallet(page: Page, secret: string, opts: { reject?: boolean } = {}) {
+export async function seedWallet(page: Page, secret: string, opts: { reject?: boolean } = {}) {
   await page.addInitScript(([s, rej]) => { window.localStorage.setItem("laci_e2e_wallet_secret", s as string); if (rej) window.localStorage.setItem("laci_e2e_wallet_reject", "1"); }, [secret, !!opts.reject]);
 }
 /** Connect wallet -> Test wallet -> Sign. Lands wherever the app sends this wallet. */
 export async function signIn(page: Page, secret: string) {
-  await useWallet(page, secret);
+  await seedWallet(page, secret);
   await page.goto("/login");
   await page.getByTestId("connect-btn").click();
   await page.locator('[data-wallet="e2e"]').click();

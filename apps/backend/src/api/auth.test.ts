@@ -211,6 +211,15 @@ describe("T-AUTH-06 a wallet without a shop", () => {
       expect(res.statusCode, `${m} ${u}`).toBe(403); expect(res.json().error).toBe("no_shop");
     }
   });
+  it("T-AUTH-06b the real owner wallet (Brew & Co.) lands on its own treasury: /auth/me returns that shop, nothing else", async () => {
+    const { app, db } = await setup();
+    const BREW_OWNER = "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG", BREW_TREASURY = "CATQCMZBILECNLEA52GB7SVR5GHETMCVTRQUETHARVSKE7OWFL7CMCVB"; // public addresses (docs/deployments.testnet.json)
+    upsertMerchant(db, { name: "Brew & Co.", owner_pk: BREW_OWNER, treasury_id: BREW_TREASURY, weekly_outflow: "500", preset: "aggressive", start_ledger: 1 });
+    const cookie = `${COOKIE}=${signSession(testCfg().SESSION_SECRET, BREW_OWNER, T0, 3600)}`; // same token the verify route issues after a valid SEP-53 signature
+    const me = (await app.inject({ method: "GET", url: "/auth/me", headers: withCookie(cookie) })).json();
+    expect(me.address).toBe(BREW_OWNER); expect(me.merchant).toMatchObject({ name: "Brew & Co.", treasury_id: BREW_TREASURY });
+    expect(((await app.inject({ method: "GET", url: "/invoices", headers: withCookie(cookie) })).json() as { items?: unknown[] }).items ?? []).toHaveLength(0); // shop A's invoices are not visible
+  });
   it("one wallet owns at most one active shop; the shop is found by owner_pk", async () => {
     const { db, ownerA, shopA } = await setup();
     expect(() => upsertMerchant(db, { name: "Dup", owner_pk: ownerA.publicKey(), treasury_id: TREASURY, weekly_outflow: "500", preset: "balanced" })).not.toThrow(); // same treasury = same shop

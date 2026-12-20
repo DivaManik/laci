@@ -1,0 +1,115 @@
+// Web unit tests (no browser): money/format helpers, activity rows, chart days, cash-rule maths, business-name rules, page helpers.
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { presetParams } from "@laci/shared";
+import { fmt, fmtNum, short } from "./format";
+import { activityRows, unmatchedRows } from "./activity";
+import { dayPoints, gridMax } from "./chart";
+import { matchPreset, parseCustom, rulesOf, summary, toParams, whatIf, zoneFor } from "./rules";
+import { cleanName, nameError } from "./shop-name";
+import { remaining, timelineOf, nextActionText } from "./view";
+import type { ActivityItem, InvoiceDetail, TreasuryView } from "./api";
+import { StatusBadge } from "../components/ui";
+
+const U = 10_000_000n; // 1 USDC in stroops
+const item = (p: Partial<ActivityItem>): ActivityItem => ({ source: "treasury", id: "1", ts: 1_766_000_000, tx_hash: "ab".repeat(32), amount: null, detail: "", reason: null, ref: null, data_json: null, ledger: 100, from_addr: null, ...p });
+
+describe("format (money never goes through floats)", () => {
+  it("fmt groups thousands, truncates instead of rounding, keeps big values exact", () => {
+    expect(fmt(12_5000000n)).toBe("12.50");
+    expect(fmt((1234n * U + 9999999n).toString())).toBe("1,234.99");
+    expect(fmt("0")).toBe("0.00");
+    expect(fmt(-(5n * U))).toBe("-5.00");
+    expect(fmt(123_456_789_012_345n * U + 1n)).toBe("123,456,789,012,345.00");
+  });
+  it("fmtNum drops the decimals of whole numbers only", () => { expect(fmtNum(500n * U)).toBe("500"); expect(fmtNum(12_5000000n)).toBe("12.50"); });
+  it("short keeps head and tail", () => { expect(short("GABCDEFGHIJKLMNOP", 4, 4)).toBe("GABC…MNOP"); expect(short("GAB", 4, 4)).toBe("GAB"); });
+});
+
+describe("activity rows", () => {
+  it("builds English rows from chain data and skips unmatched/keeper/unknown items", () => {
+    const rows = activityRows([
+      item({ source: "payment", id: "p1", amount: (400n * U).toString(), detail: "matched", ref: "1001", from_addr: "GPAYER" }),
+      item({ source: "payment", id: "p2", amount: "5", detail: "unmatched" }),
+      item({ source: "treasury", id: "t1", detail: "swept", amount: (150n * U).toString(), data_json: JSON.stringify({ op_before: (550n * U).toString() }) }),
+      item({ source: "treasury", id: "t2", detail: "withdraw", amount: (399_99n * U / 100n).toString(), data_json: JSON.stringify({ to: "GDEST" }) }),
+      item({ source: "treasury", id: "t3", detail: "name_set" }),
+      item({ source: "keeper", id: "k1", detail: "hold", reason: "tidak ada aksi" }),
+    ]);
+    expect(rows.map((r) => r.type)).toEqual(["Payment", "Sweep", "Withdraw"]);
+    expect(rows[0]).toMatchObject({ amt: 400n * U, detail: "Payment for invoice #1001", from: "GPAYER" });
+    expect(rows[1].amt).toBe(-150n * U);
+    expect(rows[1].reason).toContain("550.00 USDC");
+    expect(rows[1].reason).not.toMatch(/tidak|dipindah/i); // no Indonesian reasons in the English UI
+    expect(rows[2].to).toBe("GDEST");
+  });
+  it("unmatched payments become their own rows", () => {
+    const r = unmatchedRows([{ event_id: "e1", ts: 1, amount: "30000000", tx_hash: "h", from_addr: "GX", ledger: 9 } as never]);
+    expect(r[0]).toMatchObject({ type: "Unmatched", amt: 3n * U, from: "GX", ledger: 9 });
+  });
+});
+
+describe("chart days", () => {
+  const now = Date.UTC(2026, 11, 20, 12) / 1000;
+  it("days before the first snapshot have no value (never an invented 0); today uses the live balances", () => {
+    const pts = dayPoints(7, [{ ts: now - 3600, ledger: 1, vault_shares: "0", vault_value: (10n * U).toString(), op: (20n * U).toString(), put_in: "0", earned: "0" }], { op: (30n * U).toString(), vault: (11n * U).toString() }, now);
+    expect(pts).toHaveLength(7);
+    expect(pts.slice(0, 6).every((p) => p.op === null && p.vault === null)).toBe(true);
+    expect(pts[6]).toMatchObject({ op: 30, vault: 11, opS: (30n * U).toString() });
+  });
+  it("gridMax steps up in round numbers", () => { expect(gridMax(10)).toBe(400); expect(gridMax(401)).toBe(800); });
+});
+
+describe("cash rules (spec 7.10)", () => {
+  const W = 500n * U;
+  it("presets are balanced=500/250/750, conservative=1000/500/1500, aggressive=250/125/375 for W=500", () => {
+    expect(rulesOf("balanced", W, {} as never).params).toMatchObject({ target_op: 500n * U, refill_below: 250n * U, sweep_above: 750n * U });
+    expect(rulesOf("conservative", W, {} as never).params).toMatchObject({ target_op: 1000n * U, sweep_above: 1500n * U });
+    expect(rulesOf("aggressive", W, {} as never).params).toMatchObject({ target_op: 250n * U, refill_below: 125n * U });
+    expect(matchPreset(presetParams("aggressive", W), W)).toBe("aggressive");
+    expect(matchPreset({ ...presetParams("aggressive", W), min_action: 1n }, W)).toBe("custom");
+  });
+  it("custom values are validated: refill < target < sweep", () => {
+    const f = { target_op: "100", refill_below: "200", sweep_above: "300", min_action: "5", max_in_vault: "0" };
+    expect(parseCustom(f).params).toBeNull(); expect(parseCustom(f).error).toMatch(/must be under/i);
+    expect(parseCustom({ ...f, refill_below: "50" }).params).toMatchObject({ target_op: 100n * U, refill_below: 50n * U, sweep_above: 300n * U, max_in_vault: 0n });
+  });
+  it("zones, summary text and what-if sentences", () => {
+    const p = presetParams("aggressive", W);
+    expect(zoneFor(0n, p)).toBe("refill"); expect(zoneFor(300n * U, p)).toBe("hold"); expect(zoneFor(400n * U, p)).toBe("sweep");
+    expect(summary(p)).toBe("Cash kept near 250. Above 375 goes to the vault, below 125 comes back.");
+    expect(whatIf(0n, p).title).toBe("Refill 250 USDC from the vault");
+    expect(whatIf(302n * U, p).title).toBe("No action needed");
+    expect(toParams({ target_op: "1", refill_below: "2", sweep_above: "3", min_action: "4", max_in_vault: "0" }).sweep_above).toBe(3n);
+  });
+});
+
+describe("business name rules (2–50 characters)", () => {
+  it("collapses spaces and validates length", () => {
+    expect(cleanName("  Warung   Sari ")).toBe("Warung Sari");
+    expect(nameError("")).toBe("Enter your business name."); expect(nameError(" a ")).toBe("Use at least 2 characters.");
+    expect(nameError("ab")).toBe(""); expect(nameError("x".repeat(50))).toBe(""); expect(nameError("x".repeat(51))).toBe("Use 50 characters or fewer.");
+  });
+});
+
+describe("page helpers", () => {
+  it("remaining() formats days, hours, minutes", () => { expect(remaining(0)).toBe("00:00"); expect(remaining(14 * 60 + 32)).toBe("14:32"); expect(remaining(5 * 3600 + 12 * 60 + 9)).toBe("05:12:09"); expect(remaining(2 * 86400 + 3 * 3600)).toBe("2d 3h"); });
+  const params = presetParams("aggressive", 500n * U);
+  const tv = (p: Partial<TreasuryView> & { op: bigint; vault: bigint; paused?: boolean }) => ({ balances: { op: p.op.toString(), vault_value: p.vault.toString() }, config: { paused: !!p.paused, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, v.toString()])) }, preview: p.preview ?? ["None", null] }) as unknown as TreasuryView;
+  it("nextActionText covers paused, empty, sweep, refill and idle", () => {
+    expect(nextActionText(tv({ op: 0n, vault: 0n, paused: true }), true)).toMatch(/paused/);
+    expect(nextActionText(tv({ op: 0n, vault: 0n }), true)).toMatch(/treasury is empty/);
+    expect(nextActionText(tv({ op: 500n * U, vault: 0n, preview: ["Sweep", (250n * U).toString()] }), false)).toMatch(/Sweep due.*250.00 USDC/);
+    expect(nextActionText(tv({ op: 50n * U, vault: 0n }), false)).toMatch(/vault is empty/);
+    expect(nextActionText(tv({ op: 300n * U, vault: 0n }), false)).toMatch(/No sweep needed yet/);
+  });
+  it("timelineOf shows creation, payments and the open state", () => {
+    const inv = { id: 1001, status: "pending", amount_due: (12n * U).toString(), paid_total: "0", created_at: 1_766_000_000, due_at: 1_766_086_400, payments: [], refund: null } as unknown as InvoiceDetail;
+    expect(timelineOf(inv).map((t) => t.title)).toEqual(["Invoice created", "Waiting for payment"]);
+  });
+  it("StatusBadge: needs_review reuses the warning style, labels come from one table", () => {
+    expect(renderToStaticMarkup(createElement(StatusBadge, { status: "needs_review" }))).toContain('class="badge warn"');
+    expect(renderToStaticMarkup(createElement(StatusBadge, { status: "overpaid" }))).toContain(">Overpaid<");
+  });
+});

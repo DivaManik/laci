@@ -549,7 +549,7 @@ setiap KEEPER_INTERVAL_MS:
 | T-AUTH-03 | Nonce kedaluwarsa & replay | kedaluwarsa → 401; pakai ulang pesan+tanda tangan yang sama → 401 |
 | T-AUTH-04 | Cookie sesi | ditandatangani HMAC, HttpOnly, SameSite=Lax, Secure di production; dirusak/kedaluwarsa → 401; logout menghapus |
 | T-AUTH-05 | Isolasi per toko | dua dompet dua toko: daftar invoice, detail invoice, refund, aktivitas, treasury tidak bocor lintas toko |
-| T-AUTH-06 | 1 dompet = 1 toko | `/auth/me` dompet tanpa toko → `merchant: null`; rute privat → 403 `no_shop` |
+| T-AUTH-06 | 1 dompet = 1 toko | `/auth/me` dompet tanpa toko → `merchant: null`; rute privat → 403 `no_shop`. T-AUTH-06b: dompet pemilik Brew & Co. (`GAYO…TVEG`) → `/auth/me` mengembalikan toko `CATQ…CVB` |
 | T-AUTH-07 | Kunci lama | diterima hanya bila `MERCHANT_API_KEY` diisi; kosong → 401 |
 | T-AUTH-08 | CORS/CSRF | origin asing tidak mendapat `Allow-Origin`; POST ber-cookie dari origin asing → 403 |
 | T-API-06 | `POST /treasury/name` | XDR `set_name` dengan sumber = dompet sesi; nama <2 / >50 → 400 |
@@ -621,7 +621,7 @@ Header: menu dompet (Copy address / Switch account / Disconnect), toast. Switch 
 | T-WEB-07 | Tampilan HP (lebar 375px) halaman `/pay` | dapat dipakai |
 | T-WEB-08 | Login dompet (penyedia uji E2E): dompet bertoko → dashboard; dompet tanpa toko → register; sesi bertahan setelah reload; Disconnect → `/login` | lulus (Playwright) |
 | T-WEB-09 | Rute privat tanpa sesi → `/login`; `/pay/:id` tetap terbuka tanpa login | lulus |
-| T-WEB-10 | Build produksi tanpa `NEXT_PUBLIC_E2E_WALLET` tidak memuat penyedia uji | lulus (tes vitest memindai bundel) |
+| T-WEB-10 | Build produksi tanpa `NEXT_PUBLIC_E2E_WALLET` tidak memuat penyedia uji | lulus (runner `pnpm test:web` membangun dua kali: build tanpa bendera dipindai bersih, build berbendera harus mengandung penanda = kontrol positif; plus tes vitest `wallet.test.ts`) |
 | T-WEB-11 | Login Freighter nyata (tanda tangan pesan) | MANUAL pemilik, `docs/web-freighter-login-test.md` |
 
 ---

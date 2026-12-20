@@ -6,11 +6,13 @@ import type { WalletEntry, WalletProvider } from "./types";
 import { WalletError } from "./types";
 import { PASSPHRASE } from "../tx";
 
+/** Survives minification (a comment would not): scripts/check-no-e2e-wallet.ts looks for this exact string in build output. */
+export const E2E_MARKER = "E2E_TEST_WALLET_PROVIDER";
 const KEY = "laci_e2e_wallet_secret", REJECT = "laci_e2e_wallet_reject";
 const sha256 = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 
 class E2eProvider implements WalletProvider {
-  readonly id = "e2e"; readonly name = "Test wallet";
+  readonly id = "e2e"; readonly name = "Test wallet"; readonly marker = E2E_MARKER;
   private kp = () => {
     const s = window.localStorage.getItem(KEY);
     if (!s) throw new WalletError("No test key set", "unavailable");

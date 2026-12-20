@@ -1,6 +1,6 @@
 // T-WEB-08 / T-WEB-09: wallet login (test wallet) against the real backend + real testnet treasury. Freighter itself is MANUAL (docs/web-freighter-login-test.md).
 import { test, expect } from "@playwright/test";
-import { API, OTHER_SECRET, OWNER_SECRET, addr, signIn, signInOwner, useWallet } from "./helpers";
+import { API, OTHER_SECRET, OWNER_SECRET, addr, signIn, signInOwner, seedWallet } from "./helpers";
 
 test.describe("T-WEB-09 access", () => {
   for (const path of ["/dashboard", "/invoices", "/invoices/1001", "/settings", "/treasury", "/register"]) {
@@ -57,7 +57,7 @@ test.describe.serial("T-WEB-08 login", () => {
     for (const p of ["/dashboard", "/invoices", "/settings"]) { await page.goto(p); await expect(page).toHaveURL(/\/register/); } // no shop -> no shop pages
   });
   test("declining the signature keeps you signed out and offers Try again", async ({ page }) => {
-    await useWallet(page, OWNER_SECRET, { reject: true });
+    await seedWallet(page, OWNER_SECRET, { reject: true });
     await page.goto("/login"); await page.getByTestId("connect-btn").click(); await page.locator('[data-wallet="e2e"]').click();
     await page.getByRole("button", { name: "Sign", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Signature declined" })).toBeVisible();

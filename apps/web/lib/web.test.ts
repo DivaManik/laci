@@ -8,7 +8,7 @@ import { activityRows, unmatchedRows } from "./activity";
 import { dayPoints, gridMax } from "./chart";
 import { matchPreset, parseCustom, rulesOf, summary, toParams, whatIf, zoneFor } from "./rules";
 import { cleanName, nameError } from "./shop-name";
-import { remaining, timelineOf, nextActionText } from "./view";
+import { DUE_DEFAULT_HOURS, DUE_PRESETS, parseDueHours, remaining, timelineOf, nextActionText } from "./view";
 import type { ActivityItem, InvoiceDetail, TreasuryView } from "./api";
 import { StatusBadge } from "../components/ui";
 
@@ -111,5 +111,19 @@ describe("page helpers", () => {
   it("StatusBadge: needs_review reuses the warning style, labels come from one table", () => {
     expect(renderToStaticMarkup(createElement(StatusBadge, { status: "needs_review" }))).toContain('class="badge warn"');
     expect(renderToStaticMarkup(createElement(StatusBadge, { status: "overpaid" }))).toContain(">Overpaid<");
+  });
+});
+
+describe("T-DUE-01 invoice duration picker", () => {
+  it("quick picks are 1h/6h/24h/3d/7d/30d, default 24h, all inside the backend limit (0 < h <= 720)", () => {
+    expect(DUE_PRESETS.map((o) => o.h)).toEqual([1, 6, 24, 72, 168, 720]); expect(DUE_DEFAULT_HOURS).toBe(24);
+    expect(DUE_PRESETS.every((o) => parseDueHours(String(o.h)) === o.h)).toBe(true);
+  });
+  it("custom hours: whole numbers 1..720 only", () => {
+    expect(parseDueHours("1")).toBe(1); expect(parseDueHours(" 48 ")).toBe(48); expect(parseDueHours("720")).toBe(720);
+    for (const bad of ["", "0", "721", "1000", "-1", "1.5", "2h", "abc", "00001"]) expect(parseDueHours(bad), bad).toBeNull();
+  });
+  it("remaining() shows long lifetimes as days (what the pay page prints for 7 and 30 day invoices)", () => {
+    expect(remaining(7 * 86400)).toBe("7d 0h"); expect(remaining(30 * 86400 - 60)).toBe("29d 23h"); expect(remaining(3600)).toBe("01:00:00");
   });
 });

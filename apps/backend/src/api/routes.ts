@@ -276,7 +276,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
         put_in: pin.toString(), put_in_usdc: formatUsdc(pin),
         earned: earned?.toString() ?? null, earned_usdc: earned === null ? null : formatUsdc(earned),
         as_of_ledger: st?.row.ledger ?? null, cached: st?.cached ?? null, stale: st?.stale ?? null,
-        series: earnedSeries(snaps, actions), apy_estimate: apyEstimate(snaps),
+        series: earnedSeries(snaps, actions), apy_estimate: apyEstimate(snaps, d.cfg.APY_MIN_WINDOW_SEC),
       };
     });
 

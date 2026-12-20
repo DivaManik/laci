@@ -33,3 +33,14 @@ export function remaining(sec: number): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return d > 0 ? `${d}d ${h}h` : h > 0 ? `${p(h)}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
 }
+
+/** Invoice lifetime choices (hours). Backend accepts 0 < due_hours <= 720; 24 is its default. */
+export const DUE_PRESETS = [{ h: 1, label: "1 hour" }, { h: 6, label: "6 hours" }, { h: 24, label: "24 hours" }, { h: 72, label: "3 days" }, { h: 168, label: "7 days" }, { h: 720, label: "30 days" }] as const;
+export const DUE_DEFAULT_HOURS = 24; export const DUE_MAX_HOURS = 720;
+/** Hours for a typed custom value (whole number, 1..720), or null when it is not valid. Blank is not valid here: the caller falls back to the quick pick. */
+export function parseDueHours(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,4}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= DUE_MAX_HOURS ? n : null;
+}

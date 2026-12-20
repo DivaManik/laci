@@ -26,6 +26,8 @@ const Env = z.object({
   KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(30000),
   /** Warn in the log and /health when the keeper account holds less XLM than this (whole XLM). */
   KEEPER_MIN_XLM: z.coerce.number().int().positive().default(20),
+  /** Shortest span between the first and last vault snapshot before an APY estimate is shown (seconds, default 1 h). Shorter = earlier but noisier number; below it the estimate stays null. */
+  APY_MIN_WINDOW_SEC: z.coerce.number().int().min(60).max(31_536_000).default(3600),
   INVOICE_ID_START: z.coerce.number().int().positive().default(1001),
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
   PORT: z.coerce.number().int().default(8787),

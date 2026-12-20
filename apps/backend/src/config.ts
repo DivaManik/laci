@@ -21,6 +21,10 @@ const Env = z.object({
   DEMO_PAYER_SECRET: z.string().regex(/^S[A-Z2-7]{55}$/).optional(),
   DEMO_PAY_ENABLED: z.enum(["0", "1"]).default("0"),
   INDEXER_POLL_MS: z.coerce.number().int().default(5000),
+  /** Refresh the cached chain state + vault snapshot this often (seconds), besides after every treasury event. */
+  STATE_REFRESH_SEC: z.coerce.number().int().positive().default(300),
+  /** /treasury and /yield read the DB cache while it is younger than this; older -> read the chain. */
+  TREASURY_CACHE_MAX_AGE_SEC: z.coerce.number().int().positive().default(120),
 });
 export type Config = z.infer<typeof Env>;
 export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => Env.parse(env);

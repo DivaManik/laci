@@ -3,6 +3,8 @@ import { Account, Contract, TransactionBuilder, rpc, scValToNative, xdr, Keypair
 
 export interface Chain {
   read(contractId: string, fn: string, args?: xdr.ScVal[]): Promise<unknown>;
+  /** Same as read() plus the ledger the simulation ran at (for state snapshots). Optional so simple fakes need not implement it. */
+  readWithLedger?(contractId: string, fn: string, args?: xdr.ScVal[]): Promise<{ value: unknown; ledger: number }>;
   /** Build + simulate + assemble an UNSIGNED tx for `sourcePk`; returns base64 XDR. */
   buildUnsigned(sourcePk: string, contractId: string, fn: string, args: xdr.ScVal[]): Promise<string>;
   submitSigned(xdrB64: string): Promise<{ hash: string; ledger?: number }>;
@@ -21,14 +23,16 @@ export class RpcChain implements Chain {
   readonly server: rpc.Server;
   constructor(private url: string, private passphrase: string) { this.server = new rpc.Server(url); }
 
-  async read(contractId: string, fn: string, args: xdr.ScVal[] = []) {
+  async read(contractId: string, fn: string, args: xdr.ScVal[] = []) { return (await this.readWithLedger(contractId, fn, args)).value; }
+
+  async readWithLedger(contractId: string, fn: string, args: xdr.ScVal[] = []) {
     // any funded account works as a simulation source; use the zero-sequence dummy account (reads need no real account)
     const acct = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
     const tx = new TransactionBuilder(acct, { fee: "100", networkPassphrase: this.passphrase }).addOperation(new Contract(contractId).call(fn, ...args)).setTimeout(30).build();
     const sim = await this.server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) throw new Error("simulate: " + sim.error);
     const rv = (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.retval;
-    return rv ? scValToNative(rv) : undefined;
+    return { value: rv ? scValToNative(rv) : undefined, ledger: (sim as { latestLedger: number }).latestLedger };
   }
 
   async buildUnsigned(sourcePk: string, contractId: string, fn: string, args: xdr.ScVal[]) {

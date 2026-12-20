@@ -83,7 +83,7 @@ describe("Indexer poller", () => {
     await ix1.tick();
     expect(ix1.status.rpc_ok).toBe(false);
     expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(200);
-    expect(getCursor(db, "events")!.paging_token).toBe(events[199].id);
+    expect(getCursor(db, 1, "events")!.paging_token).toBe(events[199].id);
     const ix2 = new Indexer(db, new FakeRpc(events), { ...cfg, startLedger: 1 }, () => NOW); // "restart"
     await ix2.tick();
     expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(450);

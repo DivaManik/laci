@@ -3,7 +3,10 @@ import type { Db } from "./migrate.js";
 import { encodeW, type InvoiceStatus } from "@laci/shared";
 import { reconcileInvoice } from "../indexer/reconcile.js";
 
-export interface Merchant { id: number; name: string; owner_pk: string; treasury_id: string; weekly_outflow: string; preset: string }
+export interface Merchant {
+  id: number; name: string; name_source: "chain" | "off-chain"; owner_pk: string; treasury_id: string; weekly_outflow: string; preset: string;
+  created_at: number; start_ledger: number | null; retired_at: number | null;
+}
 export interface InvoiceRow {
   id: number; merchant_id: number; w_address: string; amount_due: string; description: string | null;
   created_at: number; due_at: number; status: InvoiceStatus; paid_total: string; paid_at: number | null;
@@ -13,13 +16,44 @@ export interface PaymentRow {
   amount: string; ts: number; invoice_id: number | null; match_status: string;
 }
 
-export const upsertMerchant = (db: Db, m: Omit<Merchant, "id"> & { id?: number }): Merchant => {
-  db.prepare(`INSERT INTO merchants(id,name,owner_pk,treasury_id,weekly_outflow,preset) VALUES(@id,@name,@owner_pk,@treasury_id,@weekly_outflow,@preset)
-    ON CONFLICT(treasury_id) DO UPDATE SET name=excluded.name, owner_pk=excluded.owner_pk, weekly_outflow=excluded.weekly_outflow, preset=excluded.preset`)
-    .run({ id: m.id ?? null, ...m });
-  return db.prepare("SELECT * FROM merchants WHERE treasury_id=?").get(m.treasury_id) as Merchant;
-};
-export const getMerchant = (db: Db): Merchant | undefined => db.prepare("SELECT * FROM merchants ORDER BY id LIMIT 1").get() as Merchant | undefined;
+export interface MerchantInput { name: string; owner_pk: string; treasury_id: string; weekly_outflow: string; preset: string; start_ledger?: number | null; now?: number }
+
+/**
+ * Register / refresh the shop for a treasury. Rules (spec 8.1): 1 wallet = 1 shop = 1 treasury.
+ *  - existing treasury: owner must match; preset/weekly_outflow refreshed; an OFF-chain name is refreshed, a CHAIN name is never overwritten;
+ *    start_ledger is filled in when unknown.
+ *  - new treasury for an owner that already has an active shop: that shop is RETIRED (history kept, retired_at set) and a new one created.
+ */
+export function upsertMerchant(db: Db, m: MerchantInput): Merchant {
+  return db.transaction(() => {
+    const now = m.now ?? Math.floor(Date.now() / 1000);
+    const cur = db.prepare("SELECT * FROM merchants WHERE treasury_id=?").get(m.treasury_id) as Merchant | undefined;
+    if (cur) {
+      if (cur.owner_pk !== m.owner_pk) throw new Error(`treasury ${m.treasury_id} belongs to owner ${cur.owner_pk}, not ${m.owner_pk} (the owner of a treasury cannot change)`);
+      db.prepare(`UPDATE merchants SET weekly_outflow=?, preset=?, name=CASE WHEN name_source='chain' THEN name ELSE ? END,
+        start_ledger=COALESCE(start_ledger, ?), retired_at=NULL WHERE id=?`).run(m.weekly_outflow, m.preset, m.name, m.start_ledger ?? null, cur.id);
+      if (cur.retired_at !== null) db.prepare("UPDATE merchants SET retired_at=? WHERE owner_pk=? AND retired_at IS NULL AND id<>?").run(now, m.owner_pk, cur.id); // re-activated: retire the other
+      return db.prepare("SELECT * FROM merchants WHERE id=?").get(cur.id) as Merchant;
+    }
+    const prev = db.prepare("SELECT id, treasury_id FROM merchants WHERE owner_pk=? AND retired_at IS NULL").get(m.owner_pk) as { id: number; treasury_id: string } | undefined;
+    if (prev) {
+      db.prepare("UPDATE merchants SET retired_at=? WHERE id=?").run(now, prev.id);
+      console.warn(`[merchants] owner ${m.owner_pk} moved from treasury ${prev.treasury_id} to ${m.treasury_id}: previous shop #${prev.id} retired (history kept)`);
+    }
+    const r = db.prepare(`INSERT INTO merchants(owner_pk,treasury_id,name,name_source,preset,weekly_outflow,created_at,start_ledger)
+      VALUES(?,?,?,'off-chain',?,?,?,?)`).run(m.owner_pk, m.treasury_id, m.name, m.preset, m.weekly_outflow, now, m.start_ledger ?? null);
+    return db.prepare("SELECT * FROM merchants WHERE id=?").get(r.lastInsertRowid) as Merchant;
+  })();
+}
+/** The active shop (lowest id). */
+export const getMerchant = (db: Db): Merchant | undefined => db.prepare("SELECT * FROM merchants WHERE retired_at IS NULL ORDER BY id LIMIT 1").get() as Merchant | undefined;
+export const getMerchantByTreasury = (db: Db, treasury: string): Merchant | undefined => db.prepare("SELECT * FROM merchants WHERE treasury_id=?").get(treasury) as Merchant | undefined;
+export const listActiveMerchants = (db: Db): Merchant[] => db.prepare("SELECT * FROM merchants WHERE retired_at IS NULL ORDER BY id").all() as Merchant[];
+/** Name that came from the chain (NameChanged event or name() read). Sticky: off-chain config never overwrites it. */
+export function setChainName(db: Db, merchantId: number, name: string) {
+  db.prepare("UPDATE merchants SET name=?, name_source='chain' WHERE id=?").run(name, merchantId);
+  db.prepare("UPDATE treasury_state SET name=? WHERE merchant_id=?").run(name, merchantId);
+}
 
 /** id = max(id)+1 (start `startId`), inside one DB transaction (spec 8.2). */
 export function createInvoice(db: Db, p: { merchant: Merchant; amount_due: bigint; description?: string | null; due_hours?: number; now: number; startId: number }): InvoiceRow {
@@ -33,15 +67,19 @@ export function createInvoice(db: Db, p: { merchant: Merchant; amount_due: bigin
   })();
 }
 export const getInvoice = (db: Db, id: number) => db.prepare("SELECT * FROM invoices WHERE id=?").get(id) as InvoiceRow | undefined;
-export const listInvoices = (db: Db, status?: string) =>
-  (status ? db.prepare("SELECT * FROM invoices WHERE status=? ORDER BY id DESC").all(status) : db.prepare("SELECT * FROM invoices ORDER BY id DESC").all()) as InvoiceRow[];
+export const listInvoices = (db: Db, status?: string, merchantId?: number) => {
+  const where = [status ? "status=@status" : "", merchantId !== undefined ? "merchant_id=@merchantId" : ""].filter(Boolean).join(" AND ");
+  return db.prepare(`SELECT * FROM invoices ${where ? "WHERE " + where : ""} ORDER BY id DESC`).all({ ...(status ? { status } : {}), ...(merchantId !== undefined ? { merchantId } : {}) }) as InvoiceRow[];
+};
 export const listPayments = (db: Db, invoiceId: number) =>
   db.prepare("SELECT * FROM payments WHERE invoice_id=? ORDER BY ledger, event_id").all(invoiceId) as PaymentRow[];
-export const listUnmatched = (db: Db) => db.prepare("SELECT * FROM payments WHERE match_status='unmatched' ORDER BY ledger DESC, event_id DESC").all() as PaymentRow[];
+export const listUnmatched = (db: Db, merchantId?: number) =>
+  (merchantId === undefined ? db.prepare("SELECT * FROM payments WHERE match_status='unmatched' ORDER BY ledger DESC, event_id DESC").all()
+    : db.prepare("SELECT * FROM payments WHERE match_status='unmatched' AND merchant_id=? ORDER BY ledger DESC, event_id DESC").all(merchantId)) as PaymentRow[];
 
-export function getCursor(db: Db, name: string) { return db.prepare("SELECT * FROM cursors WHERE name=?").get(name) as { name: string; ledger: number; paging_token: string | null } | undefined; }
-export function setCursor(db: Db, name: string, ledger: number, token: string | null) {
-  db.prepare("INSERT INTO cursors(name,ledger,paging_token) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET ledger=excluded.ledger, paging_token=excluded.paging_token").run(name, ledger, token);
+export function getCursor(db: Db, merchantId: number, name = "events") { return db.prepare("SELECT * FROM cursors WHERE merchant_id=? AND name=?").get(merchantId, name) as { merchant_id: number; name: string; ledger: number; paging_token: string | null } | undefined; }
+export function setCursor(db: Db, merchantId: number, name: string, ledger: number, token: string | null) {
+  db.prepare("INSERT INTO cursors(merchant_id,name,ledger,paging_token) VALUES(?,?,?,?) ON CONFLICT(merchant_id,name) DO UPDATE SET ledger=excluded.ledger, paging_token=excluded.paging_token").run(merchantId, name, ledger, token);
 }
 
 export function refundedTotal(db: Db, invoiceId: number): bigint {
@@ -80,7 +118,7 @@ export function recomputeAllInvoices(db: Db, now: number) {
   for (const { id } of db.prepare("SELECT id FROM invoices").all() as { id: number }[]) recomputeInvoice(db, id, now);
 }
 
-/** Wipe everything derived from chain events (payments, treasury actions, cursors, refund proposals); keeps invoice master data. */
+/** Wipe everything derived from chain events (payments, treasury actions, cursors, refund proposals); keeps invoice master data, merchants, the state cache and vault snapshots (snapshots cannot be rebuilt from chain). */
 export function resetDerived(db: Db) {
   db.transaction(() => {
     db.exec("DELETE FROM payments; DELETE FROM treasury_actions; DELETE FROM cursors; DELETE FROM refunds;");
@@ -88,17 +126,46 @@ export function resetDerived(db: Db) {
   })();
 }
 
-export function insertKeeperRun(db: Db, r: { ts: number; decision: string; amount?: string | null; reason: string; tx_hash?: string | null; ok: boolean; error?: string | null }) {
-  db.prepare("INSERT INTO keeper_runs(ts,decision,amount,reason,tx_hash,ok,error) VALUES(?,?,?,?,?,?,?)").run(r.ts, r.decision, r.amount ?? null, r.reason, r.tx_hash ?? null, r.ok ? 1 : 0, r.error ?? null);
+export function insertKeeperRun(db: Db, r: { merchant_id: number; ts: number; decision: string; amount?: string | null; reason: string; tx_hash?: string | null; ok: boolean; error?: string | null }) {
+  db.prepare("INSERT INTO keeper_runs(merchant_id,ts,decision,amount,reason,tx_hash,ok,error) VALUES(?,?,?,?,?,?,?,?)").run(r.merchant_id, r.ts, r.decision, r.amount ?? null, r.reason, r.tx_hash ?? null, r.ok ? 1 : 0, r.error ?? null);
 }
-export const lastKeeperRun = (db: Db) => db.prepare("SELECT * FROM keeper_runs ORDER BY id DESC LIMIT 1").get() as { id: number; ts: number; decision: string; reason: string; ok: number; tx_hash: string | null } | undefined;
+export const lastKeeperRun = (db: Db, merchantId?: number) => db.prepare(`SELECT * FROM keeper_runs ${merchantId !== undefined ? "WHERE merchant_id=" + Number(merchantId) : ""} ORDER BY id DESC LIMIT 1`).get() as { id: number; ts: number; decision: string; reason: string; ok: number; tx_hash: string | null } | undefined;
 
-export function activity(db: Db, limit = 20) {
+export function activity(db: Db, limit = 20, merchantId?: number) {
+  const m = merchantId !== undefined ? "WHERE merchant_id=@m" : "";
+  const mk = merchantId !== undefined ? "AND merchant_id=@m" : "";
   const rows = db.prepare(`
-    SELECT 'payment' AS source, event_id AS id, ts, tx_hash, amount, match_status AS detail, NULL AS reason, muxed_id AS ref, NULL AS data_json FROM payments
-    UNION ALL SELECT 'treasury', event_id, ts, tx_hash, amount, kind, COALESCE((SELECT k.reason FROM keeper_runs k WHERE k.tx_hash = treasury_actions.tx_hash AND k.ok = 1), reason), NULL, data_json FROM treasury_actions
+    SELECT 'payment' AS source, event_id AS id, ts, tx_hash, amount, match_status AS detail, NULL AS reason, muxed_id AS ref, NULL AS data_json FROM payments ${m}
+    UNION ALL SELECT 'treasury', event_id, ts, tx_hash, amount, kind, COALESCE((SELECT k.reason FROM keeper_runs k WHERE k.tx_hash = treasury_actions.tx_hash AND k.ok = 1), reason), NULL, data_json FROM treasury_actions ${m}
     UNION ALL SELECT 'keeper', CAST(id AS TEXT), ts, tx_hash, amount, decision, reason, NULL, NULL FROM keeper_runs
-      WHERE NOT (ok = 1 AND tx_hash IS NOT NULL AND tx_hash IN (SELECT tx_hash FROM treasury_actions))
-    ORDER BY ts DESC, id DESC LIMIT ?`).all(limit);
+      WHERE NOT (ok = 1 AND tx_hash IS NOT NULL AND tx_hash IN (SELECT tx_hash FROM treasury_actions)) ${mk}
+    ORDER BY ts DESC, id DESC LIMIT @limit`).all({ limit, ...(merchantId !== undefined ? { m: merchantId } : {}) });
   return rows;
 }
+
+// ---------------- cached chain state + vault snapshots (spec 8.1, 8.3) ----------------
+export interface TreasuryStateRow {
+  merchant_id: number; name: string | null; owner: string; usdc: string; vault: string; params_json: string; paused: number; preview_json: string;
+  op: string; vault_shares: string; vault_value: string; total: string; ledger: number; updated_at: number;
+}
+export const getTreasuryState = (db: Db, merchantId: number) => db.prepare("SELECT * FROM treasury_state WHERE merchant_id=?").get(merchantId) as TreasuryStateRow | undefined;
+export function upsertTreasuryState(db: Db, s: TreasuryStateRow) {
+  db.prepare(`INSERT INTO treasury_state(merchant_id,name,owner,usdc,vault,params_json,paused,preview_json,op,vault_shares,vault_value,total,ledger,updated_at)
+    VALUES(@merchant_id,@name,@owner,@usdc,@vault,@params_json,@paused,@preview_json,@op,@vault_shares,@vault_value,@total,@ledger,@updated_at)
+    ON CONFLICT(merchant_id) DO UPDATE SET name=excluded.name, owner=excluded.owner, usdc=excluded.usdc, vault=excluded.vault, params_json=excluded.params_json,
+      paused=excluded.paused, preview_json=excluded.preview_json, op=excluded.op, vault_shares=excluded.vault_shares, vault_value=excluded.vault_value,
+      total=excluded.total, ledger=excluded.ledger, updated_at=excluded.updated_at`).run(s);
+}
+export interface SnapshotRow { id: number; merchant_id: number; ts: number; ledger: number; vault_shares: string; vault_value: string; op: string }
+/** One snapshot per (shop, ledger): a second insert for the same ledger is ignored (idempotent). Returns true when a row was added. */
+export function insertSnapshot(db: Db, s: Omit<SnapshotRow, "id">): boolean {
+  return db.prepare("INSERT OR IGNORE INTO vault_snapshots(merchant_id,ts,ledger,vault_shares,vault_value,op) VALUES(@merchant_id,@ts,@ledger,@vault_shares,@vault_value,@op)").run(s).changes > 0;
+}
+/** Oldest first. `sinceTs` limits the window, `limit` keeps the most recent rows. */
+export function listSnapshots(db: Db, merchantId: number, opts: { sinceTs?: number; limit?: number } = {}): SnapshotRow[] {
+  const rows = db.prepare("SELECT * FROM vault_snapshots WHERE merchant_id=? AND ts>=? ORDER BY ledger DESC LIMIT ?").all(merchantId, opts.sinceTs ?? 0, opts.limit ?? 500) as SnapshotRow[];
+  return rows.reverse();
+}
+/** Treasury events that move money between treasury and vault, oldest first (input of the yield maths). */
+export const listFlowActions = (db: Db, merchantId: number) =>
+  db.prepare("SELECT kind, amount, data_json, ledger FROM treasury_actions WHERE merchant_id=? AND kind IN ('swept','refilled','exit','withdraw','refund') ORDER BY ledger, event_id").all(merchantId) as { kind: string; amount: string | null; data_json: string; ledger: number }[];

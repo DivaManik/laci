@@ -37,14 +37,25 @@ export function transferEvent(o: { ledger: number; n?: number; from?: string; to
     value: o.muxed === undefined ? b64(i128(o.amount)) : b64(mapv([["amount", i128(o.amount)], ["to_muxed_id", u64(o.muxed)]])),
   };
 }
-export function treasuryEvent(o: { ledger: number; kind: string; topic1?: bigint; data: [string, xdr.ScVal][]; ts?: number }): RawEvent {
+export function treasuryEvent(o: { ledger: number; kind: string; topic1?: bigint; data: [string, xdr.ScVal][]; ts?: number; contract?: string; n?: number }): RawEvent {
   return {
-    type: "contract", ledger: o.ledger, ledgerClosedAt: iso(o.ts ?? T0 + o.ledger), contractId: TREASURY, id: eid(o.ledger, 1), txHash: `${(++seq).toString(16)}`.padStart(64, "b"),
+    type: "contract", ledger: o.ledger, ledgerClosedAt: iso(o.ts ?? T0 + o.ledger), contractId: o.contract ?? TREASURY, id: eid(o.ledger, o.n ?? 1), txHash: `${(++seq).toString(16)}`.padStart(64, "b"),
     topic: [b64(sym(o.kind)), ...(o.topic1 !== undefined ? [b64(u64(o.topic1))] : [])], value: b64(mapv(o.data)),
   };
 }
 export const refundEvent = (ledger: number, invoiceId: bigint, amount: bigint) =>
   treasuryEvent({ ledger, kind: "refund", topic1: invoiceId, data: [["amount", i128(amount)], ["pulled_from_vault", i128(0n)], ["to", addr(PAYER)]] });
+
+const flowEvent = (kind: string, ledger: number, nonce: bigint, data: [string, xdr.ScVal][], contract?: string) => treasuryEvent({ ledger, kind, topic1: nonce, data, contract });
+export const sweptEvent = (ledger: number, nonce: bigint, amount: bigint, contract?: string) =>
+  flowEvent("swept", ledger, nonce, [["amount", i128(amount)], ["op_after", i128(0n)], ["op_before", i128(amount)], ["vault_value_after", i128(amount)]], contract);
+export const refilledEvent = (ledger: number, nonce: bigint, amount: bigint, contract?: string) =>
+  flowEvent("refilled", ledger, nonce, [["amount", i128(amount)], ["op_after", i128(amount)], ["op_before", i128(0n)], ["shares_burned", i128(amount)]], contract);
+export const withdrawEvent = (ledger: number, reference: bigint, amount: bigint, pulled: bigint, contract?: string) =>
+  treasuryEvent({ ledger, kind: "withdraw", topic1: reference, contract, data: [["amount", i128(amount)], ["pulled_from_vault", i128(pulled)], ["to", addr(PAYER)]] });
+/** NameChanged (contract event `name`, topic nonce, data {name}). */
+export const nameEvent = (ledger: number, nonce: bigint, name: string, contract?: string) =>
+  flowEvent("name", ledger, nonce, [["name", xdr.ScVal.scvString(name)]], contract);
 
 export class FakeRpc implements EventsRpc {
   calls = 0; failAfter: number | undefined; failAlways = false;
@@ -62,8 +73,9 @@ export class FakeRpc implements EventsRpc {
 }
 
 export class FakeChain implements Chain {
-  reads: Record<string, unknown> = {}; submitted: string[] = []; failSubmit = false;
-  async read(_c: string, fn: string) { return this.reads[fn]; }
+  reads: Record<string, unknown> = {}; submitted: string[] = []; failSubmit = false; ledger = 5000; readCalls = 0; failReads = false;
+  async read(_c: string, fn: string) { this.readCalls++; if (this.failReads) throw new Error("rpc down"); if (fn === "name" && !("name" in this.reads)) throw new Error("simulate: HostError: no such function name"); return this.reads[fn]; }
+  async readWithLedger(c: string, fn: string) { return { value: await this.read(c, fn), ledger: this.ledger }; }
   async buildUnsigned(sourcePk: string, contractId: string, fn: string, args: xdr.ScVal[]) {
     return buildInvokeTx(sourcePk, "100", contractId, fn, args, "Test SDF Network ; September 2015").toXDR();
   }
@@ -74,12 +86,12 @@ export class FakeChain implements Chain {
 export const testCfg = (over: Partial<Config> = {}): Config => ({
   RPC_URL: "http://localhost:1", NETWORK_PASSPHRASE: "Test SDF Network ; September 2015", USDC_SAC: USDC, DEFINDEX_VAULT: OTHER, TREASURY_ID: TREASURY,
   OWNER_PUBLIC: OWNER, MERCHANT_API_KEY: "test-api-key-123", MERCHANT_NAME: "Kopi Nusantara", WEEKLY_OUTFLOW_USDC: "500", PRESET: "balanced",
-  INDEXER_START_LEDGER: 1, KEEPER_INTERVAL_MS: 30000, INVOICE_ID_START: 1001, PUBLIC_BASE_URL: "http://localhost:3000", PORT: 0, DB_PATH: ":memory:", INDEXER_POLL_MS: 5000, DEMO_PAY_ENABLED: "0", ...over,
+  INDEXER_START_LEDGER: 1, KEEPER_INTERVAL_MS: 30000, INVOICE_ID_START: 1001, PUBLIC_BASE_URL: "http://localhost:3000", PORT: 0, DB_PATH: ":memory:", INDEXER_POLL_MS: 5000, STATE_REFRESH_SEC: 300, TREASURY_CACHE_MAX_AGE_SEC: 120, DEMO_PAY_ENABLED: "0", ...over,
 });
 
 export function freshDb(): { db: Db; merchant: Merchant } {
   const db = openDb(":memory:");
-  const merchant = upsertMerchant(db, { name: "Kopi Nusantara", owner_pk: OWNER, treasury_id: TREASURY, weekly_outflow: "500", preset: "balanced" });
+  const merchant = upsertMerchant(db, { name: "Kopi Nusantara", owner_pk: OWNER, treasury_id: TREASURY, weekly_outflow: "500", preset: "balanced", start_ledger: 1 });
   return { db, merchant };
 }
 export const mkInvoice = (db: Db, merchant: Merchant, amount: bigint, now = T0, dueHours = 24) => createInvoice(db, { merchant, amount_due: amount, now, due_hours: dueHours, startId: 1001 });

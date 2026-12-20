@@ -9,6 +9,8 @@ import * as repo from "../db/repo.js";
 import type { Chain } from "../chain.js";
 import type { Config } from "../config.js";
 import { apiKeyGuard } from "./auth.js";
+import { StateRefresher } from "../indexer/state.js";
+import { apyEstimate, earnedSeries, flowsOf, putIn } from "../yield.js";
 
 export interface Deps {
   db: Db; cfg: Config; chain: Chain; now: () => number;
@@ -16,6 +18,8 @@ export interface Deps {
   /** 🧪 optional labelled fallback payer (gate G5). Only wired when DEMO_PAY_ENABLED=1 and DEMO_PAYER_SECRET is set. */
   demoPay?: (inv: { w_address: string; amount: bigint }) => Promise<{ hash: string }>;
   keeperStatus: () => { state: "idle" | "ok" | "degraded" | "disabled"; failures: number };
+  /** Cached chain state (spec 8.3). Defaults to a refresher over `chain`. */
+  state?: StateRefresher;
 }
 
 const u64 = (n: number | bigint) => nativeToScVal(BigInt(n), { type: "u64" });
@@ -44,7 +48,14 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     return reply.code(code).send({ statusCode: code, error: code >= 500 ? "Internal Server Error" : "Bad Request", message: m });
   });
   const guard = apiKeyGuard(d.cfg.MERCHANT_API_KEY);
-  const merchant = () => repo.getMerchant(d.db)!;
+  const merchant = () => repo.getMerchantByTreasury(d.db, d.cfg.TREASURY_ID) ?? repo.getMerchant(d.db)!;
+  const state = d.state ?? new StateRefresher(d.db, d.chain, d.now);
+  /** Cache first; older than TREASURY_CACHE_MAX_AGE_SEC (or missing) -> read the chain. If the chain is unreachable a stale cache is returned, flagged. */
+  const freshState = async (m: repo.Merchant) => {
+    const cur = repo.getTreasuryState(d.db, m.id);
+    if (cur && d.now() - cur.updated_at <= d.cfg.TREASURY_CACHE_MAX_AGE_SEC) return { row: cur, cached: true, stale: false };
+    try { return { row: await state.refresh(m), cached: false, stale: false }; } catch (e) { if (cur) return { row: cur, cached: true, stale: true }; throw e; }
+  };
   const invoiceView = (i: repo.InvoiceRow) => ({ ...i, amount_due_usdc: formatUsdc(BigInt(i.amount_due)), paid_total_usdc: formatUsdc(BigInt(i.paid_total)) });
 
   // ---- public ----
@@ -59,7 +70,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     const i = Number.isInteger(id) ? repo.getInvoice(d.db, id) : undefined;
     if (!i) return reply.code(404).send({ error: "not_found" });
     // public view: ONLY these fields (T-API-01)
-    return { id: i.id, merchant_name: merchant().name, w_address: i.w_address, amount_due: i.amount_due, paid_total: i.paid_total, status: i.status, due_at: i.due_at, usdc_sac: d.cfg.USDC_SAC };
+    return { id: i.id, merchant_name: (d.db.prepare("SELECT name FROM merchants WHERE id=?").get(i.merchant_id) as { name: string }).name, w_address: i.w_address, amount_due: i.amount_due, paid_total: i.paid_total, status: i.status, due_at: i.due_at, usdc_sac: d.cfg.USDC_SAC };
   });
 
   app.post("/demo/pay/:id", async (req, reply) => {
@@ -88,7 +99,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       return reply.code(201).send({ id: inv.id, w_address: inv.w_address, amount_due: inv.amount_due, pay_url, qr_png_data_url: await QRCode.toDataURL(pay_url) });
     });
 
-    priv.get("/invoices", async (req) => repo.listInvoices(d.db, (req.query as any).status).map(invoiceView));
+    priv.get("/invoices", async (req) => repo.listInvoices(d.db, (req.query as any).status, merchant().id).map(invoiceView));
 
     priv.get("/invoices/:id", async (req, reply) => {
       const id = Number((req.params as any).id); const i = repo.getInvoice(d.db, id);
@@ -115,8 +126,38 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
 
     priv.get("/treasury", async () => {
       const m = merchant();
-      const [balances, config, preview] = await Promise.all([d.chain.read(m.treasury_id, "balances"), d.chain.read(m.treasury_id, "config"), d.chain.read(m.treasury_id, "preview")]);
-      return json({ treasury_id: m.treasury_id, balances, config, preview, preset: m.preset, weekly_outflow: m.weekly_outflow });
+      const { row: s, cached, stale } = await freshState(m);
+      const fresh = repo.getMerchantByTreasury(d.db, m.treasury_id)!; // name may have been updated by the refresh
+      return {
+        treasury_id: m.treasury_id,
+        balances: { op: s.op, vault_shares: s.vault_shares, vault_value: s.vault_value, total: s.total },
+        config: { owner: s.owner, usdc: s.usdc, vault: s.vault, params: JSON.parse(s.params_json), paused: s.paused === 1 },
+        preview: JSON.parse(s.preview_json), preset: m.preset, weekly_outflow: m.weekly_outflow,
+        // additive fields (the old shape above is unchanged)
+        name: fresh.name, name_source: fresh.name_source, cached, stale, as_of_ledger: s.ledger, updated_at: s.updated_at,
+      };
+    });
+
+    priv.get("/yield", async (req, reply) => {
+      const q = z.object({ limit: z.coerce.number().int().min(1).max(5000).default(500), window_hours: z.coerce.number().positive().max(24 * 365).optional() }).safeParse(req.query);
+      if (!q.success) return reply.code(400).send({ error: "bad_request", detail: q.error.issues });
+      const m = merchant();
+      let st: Awaited<ReturnType<typeof freshState>> | null = null;
+      try { st = await freshState(m); } catch { /* no cache and chain unreachable: report what the DB knows, vault_value stays null */ }
+      const actions = repo.listFlowActions(d.db, m.id);
+      const f = flowsOf(actions); const pin = putIn(f);
+      const snaps = repo.listSnapshots(d.db, m.id, { limit: q.data.limit, sinceTs: q.data.window_hours ? d.now() - Math.round(q.data.window_hours * 3600) : undefined });
+      const vv = st ? BigInt(st.row.vault_value) : null;
+      const earned = vv === null ? null : vv - pin;
+      return {
+        treasury_id: m.treasury_id, start_ledger: m.start_ledger,
+        vault_value: vv?.toString() ?? null, vault_value_usdc: vv === null ? null : formatUsdc(vv),
+        swept_total: f.swept.toString(), refilled_total: f.refilled.toString(), pulled_total: f.pulled.toString(),
+        put_in: pin.toString(), put_in_usdc: formatUsdc(pin),
+        earned: earned?.toString() ?? null, earned_usdc: earned === null ? null : formatUsdc(earned),
+        as_of_ledger: st?.row.ledger ?? null, cached: st?.cached ?? null, stale: st?.stale ?? null,
+        series: earnedSeries(snaps, actions), apy_estimate: apyEstimate(snaps),
+      };
     });
 
     priv.post("/treasury/params", async (req, reply) => {
@@ -154,7 +195,8 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
 
     priv.get("/activity", async (req) => {
       const limit = Math.min(200, Math.max(1, Number((req.query as any).limit ?? 20)));
-      return { items: repo.activity(d.db, limit), unmatched: repo.listUnmatched(d.db) };
+      const m = merchant();
+      return { items: repo.activity(d.db, limit, m.id), unmatched: repo.listUnmatched(d.db, m.id) };
     });
   });
   return app;

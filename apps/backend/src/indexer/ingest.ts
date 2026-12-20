@@ -1,15 +1,17 @@
 // Idempotent ingestion of raw events + cursor update in ONE DB transaction (spec 8.3, T-IDX-03/04).
 import type { Db } from "../db/migrate.js";
 import { parseTransferEvent, parseTreasuryEvent, type RawEvent } from "./parse.js";
-import { recomputeInvoice, setCursor, getInvoice } from "../db/repo.js";
+import { recomputeInvoice, setCursor, getInvoice, getMerchantByTreasury, setChainName } from "../db/repo.js";
 import { sweepReasonFromEvent } from "./reasons-from-event.js";
 
 /** `vault`: transfers FROM the vault into the treasury are internal flows (refill/withdraw/refund pulls), already recorded as treasury events -> not payments (spec 8.3, T-IDX-09). */
-export interface IngestCfg { usdc: string; treasury: string; vault?: string }
+export interface IngestCfg { usdc: string; treasury: string; vault?: string; merchantId?: number }
 export interface IngestResult { payments: number; actions: number; touched: number[] }
 
 export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: number, cursor?: { name: string; ledger: number; token: string | null }): IngestResult {
   const res: IngestResult = { payments: 0, actions: 0, touched: [] };
+  const merchantId = cfg.merchantId ?? getMerchantByTreasury(db, cfg.treasury)?.id;
+  if (merchantId === undefined) throw new Error(`ingest: no merchant registered for treasury ${cfg.treasury}`);
   db.transaction(() => {
     const touched = new Set<number>();
     for (const e of events) {
@@ -17,18 +19,19 @@ export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: nu
       if (t && cfg.vault && t.from === cfg.vault) continue; // internal vault->treasury flow, not a customer payment
       if (t) {
         const inv = t.muxed_id !== null && t.muxed_id <= BigInt(Number.MAX_SAFE_INTEGER) ? getInvoice(db, Number(t.muxed_id)) : undefined;
-        const r = db.prepare(`INSERT OR IGNORE INTO payments(event_id,ledger,tx_hash,from_addr,to_contract,muxed_id,amount,ts,invoice_id,match_status)
-          VALUES(?,?,?,?,?,?,?,?,?,?)`).run(t.event_id, t.ledger, t.tx_hash, t.from, t.to, t.muxed_id?.toString() ?? null, t.amount.toString(), t.ts, inv?.id ?? null, inv ? "matched" : "unmatched");
+        const r = db.prepare(`INSERT OR IGNORE INTO payments(event_id,merchant_id,ledger,tx_hash,from_addr,to_contract,muxed_id,amount,ts,invoice_id,match_status)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(t.event_id, merchantId, t.ledger, t.tx_hash, t.from, t.to, t.muxed_id?.toString() ?? null, t.amount.toString(), t.ts, inv?.id ?? null, inv ? "matched" : "unmatched");
         if (r.changes) { res.payments++; if (inv) touched.add(inv.id); }
         continue;
       }
       const a = parseTreasuryEvent(e, cfg.treasury);
       if (a) {
         const reason = sweepReasonFromEvent(a);
-        const r = db.prepare(`INSERT OR IGNORE INTO treasury_actions(event_id,kind,amount,data_json,tx_hash,ledger,ts,reason) VALUES(?,?,?,?,?,?,?,?)`)
-          .run(a.event_id, a.kind, a.amount?.toString() ?? null, JSON.stringify(a.data), a.tx_hash, a.ledger, a.ts, reason);
+        const r = db.prepare(`INSERT OR IGNORE INTO treasury_actions(event_id,merchant_id,kind,amount,data_json,tx_hash,ledger,ts,reason) VALUES(?,?,?,?,?,?,?,?,?)`)
+          .run(a.event_id, merchantId, a.kind, a.amount?.toString() ?? null, JSON.stringify(a.data), a.tx_hash, a.ledger, a.ts, reason);
         if (r.changes) {
           res.actions++;
+          if (a.kind === "name" && typeof a.data.name === "string") setChainName(db, merchantId, a.data.name); // NameChanged -> DB cache (chain = truth)
           if (a.kind === "refund") {
             const invId = Number(a.data.invoice_id);
             db.prepare("UPDATE refunds SET status='done', tx_hash=? WHERE invoice_id=?").run(a.tx_hash, invId);
@@ -39,7 +42,7 @@ export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: nu
     }
     for (const id of touched) recomputeInvoice(db, id, now);
     res.touched = [...touched];
-    if (cursor) setCursor(db, cursor.name, cursor.ledger, cursor.token);
+    if (cursor) setCursor(db, merchantId, cursor.name, cursor.ledger, cursor.token);
   })();
   return res;
 }

@@ -11,6 +11,7 @@ export function sweepReasonFromEvent(a: TreasuryEvent): string | null {
     case "withdraw": return `Owner menarik ${n("amount")} USDC (dari vault: ${n("pulled_from_vault")}).`;
     case "refund": return `Refund ${n("amount")} USDC untuk invoice ${String(a.data.invoice_id)}.`;
     case "params": return "Parameter kas diperbarui oleh owner.";
+    case "name": return `Nama toko diubah menjadi "${String(a.data.name)}".`;
     case "paused": return a.data.paused ? "Autopilot dijeda oleh owner." : "Autopilot dilanjutkan oleh owner.";
   }
 }

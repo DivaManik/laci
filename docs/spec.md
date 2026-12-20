@@ -384,28 +384,45 @@ Demo: W = 500 USDC → Seimbang = 500 / 250 / 750. (Simulasi sebelumnya pakai 50
 
 ## 8. Backend (`apps/backend`, 1 proses)
 
-### 8.1 Skema DB (`schema.sql`)
+### 8.1 Skema DB (`schema.sql` + `migrate.ts`)
+Aturan: **1 wallet = 1 toko**. Backend menjamin satu `owner_pk` aktif hanya punya satu `merchants` dan satu treasury (`UNIQUE`). Mengganti treasury untuk wallet yang sama (rotasi) **mempensiunkan** baris lama (`retired_at` terisi, riwayat tetap) dan membuat baris baru; indeks unik `owner_pk` hanya berlaku untuk baris aktif (`retired_at IS NULL`), `treasury_id` unik di semua baris. DB = **cache** dari rantai (kecuali data master invoice, lihat catatan D4).
 ```sql
-CREATE TABLE merchants(id INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_pk TEXT NOT NULL,
-  treasury_id TEXT NOT NULL UNIQUE, weekly_outflow TEXT NOT NULL, preset TEXT NOT NULL);
-CREATE TABLE invoices(id INTEGER PRIMARY KEY,           -- = muxed id (u64), mulai 1001
+CREATE TABLE merchants(id INTEGER PRIMARY KEY, owner_pk TEXT NOT NULL, treasury_id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL, name_source TEXT NOT NULL DEFAULT 'off-chain' CHECK(name_source IN ('chain','off-chain')),
+  preset TEXT NOT NULL, weekly_outflow TEXT NOT NULL,
+  created_at INTEGER NOT NULL, start_ledger INTEGER, retired_at INTEGER);        -- start_ledger NULL = belum diketahui (baris hasil migrasi)
+CREATE UNIQUE INDEX merchants_owner_active ON merchants(owner_pk) WHERE retired_at IS NULL;
+CREATE TABLE invoices(id INTEGER PRIMARY KEY,           -- = muxed id (u64), mulai 1001; urutan id global satu DB
   merchant_id INTEGER NOT NULL REFERENCES merchants(id),
   w_address TEXT NOT NULL UNIQUE, amount_due TEXT NOT NULL, description TEXT,
   created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, status TEXT NOT NULL,
   paid_total TEXT NOT NULL DEFAULT '0', paid_at INTEGER);
 CREATE TABLE payments(event_id TEXT PRIMARY KEY,        -- id event dari RPC (idempoten)
+  merchant_id INTEGER NOT NULL REFERENCES merchants(id),
   ledger INTEGER NOT NULL, tx_hash TEXT NOT NULL, from_addr TEXT NOT NULL,
   to_contract TEXT NOT NULL, muxed_id TEXT, amount TEXT NOT NULL, ts INTEGER NOT NULL,
   invoice_id INTEGER REFERENCES invoices(id), match_status TEXT NOT NULL); -- matched|unmatched|late
-CREATE TABLE treasury_actions(event_id TEXT PRIMARY KEY, kind TEXT NOT NULL, -- swept|refilled|exit|withdraw|refund|params|paused
-  amount TEXT, data_json TEXT NOT NULL, tx_hash TEXT NOT NULL, ledger INTEGER NOT NULL, ts INTEGER NOT NULL,
-  reason TEXT);
+CREATE TABLE treasury_actions(event_id TEXT PRIMARY KEY, merchant_id INTEGER NOT NULL REFERENCES merchants(id),
+  kind TEXT NOT NULL, -- swept|refilled|exit|withdraw|refund|params|paused|name
+  amount TEXT, data_json TEXT NOT NULL, tx_hash TEXT NOT NULL, ledger INTEGER NOT NULL, ts INTEGER NOT NULL, reason TEXT);
 CREATE TABLE refunds(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL, to_addr TEXT NOT NULL,
   amount TEXT NOT NULL, status TEXT NOT NULL, tx_hash TEXT);   -- proposed|submitted|done
-CREATE TABLE cursors(name TEXT PRIMARY KEY, ledger INTEGER NOT NULL, paging_token TEXT);
-CREATE TABLE keeper_runs(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, decision TEXT NOT NULL,
-  amount TEXT, reason TEXT NOT NULL, tx_hash TEXT, ok INTEGER NOT NULL, error TEXT);
+CREATE TABLE cursors(merchant_id INTEGER NOT NULL REFERENCES merchants(id), name TEXT NOT NULL,
+  ledger INTEGER NOT NULL, paging_token TEXT, PRIMARY KEY(merchant_id, name));   -- satu cursor indexer per toko
+CREATE TABLE keeper_runs(id INTEGER PRIMARY KEY, merchant_id INTEGER NOT NULL REFERENCES merchants(id),
+  ts INTEGER NOT NULL, decision TEXT NOT NULL, amount TEXT, reason TEXT NOT NULL, tx_hash TEXT, ok INTEGER NOT NULL, error TEXT);
+-- cache baca cepat (1 baris per toko), ditulis dari balances()/config()/preview()/name() setelah event dan berkala
+CREATE TABLE treasury_state(merchant_id INTEGER PRIMARY KEY REFERENCES merchants(id), name TEXT, owner TEXT NOT NULL,
+  usdc TEXT NOT NULL, vault TEXT NOT NULL, params_json TEXT NOT NULL, paused INTEGER NOT NULL, preview_json TEXT NOT NULL,
+  op TEXT NOT NULL, vault_shares TEXT NOT NULL, vault_value TEXT NOT NULL, total TEXT NOT NULL, ledger INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+-- deret waktu untuk grafik hasil dan APY; satu baris per (toko, ledger)
+CREATE TABLE vault_snapshots(id INTEGER PRIMARY KEY, merchant_id INTEGER NOT NULL REFERENCES merchants(id), ts INTEGER NOT NULL,
+  ledger INTEGER NOT NULL, vault_shares TEXT NOT NULL, vault_value TEXT NOT NULL, op TEXT NOT NULL, UNIQUE(merchant_id, ledger));
+CREATE INDEX payments_muxed ON payments(muxed_id);  CREATE INDEX payments_merchant ON payments(merchant_id, ledger);
+CREATE INDEX actions_merchant ON treasury_actions(merchant_id, ledger);  CREATE INDEX keeper_merchant ON keeper_runs(merchant_id, ts);
+CREATE INDEX invoices_merchant ON invoices(merchant_id, status);  CREATE INDEX snapshots_merchant_ts ON vault_snapshots(merchant_id, ts);
 ```
+**Migrasi** (`migrate.ts`, versi di `PRAGMA user_version`): DB kosong → `schema.sql` langsung. DB lama (v0, skema D5–D10) → v1: tabel dibangun ulang (salin-lalu-ganti, `foreign_keys` dimatikan sementara lalu `foreign_key_check`), semua baris lama diberi `merchant_id` toko tunggal; kursor lama `events` menjadi milik toko itu; `name_source='off-chain'`; `start_ledger` NULL diisi dari konfigurasi saat start. Bila ada baris turunan tetapi jumlah merchant ≠ 1, migrasi **berhenti dengan error** (tidak menebak). Migrasi dijalankan dalam satu transaksi dan idempoten.
 
 ### 8.2 F-02 Pembuatan invoice
 - `id` = `max(id)+1` (mulai `INVOICE_ID_START`), dalam transaksi DB.
@@ -424,6 +441,14 @@ CREATE TABLE keeper_runs(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, decision T
 - **Catatan D8 (temuan E2E):** transfer USDC yang **berasal dari vault** (`from == DEFINDEX_VAULT`, yaitu dana yang ditarik kembali oleh `refill`/`withdraw`/`refund`/`vault_withdraw_all`) adalah aliran internal treasury↔vault yang sudah tercatat sebagai event treasury; indexer **tidak** boleh menyimpannya sebagai pembayaran (kalau tidak, muncul sebagai "Tidak dikenal"). Tes T-IDX-09.
 - Idempoten: `INSERT OR IGNORE` dengan `event_id`. Cursor disimpan **dalam transaksi DB yang sama** dengan insert.
 - RPC hanya menyimpan event ±7 hari (retensi terbatas) → simpan `INDEXER_START_LEDGER` saat deploy, dan demo jangan bergantung pada event > 7 hari.
+
+**Perluasan (nama, banyak treasury, cache):**
+- Event `name` (`NameChanged`, spec 7.8) di-parse (`TreasuryKind` bertambah `name`), disimpan di `treasury_actions`, dan memperbarui `merchants.name` (`name_source='chain'`) + `treasury_state.name`.
+- **Banyak treasury:** satu cursor per toko (`cursors(merchant_id, name)`), filter per treasury toko itu; `IndexerSet` menjalankan satu indexer per baris `merchants` aktif dan menyinkronkan daftar tiap tick. Backfill mulai dari `merchants.start_ledger` (untuk toko tanpa nilai: `INDEXER_START_LEDGER`).
+- **Nama awal tidak ada event-nya** (constructor tidak mengeluarkan event), jadi nama bersumber dari `name()` on-chain lewat penyegaran state; treasury lama tanpa `name()` tetap memakai nama off-chain (`MERCHANT_NAME`), `name_source='off-chain'`. Nama `chain` tidak pernah ditimpa oleh nilai off-chain.
+- **Penyegaran state** (`indexer/state.ts`): setelah tick yang memasukkan event treasury baru (atau pembayaran), dan berkala tiap `STATE_REFRESH_SEC` (default 300), baca `balances()`, `config()`, `preview()`, `name()` (satu ledger) → upsert `treasury_state` dan sisipkan `vault_snapshots` (idempoten per ledger). Kegagalan baca dicatat dan dicoba lagi; tidak menjatuhkan indexer.
+- **Chain = kebenaran:** `treasury_state`/`vault_snapshots`/`merchants.name` hanyalah cache; menghapusnya dan menjalankan ulang penyegaran menghasilkan isi yang sama (snapshot historis tidak bisa dibangun ulang dari rantai: hanya yang sudah diambil).
+- **Retensi event RPC publik (~7 hari):** `getEvents` hanya melayani ledger yang masih disimpan RPC. Backfill dari `start_ledger` yang lebih tua dari retensi gagal atau tidak lengkap, sehingga `/yield` (yang menjumlah event) tidak dapat diandalkan untuk treasury yang lebih tua dari retensi kecuali DB sudah mengindeksnya sebelum event kedaluwarsa. Pakai RPC dengan arsip (atau indexer sendiri) untuk produksi.
 
 ### 8.4 F-05 Rekonsiliasi (`reconcile.ts`, fungsi murni + tes)
 Untuk setiap payment baru:
@@ -465,14 +490,22 @@ setiap KEEPER_INTERVAL_MS:
 | `POST /invoices` `{amount, description?, due_hours?}` | API key | buat invoice (F-02) |
 | `GET /invoices?status=` | API key | daftar |
 | `GET /invoices/:id` | API key | detail + payments |
-| `GET /pay/:id` | publik | `{id, merchant_name, w_address, amount_due, paid_total, status, due_at, usdc_sac}` (tanpa data sensitif) |
+| `GET /pay/:id` | publik | `{id, merchant_name, w_address, amount_due, paid_total, status, due_at, usdc_sac}` (tanpa data sensitif; `merchant_name` dari DB = nama on-chain bila ada). `GET /config` juga memakai nama itu. |
 | `POST /invoices/:id/refund` | API key | return **XDR belum ditandatangani** `treasury.refund(to, amount, id)` untuk ditandatangani owner di dompet |
 | `POST /tx/submit` `{xdr}` | API key | kirim tx yang sudah ditandatangani, return hash |
-| `GET /treasury` | API key | `balances`, `config`, `preview`, preset aktif |
+| `GET /treasury` | API key | `balances`, `config`, `preview`, preset aktif (+ `name`, `cached`, `as_of_ledger`, `updated_at`). Dibaca dari `treasury_state`; bila cache lebih tua dari `TREASURY_CACHE_MAX_AGE_SEC` (default 120) atau kosong → baca langsung dari rantai dan perbarui cache. Bentuk lama tidak berubah, hanya ada field tambahan. |
+| `GET /yield?limit=&window_hours=` | API key | hasil vault: `put_in`, `earned`, `vault_value`, `swept_total`, `refilled_total`, `pulled_total`, `series` (dari `vault_snapshots`), `apy_estimate` (atau `null`). Lihat 8.6.1. |
 | `POST /treasury/params` | API key | return XDR `set_params` (owner tanda tangan) |
 | `GET /activity?limit=` | API key | gabungan payments + treasury_actions + keeper_runs, urut waktu |
 | `GET /export.csv` | API key | P1 F-14 |
 | `GET /health` | publik | `{rpc_ok, last_indexed_ledger, lag_ledgers, keeper_state, last_keeper_run}` |
+
+### 8.6.1 `GET /yield` (hanya baca, dihitung dari `treasury_actions` + `treasury_state` + `vault_snapshots`)
+- `swept_total = Σ swept.amount`, `refilled_total = Σ refilled.amount`, `pulled_total = Σ (withdraw.pulled_from_vault + refund.pulled_from_vault + exit.amount)`.
+- `put_in = swept_total − refilled_total − pulled_total` (pokok bersih yang masih ada di vault menurut aliran).
+- `earned = vault_value − put_in` (`vault_value` dari `treasury_state`); bernilai kecil/negatif karena pembulatan 1 stroop itu normal, tidak disembunyikan. Semua angka = string desimal stroop (+ `*_usdc` terformat). Tanpa float.
+- `series`: baris `vault_snapshots` (urut waktu, maks `limit`, default 500, dalam `window_hours` terakhir bila diberikan) dengan `earned` pada ledger tersebut (`vault_value − put_in sampai ledger itu`).
+- `apy_estimate`: dari perubahan harga share `vault_value / vault_shares` antara snapshot pertama dan terakhir (hanya snapshot dengan `vault_shares > 0`), dianualisasi linear: `(p1/p0 − 1) × 31 536 000 / Δt`, dihitung dengan bigint. Dikembalikan `null` bila kurang dari 2 snapshot berbagi, rentang < 3600 dtk, atau harga awal 0. Tidak pernah mengarang angka; berisi `{apy_percent, from_ts, to_ts, window_seconds, method}`.
 
 Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SEP-10 = P2.
 **Backend tidak pernah memegang kunci owner.** Semua aksi owner = XDR → dompet.
@@ -493,6 +526,14 @@ Auth MVP: header `x-api-key: MERCHANT_API_KEY` (label "demo auth" di README). SE
 | T-IDX-07 | RPC error/timeout | retry, tidak crash, /health menunjukkan lag |
 | T-IDX-08 | Hapus DB, index ulang dari start ledger | seluruh status invoice identik dengan sebelumnya |
 | T-IDX-09 | Transfer USDC dari alamat vault ke treasury (hasil refill/withdraw) | diabaikan sebagai pembayaran; transfer dari alamat lain tanpa muxed id tetap `unmatched` |
+| T-DB-01 | Migrasi DB lama (skema D5–D10 berisi 1 toko, invoice, payments, aksi, kursor) | semua baris selamat, `merchant_id` terisi, kursor milik toko, `foreign_key_check` bersih, idempoten |
+| T-DB-02 | Dua toko dengan `owner_pk` aktif sama / `treasury_id` sama | ditolak (UNIQUE); rotasi mempensiunkan baris lama |
+| T-IDX-10 | Event `name` (NameChanged) | `merchants.name` + `treasury_state.name` berubah, `name_source='chain'` |
+| T-IDX-11 | Dua treasury dalam satu DB | cursor, payments, aksi terpisah per toko, tidak tercampur |
+| T-IDX-12 | Penyegaran state | `treasury_state` + `vault_snapshots` cocok dengan hasil baca rantai; ulang pada ledger sama = 1 snapshot |
+| T-API-03 | `/yield` | put_in/earned sesuai rumus 8.6.1; `apy_estimate=null` bila data kurang; angka benar bila cukup |
+| T-API-04 | `/treasury` cache vs fallback | cache segar → tanpa baca rantai; basi/kosong → baca rantai; bentuk respons lama utuh |
+| T-API-05 | Nama di `/config` dan `/pay/:id` | nama dari DB (bersumber rantai) |
 | T-REC-01..07 | Tabel status 8.4 (pending, partial, paid, overpaid+refund proposal, expired, late→needs_review, unmatched) | sesuai tabel |
 | T-REC-08 | Bayar 2× (600 lalu 200) untuk invoice 800 | partial → paid |
 | T-KEEP-01 | preview None | tidak kirim tx |

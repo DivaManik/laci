@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { usePoll } from "@/lib/hooks";
-import { activityRows, typeClass, unmatchedRows, type ActRow } from "@/lib/activity";
+import { activityRows, typeClass, type ActRow } from "@/lib/activity";
 import { apyShort, dayPoints, yieldDays } from "@/lib/chart";
-import { clamp, dateLabel, fmt, fmtInt, short } from "@/lib/format";
+import { clamp, dateLabel, fmt, fmtInt } from "@/lib/format";
 import { useGuard, useLaci } from "@/components/LaciProvider";
 import { CountUp, Ico, useInk, useRise } from "@/components/ui";
 import { nextActionText } from "@/lib/view";
@@ -25,7 +25,6 @@ export default function DashboardPage() {
   useEffect(() => { const i = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000); return () => clearInterval(i); }, []);
   useEffect(() => { document.title = "Dashboard · Laci"; }, []);
   const rows = useMemo(() => activityRows(act.data?.items ?? []), [act.data]);
-  const um = useMemo(() => unmatchedRows(act.data?.unmatched ?? []), [act.data]);
   const seg = useInk('[aria-selected="true"]', range);
   const rise = useRise(!!t.data);
   if (!ok) return <div className="page-loading" />;
@@ -92,16 +91,6 @@ export default function DashboardPage() {
             {!rows.length && !hasYield && <tr><td colSpan={5} className="empty">No activity yet. Payments, sweeps and refunds will appear here. <Link href="/invoices">Create your first invoice</Link></td></tr>}
           </tbody></table>
       </section>
-      {um.length > 0 && (
-        <section className="card unmatched rise" id="unmatched" data-testid="unmatched">
-          <div className="card-head"><h2>Unmatched payments <span className="um-count">{um.length}</span></h2><Link className="btn btn-outline btn-sm" href="/settings">Withdraw</Link></div>
-          <p className="muted um-note">{fmt(um.reduce((s, u) => s + (u.amt ?? 0n), 0n))} USDC arrived without a matching invoice. It is safe in your treasury.</p>
-          <ul className="um-list">{um.map((u) => (
-            <li key={u.key} className="um-row" tabIndex={0} onClick={() => setDrawer(u)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDrawer(u); } }}>
-              <span className="badge t-unmatched">Unmatched</span><b className="um-amt">+{fmt(u.amt ?? 0n)} USDC</b>
-              <span className="um-from">from <span className="mono">{short(u.from)}</span></span><span className="um-date">{dateLabel(u.ts).replace(/, \d{4}$/, "")}</span>
-              <button className="link-btn" type="button">View tx</button></li>))}</ul>
-        </section>)}
       <TxDrawer row={drawer} onClose={() => setDrawer(null)} />
       <YieldPanel open={yieldOpen} onClose={() => setYieldOpen(false)} y={y.data} days={yd} apy={apy} vaultNow={b.vault_value} pool={yp.data} year={new Date(now * 1000).getFullYear()} />
     </div>

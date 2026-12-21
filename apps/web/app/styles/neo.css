@@ -222,11 +222,7 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 /* added screens, neo skin */
 .auth{box-shadow:var(--hs-lg)}
 .auth .auth-logo{border:var(--b);box-shadow:var(--hs-sm)}
-.um-count{background:var(--amber);border:var(--b-sm);color:var(--ink)}
-.um-row{border:var(--b-sm);background:var(--cream);transition:transform .15s,box-shadow .15s}
-.um-row:hover{transform:translate(-2px,-2px);box-shadow:var(--hs-sm)}
-.unmatched{background:linear-gradient(180deg,#fff,#FFF0F6)}
-.auth h1,.unmatched h2{font-family:var(--head)}
+.auth h1{font-family:var(--head)}
 
 /* invoice expiry picker (create form): Neo dropdown; the Custom hours box sits beside it inside the same column */
 .quick{position:relative;z-index:5}

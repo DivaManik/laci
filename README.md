@@ -34,7 +34,7 @@ flowchart LR
   end
   chain -- "getEvents (transfer + treasury events)" --> I[Indexer]
   I --> DB[(SQLite = cache of chain events<br/>+ invoice master data)]
-  DB --> R[Reconcile: pending / partial / paid / overpaid / expired / unmatched]
+  DB --> R[Reconcile: pending / partial / paid / overpaid / expired]
   K[Keeper: reads on-chain preview&#40;&#41;<br/>reason = string template, no LLM] -- "permissionless sweep / refill" --> T
   R --> API[Fastify API]
   API --> W[Next.js app: dashboard, invoices, /pay/:id, settings, activity]
@@ -81,7 +81,7 @@ Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`
 | 5 | invoice 1005 = 250, never paid → `expired` | — |
 | 6 | owner **withdraw** 1700 to a supplier (1200 pulled from the vault) | `a0855297b099fae9663a9025a3c5c011bafd625fbb79307df638d54a84581906` |
 | 7 | op fell below 250 → **keeper refill** back to ≈ 500 | `b47f80a1cbfd79cbf8fa902156c0cc00b89d375548e6eda56f7167582747f6df` |
-| 8 | 10 USDC to the treasury **without** a muxed id → listed as *unmatched* | `ea301b5cc171b1924162cfa9cc39a6d0a46e42a1bfa567f419545dcdbe76735f` |
+| 8 | 10 USDC to the treasury **without** a muxed id → was listed as *unmatched* (old behaviour: since 2026-12-21 not recorded, see `docs/invoice-only-payments-2026-12-21.md`) | `ea301b5cc171b1924162cfa9cc39a6d0a46e42a1bfa567f419545dcdbe76735f` |
 | 9–10 | wipe DB → re-index → identical; `op + vault ≈ in − out` (1009.9999997 vs 1010) | (no tx) |
 | 11 | owner **set_params** (Konservatif, W=500 → 1000/500/1500), on-chain config checked | `e90aa2c5b676203c56cac4b3395821d9e2fa7f65b4fc46965adb026d78f726ec` |
 

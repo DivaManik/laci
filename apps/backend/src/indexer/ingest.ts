@@ -29,10 +29,13 @@ export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: nu
       const t = parseTransferEvent(e, cfg);
       if (t && (t.from === cfg.vault || older.has(t.from))) continue; // internal vault->treasury flow, not a customer payment
       if (t) {
-        const inv = t.muxed_id !== null && t.muxed_id <= BigInt(Number.MAX_SAFE_INTEGER) ? getInvoice(db, Number(t.muxed_id)) : undefined;
+        // Only payments that match an invoice of THIS shop are recorded; any other transfer (no muxed id, unknown id, another shop's invoice) stays on-chain only.
+        const found = t.muxed_id !== null && t.muxed_id <= BigInt(Number.MAX_SAFE_INTEGER) ? getInvoice(db, Number(t.muxed_id)) : undefined;
+        const inv = found && found.merchant_id === merchantId ? found : undefined;
+        if (!inv) continue;
         const r = db.prepare(`INSERT OR IGNORE INTO payments(event_id,merchant_id,ledger,tx_hash,from_addr,to_contract,muxed_id,amount,ts,invoice_id,match_status)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(t.event_id, merchantId, t.ledger, t.tx_hash, t.from, t.to, t.muxed_id?.toString() ?? null, t.amount.toString(), t.ts, inv?.id ?? null, inv ? "matched" : "unmatched");
-        if (r.changes) { res.payments++; if (inv) touched.add(inv.id); }
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(t.event_id, merchantId, t.ledger, t.tx_hash, t.from, t.to, t.muxed_id?.toString() ?? null, t.amount.toString(), t.ts, inv.id, "matched");
+        if (r.changes) { res.payments++; touched.add(inv.id); }
         continue;
       }
       const a = parseTreasuryEvent(e, cfg.treasury);

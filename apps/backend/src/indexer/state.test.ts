@@ -67,11 +67,14 @@ describe("T-IDX-11 several treasuries in one DB", () => {
     const a = upsertMerchant(db, { name: "A", owner_pk: OWNER, treasury_id: TREASURY, weekly_outflow: "500", preset: "balanced", start_ledger: 1 });
     const b = upsertMerchant(db, { name: "B", owner_pk: PAYER, treasury_id: OTHER, weekly_outflow: "500", preset: "balanced", start_ledger: 1 });
     mkInvoice(db, a, 300n * U); // 1001 -> shop A
+    mkInvoice(db, b, 7n * U); // 1002 -> shop B
     const events = [
       transferEvent({ ledger: 10, amount: 300n * U, muxed: 1001n, to: TREASURY }),
       sweptEvent(11, 1n, 100n * U, TREASURY),
       sweptEvent(12, 1n, 40n * U, OTHER), refilledEvent(13, 2n, 15n * U, OTHER),
-      transferEvent({ ledger: 14, amount: 7n * U, to: OTHER }),
+      transferEvent({ ledger: 14, amount: 7n * U, muxed: 1002n, to: OTHER }),
+      transferEvent({ ledger: 15, amount: 9n * U, to: OTHER }),                      // no invoice: not recorded
+      transferEvent({ ledger: 16, amount: 300n * U, muxed: 1001n, to: OTHER }),      // shop A's invoice id paid into shop B's treasury: not recorded
     ];
     const seen: number[] = [];
     const set = new IndexerSet(db, new FakeRpc(events), { usdc: USDC, defaultStartLedger: 1 }, () => NOW, (m) => { seen.push(m.id); });

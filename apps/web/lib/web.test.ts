@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { presetParams } from "@laci/shared";
 import { fmt, fmtNum, short } from "./format";
-import { activityRows, unmatchedRows } from "./activity";
+import { activityRows } from "./activity";
 import { dayPoints, gridMax } from "./chart";
 import { matchPreset, parseCustom, rulesOf, summary, toParams, whatIf, zoneFor } from "./rules";
 import { cleanName, nameError } from "./shop-name";
@@ -29,7 +29,7 @@ describe("format (money never goes through floats)", () => {
 });
 
 describe("activity rows", () => {
-  it("builds English rows from chain data and skips unmatched/keeper/unknown items", () => {
+  it("builds English rows from chain data and skips old unmatched rows/keeper/unknown items", () => {
     const rows = activityRows([
       item({ source: "payment", id: "p1", amount: (400n * U).toString(), detail: "matched", ref: "1001", from_addr: "GPAYER" }),
       item({ source: "payment", id: "p2", amount: "5", detail: "unmatched" }),
@@ -44,10 +44,6 @@ describe("activity rows", () => {
     expect(rows[1].reason).toContain("550.00 USDC");
     expect(rows[1].reason).not.toMatch(/tidak|dipindah/i); // no Indonesian reasons in the English UI
     expect(rows[2].to).toBe("GDEST");
-  });
-  it("unmatched payments become their own rows", () => {
-    const r = unmatchedRows([{ event_id: "e1", ts: 1, amount: "30000000", tx_hash: "h", from_addr: "GX", ledger: 9 } as never]);
-    expect(r[0]).toMatchObject({ type: "Unmatched", amt: 3n * U, from: "GX", ledger: 9 });
   });
 });
 

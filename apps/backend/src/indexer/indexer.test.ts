@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { parseTransferEvent, parseTreasuryEvent, normalizeMuxId, type RawEvent } from "./parse.js";
 import { ingestEvents } from "./ingest.js";
 import { Indexer } from "./poller.js";
-import { getInvoice, listInvoices, recomputeAllInvoices, resetDerived, getCursor } from "../db/repo.js";
+import { getInvoice, listInvoices, recomputeAllInvoices, resetDerived, getCursor, activity, upsertMerchant } from "../db/repo.js";
 import { FakeRpc, freshDb, mkInvoice, transferEvent, refundEvent, TREASURY, USDC, OTHER, U, T0, PAYER } from "../testkit.js";
 
 const cfg = { usdc: USDC, treasury: TREASURY };
@@ -44,21 +44,43 @@ describe("ingest", () => {
     expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(1);
     expect(getInvoice(db, 1001)!.status).toBe("paid"); expect(getInvoice(db, 1001)!.paid_total).toBe((300n * U).toString());
   });
-  it("T-IDX-09 transfer FROM the vault (refill/withdraw pull) is not a payment; from another address it is still unmatched", () => {
-    const { db } = freshDb();
-    ingestEvents(db, [transferEvent({ ledger: 20, from: OTHER, amount: 500n * U }), transferEvent({ ledger: 21, amount: 10n * U })], { ...cfg, vault: OTHER }, NOW);
+  it("T-IDX-09 transfer FROM the vault (refill/withdraw pull) is not a payment; from another address with an invoice id it is", () => {
+    const { db, merchant } = freshDb(); mkInvoice(db, merchant, 500n * U);
+    ingestEvents(db, [transferEvent({ ledger: 20, from: OTHER, amount: 500n * U, muxed: 1001n }), transferEvent({ ledger: 21, amount: 10n * U, muxed: 1001n })], { ...cfg, vault: OTHER }, NOW);
     const rows = db.prepare("SELECT from_addr, match_status FROM payments").all() as { from_addr: string; match_status: string }[];
-    expect(rows).toEqual([{ from_addr: PAYER, match_status: "unmatched" }]);
+    expect(rows).toEqual([{ from_addr: PAYER, match_status: "matched" }]);
   });
-  it("payment without muxed id is 'unmatched' (T-REC-07)", () => {
-    const { db } = freshDb();
-    ingestEvents(db, [transferEvent({ ledger: 11, amount: 10n * U })], cfg, NOW);
-    expect((db.prepare("SELECT match_status s FROM payments").get() as any).s).toBe("unmatched");
+  it("T-IOP-01 a plain transfer without muxed id is not recorded (T-REC-07); cursor still advances, invoices untouched", () => {
+    const { db, merchant } = freshDb(); mkInvoice(db, merchant, 100n * U);
+    const r = ingestEvents(db, [transferEvent({ ledger: 11, amount: 10n * U })], cfg, NOW, { name: "events", ledger: 11, token: "t11" });
+    expect(r.payments).toBe(0); expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(0);
+    expect(getCursor(db, merchant.id, "events")!.ledger).toBe(11);
+    expect(getInvoice(db, 1001)!.status).toBe("pending");
   });
-  it("unknown muxed id is 'unmatched'", () => {
+  it("T-IOP-02 a muxed id that is no invoice is not recorded", () => {
     const { db } = freshDb();
-    ingestEvents(db, [transferEvent({ ledger: 11, amount: 10n * U, muxed: 4242n })], cfg, NOW);
-    expect((db.prepare("SELECT match_status s FROM payments").get() as any).s).toBe("unmatched");
+    ingestEvents(db, [transferEvent({ ledger: 11, amount: 10n * U, muxed: 4242n }), transferEvent({ ledger: 12, amount: 10n * U, muxed: 2n ** 63n })], cfg, NOW);
+    expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(0);
+  });
+  it("T-IOP-03 an invoice that belongs to ANOTHER shop never matches this shop's treasury", () => {
+    const { db, merchant } = freshDb();
+    const other = upsertMerchant(db, { name: "Toko lain", owner_pk: PAYER, treasury_id: OTHER, weekly_outflow: "500", preset: "balanced", start_ledger: 1 });
+    mkInvoice(db, other, 100n * U); // 1001 belongs to the other shop
+    ingestEvents(db, [transferEvent({ ledger: 11, amount: 100n * U, muxed: 1001n })], { ...cfg, merchantId: merchant.id }, NOW);
+    expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(0);
+    expect(getInvoice(db, 1001)!.status).toBe("pending"); expect(getInvoice(db, 1001)!.paid_total).toBe("0");
+  });
+  it("T-IOP-04 matched + unrelated transfers in one batch, replayed: only the matched payment is stored, once; old 'unmatched' rows are hidden from the activity feed", () => {
+    const { db, merchant } = freshDb(); mkInvoice(db, merchant, 300n * U);
+    const evs = [transferEvent({ ledger: 10, amount: 300n * U, muxed: 1001n }), transferEvent({ ledger: 11, amount: 5n * U }), transferEvent({ ledger: 12, amount: 6n * U, muxed: 777n })];
+    ingestEvents(db, evs, cfg, NOW); ingestEvents(db, evs, cfg, NOW);
+    expect(db.prepare("SELECT event_id, invoice_id, match_status FROM payments").all()).toHaveLength(1);
+    expect(getInvoice(db, 1001)!.status).toBe("paid");
+    db.prepare("INSERT INTO payments(event_id,merchant_id,ledger,tx_hash,from_addr,to_contract,amount,ts,match_status) VALUES('old',?,5,'t',?,?,'5',1,'unmatched')").run(merchant.id, PAYER, TREASURY); // a row written by the old indexer
+    expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(2); // not deleted
+    const feed = activity(db, 50, merchant.id).filter((r: any) => r.source === "payment") as any[];
+    expect(feed.map((r) => r.id)).not.toContain("old"); expect(feed).toHaveLength(1);
+    expect((activity(db, 50) as any[]).filter((r) => r.source === "payment")).toHaveLength(1);
   });
   it("on-chain refund event settles an overpaid invoice (T-REC-04 end)", () => {
     const { db, merchant } = freshDb(); mkInvoice(db, merchant, 400n * U);
@@ -92,7 +114,7 @@ describe("Indexer poller", () => {
   });
 
   it("T-IDX-07 RPC error: no crash, retries next tick, /health data shows lag", async () => {
-    const { db } = freshDb();
+    const { db, merchant } = freshDb(); for (let i = 0; i < 3; i++) mkInvoice(db, merchant, 1000n * U, T0, 1_000_000);
     const rpc = new FakeRpc(many(3), 5000); rpc.failAlways = true;
     const ix = new Indexer(db, rpc, { ...cfg, startLedger: 1 }, () => NOW);
     await ix.tick(); await ix.tick();

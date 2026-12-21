@@ -82,7 +82,7 @@ export const api = {
   invoices: () => req<Invoice[]>("/invoices"),
   invoice: (id: string) => req<InvoiceDetail>(`/invoices/${id}`),
   createInvoice: (amount: string, description?: string, due: { due_hours: number } | { due_at: number } = { due_hours: 24 }) => req<{ id: number; w_address: string; amount_due: string; pay_url: string }>("/invoices", { method: "POST", body: { amount, description, ...due } }),
-  activity: (limit = 200) => req<{ items: ActivityItem[]; unmatched: PaymentRow[] }>(`/activity?limit=${limit}`),
+  activity: (limit = 200) => req<{ items: ActivityItem[] }>(`/activity?limit=${limit}`),
   refundXdr: (id: number) => req<{ xdr: string }>(`/invoices/${id}/refund`, { method: "POST" }),
   paramsXdr: (body: unknown) => req<{ xdr: string; params: Record<string, string> }>("/treasury/params", { method: "POST", body }),
   pauseXdr: (paused: boolean) => req<{ xdr: string }>("/treasury/pause", { method: "POST", body: { paused } }),

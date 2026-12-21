@@ -8,7 +8,7 @@ import { dateLabel, dayLabel, timeLabel, expertContract, expertTx, fmt, fmtInt, 
 import { CloseBtn, CopyButton, Ico, Layer, useInk } from "./ui";
 import { YieldChart } from "./charts";
 
-/** Transaction details drawer (activity row or unmatched payment). */
+/** Transaction details drawer (activity row). */
 export function TxDrawer({ row, onClose }: { row: ActRow | null; onClose: () => void }) {
   const [last, setLast] = useState<ActRow | null>(null);
   if (row && row !== last) setLast(row);

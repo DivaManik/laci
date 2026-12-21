@@ -394,7 +394,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     priv.get("/activity", S, async (req) => {
       const limit = Math.min(200, Math.max(1, Number((req.query as any).limit ?? 20)));
       const m = req.shop!;
-      return { items: repo.activity(d.db, limit, m.id), unmatched: repo.listUnmatched(d.db, m.id) };
+      return { items: repo.activity(d.db, limit, m.id) };
     });
   });
   return app;

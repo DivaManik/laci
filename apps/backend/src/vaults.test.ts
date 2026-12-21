@@ -5,7 +5,7 @@ import { upsertMerchant, getMerchantByTreasury, type Merchant } from "./db/repo.
 import { makeVaultResolver } from "./vaults.js";
 import { Indexer, IndexerSet } from "./indexer/poller.js";
 import { StateRefresher } from "./indexer/state.js";
-import { FakeChain, FakeRpc, OTHER, OWNER, PAYER, TREASURY, USDC, U, T0, transferEvent } from "./testkit.js";
+import { FakeChain, FakeRpc, OTHER, OWNER, PAYER, TREASURY, USDC, U, T0, transferEvent, mkInvoice } from "./testkit.js";
 
 const VAULT_OLD = OTHER;                                                      // the DeFindex team's vault
 const VAULT_NEW = "CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN"; // our own vault
@@ -66,25 +66,25 @@ describe("vault resolver (chain = truth)", () => {
 });
 
 describe("indexer filter uses each shop's OWN vault", () => {
-  const vaultFlow = (ledger: number, from: string, to: string) => transferEvent({ ledger, from, to, amount: 50n * U });
+  const vaultFlow = (ledger: number, from: string, to: string) => transferEvent({ ledger, from, to, amount: 50n * U, muxed: to === TREASURY ? 1001n : 1002n }); // 1001 = invoice of shop a, 1002 = of shop b
   const rows = (db: any, m: Merchant) => db.prepare("SELECT from_addr, match_status FROM payments WHERE merchant_id=? ORDER BY ledger").all(m.id) as { from_addr: string; match_status: string }[];
 
   it("T-MV-06 shop on the old vault ignores old-vault pulls but NOT new-vault transfers (and vice versa)", async () => {
-    const { db, a, b } = twoShops(VAULT_OLD, VAULT_NEW);
+    const { db, a, b } = twoShops(VAULT_OLD, VAULT_NEW); mkInvoice(db, a, 50n * U); mkInvoice(db, b, 50n * U);
     const events = [vaultFlow(10, VAULT_OLD, TREASURY), vaultFlow(11, VAULT_NEW, TREASURY), vaultFlow(12, VAULT_NEW, T2), vaultFlow(13, VAULT_OLD, T2)];
     const set = new IndexerSet(db, new FakeRpc(events), { usdc: USDC, defaultStartLedger: 1, resolveVault: async (m) => (m.id === a.id ? VAULT_OLD : VAULT_NEW) }, () => T0 + 99);
     await set.tick();
-    expect(rows(db, a)).toEqual([{ from_addr: VAULT_NEW, match_status: "unmatched" }]);   // the old vault's pull was ignored, a transfer from the new vault is a payment
-    expect(rows(db, b)).toEqual([{ from_addr: VAULT_OLD, match_status: "unmatched" }]);
+    expect(rows(db, a)).toEqual([{ from_addr: VAULT_NEW, match_status: "matched" }]);   // the old vault's pull was ignored, a transfer from the new vault is a payment
+    expect(rows(db, b)).toEqual([{ from_addr: VAULT_OLD, match_status: "matched" }]);
   });
   it("T-MV-07 without a resolver the DB value of the shop is used, not one global vault", async () => {
-    const { db, a, b } = twoShops(VAULT_OLD, VAULT_NEW);
+    const { db, a, b } = twoShops(VAULT_OLD, VAULT_NEW); mkInvoice(db, a, 50n * U); mkInvoice(db, b, 50n * U);
     const set = new IndexerSet(db, new FakeRpc([vaultFlow(10, VAULT_OLD, TREASURY), vaultFlow(11, VAULT_OLD, T2)]), { usdc: USDC, vault: VAULT_NEW, defaultStartLedger: 1 }, () => T0 + 99);
     await set.tick();
     expect(rows(db, a)).toEqual([]); expect(rows(db, b)).toHaveLength(1);
   });
   it("T-MV-08 vault unknown (resolver gives null) -> nothing is ingested and the error shows in the status; it recovers when the vault is known", async () => {
-    const { db, a } = twoShops(null, VAULT_NEW);
+    const { db, a } = twoShops(null, VAULT_NEW); mkInvoice(db, a, 50n * U);
     let known: string | null = null;
     const ix = new Indexer(db, new FakeRpc([vaultFlow(10, VAULT_OLD, TREASURY)]), { usdc: USDC, treasury: TREASURY, merchantId: a.id, startLedger: 1, resolveVault: async () => known }, () => T0 + 99);
     await ix.tick();

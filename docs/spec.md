@@ -217,7 +217,7 @@ NETWORK=testnet
 RPC_URL=https://soroban-testnet.stellar.org
 NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 USDC_SAC=            # hasil G1 (jangan isi tebakan)
-DEFINDEX_VAULT=CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN   # vault milik Laci (keeper = manager); vault tim DeFindex CBMVK2JK… tidak meng-invest
+DEFINDEX_VAULT=CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN   # default sejak clean-run 2026-12-22: vault yang sudah menyala (setoran langsung diinvestasikan, tanpa manager keeper); vault tim DeFindex lama CBMVK2JK...: idle, tanpa yield
 TREASURY_ID=         # diisi scripts/deploy.ts
 OWNER_PUBLIC=        # G... merchant demo
 KEEPER_SECRET=       # S... akun keeper, HANYA di .env lokal, JANGAN commit

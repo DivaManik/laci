@@ -20,6 +20,7 @@ function getVar(name: string): string {
 const roles: Array<[string, string]> = [
   ["OWNER_SECRET", "OWNER_PUBLIC"], ["KEEPER_SECRET", "KEEPER_PUBLIC"],
   ["DEMO_PAYER_SECRET", "DEMO_PAYER_PUBLIC"], ["SUPPLIER_SECRET", "SUPPLIER_PUBLIC"],
+  ["SPONSOR_SECRET", "SPONSOR_PUBLIC"], // your own sponsor = admin of your own name registry (setup:local deploys it)
 ];
 for (const [s, p] of roles) {
   let sec = getVar(s);

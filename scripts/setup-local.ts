@@ -33,6 +33,22 @@ if (!existsSync(new URL("../target/wasm32v1-none/release/treasury.wasm", import.
   sh(`"${stellarBin()}"`, ["contract", "build", "--package", "treasury"], "build treasury wasm");
 } else console.log("✔ treasury.wasm already built");
 
+// Store names are unique through a registry contract whose ADMIN must authorise every treasury deploy (docs/spec.md 7.12).
+// The registry in .env.example belongs to the project owner (its admin key is not yours), so setup deploys YOUR OWN registry,
+// administered by the SPONSOR key just generated in .env. Idempotent: skipped once REGISTRY_ID is set.
+if (!getEnvVar("REGISTRY_ID")) {
+  const regWasm = new URL("../target/wasm32v1-none/release/registry.wasm", import.meta.url);
+  const { stellarBin } = await import("./lib/deploy.js");
+  if (!existsSync(regWasm)) sh(`"${stellarBin()}"`, ["contract", "build", "--package", "registry"], "build registry wasm");
+  console.log("\n▶ deploy your own name registry (admin = your sponsor key)");
+  const r = spawnSync(`"${stellarBin()}"`, ["contract", "deploy", "--wasm", `"${fileURLToPath(regWasm)}"`, "--network", "testnet", "--", "--admin", getEnvVar("SPONSOR_PUBLIC")],
+    { encoding: "utf8", shell: true, env: { ...process.env, STELLAR_ACCOUNT: process.env.SPONSOR_SECRET } }); // source account from .env (never printed)
+  const regId = (r.stdout + "\n" + r.stderr).trim().split(/\s+/).filter((t) => /^C[A-Z2-7]{55}$/.test(t)).at(-1);
+  if (r.status !== 0 || !regId) { console.error("✖ registry deploy failed:\n" + (r.stderr || r.error)); process.exit(r.status ?? 1); }
+  setEnvVar("REGISTRY_ID", regId); process.env.REGISTRY_ID = regId;
+  console.log(`✔ registry ${regId} (saved to .env)`);
+}
+
 if (getEnvVar("TREASURY_ID")) console.log(`✔ TREASURY_ID already set in .env (${getEnvVar("TREASURY_ID")}) — not deploying`);
 else {
   console.log("\n▶ deploy treasury (preset Seimbang W=500) to testnet");

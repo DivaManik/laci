@@ -62,7 +62,7 @@ const Env = z.object({
   /** Max POST /treasury/create calls per wallet per minute. */
   CREATE_RATE_PER_MIN: z.coerce.number().int().positive().default(10),
   /** Treasury wasm already uploaded to testnet (hash only; the sponsor never uploads). */
-  TREASURY_WASM_HASH: z.string().regex(/^[0-9a-f]{64}$/).default("180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a"),
+  TREASURY_WASM_HASH: z.string().regex(/^[0-9a-f]{64}$/).default("95f96209e204fc88be76797b3dacde02accc743673af438cbc6844c843aaf3af"), // 95f96209: has set_vault + upgrade (180c51ac, the first registry wasm, has neither)
   /** Name registry contract (spec 7.12); its admin must be the sponsor. Unset = no on-chain name check and sponsor create is off (the treasury wasm needs it). */
   REGISTRY_ID: opt(z.string().regex(/^C[A-Z2-7]{55}$/)),
   HORIZON_URL: z.string().url().default("https://horizon-testnet.stellar.org"),

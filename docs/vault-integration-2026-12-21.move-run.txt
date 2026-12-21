@@ -1,0 +1,74 @@
+[02:10:26] # vault-move end-to-end, real testnet, 2026-12-21T02:10:26.012Z
+[02:10:26] first wasm 180c51ac21d3… (no set_vault), new wasm 95f96209e204… (set_vault + upgrade); old vault CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN; vault for the S move CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN
+[02:10:26] 
+## 0. scripts/deploy-vault.ts makes a fresh vault (keeper = every role) = the vault new shops use in this run
+[02:10:34] PASS  fresh vault CAAVC4QNQXULN2DFLW2URPII3VGUBYD6RZ4CPOEVAQKISX6ZKAMZWEZM  (create_defindex_vault tx b446fe1d0fb3875c20eb5c5bac69404f581d7675e42df66f28c6ea9259cb8ff2)
+[02:10:34] 
+## 1. two test shops, both on the OLD vault (DeFindex team vault, APY 0)
+[02:10:54] shop S (NEW wasm): treasury CCZ3XWII2LLHYIWGJXHK3GB4IAA4XTC4GK5TAMSGIRWATG3JMMCAKWD6 owner GCCZ4XNR4MUESJKWKZVRBQLIB6NVD44GIALOJ63GIE6IP7ASUPXXVR67 name "E2E Move S n19a1" deploy tx b1b674863b0d464d72a6db3ec03172f3716dd74b1d530f9b307f96f24f86eee9
+[02:11:13] shop M (FIRST wasm): treasury CBSJJKPSDEI2JWMGZVB6NKZXHT5YZF2ABOPR2CKXBGCVWK24INAXLEAC owner GCXBIOLK2G5A5ACL7TQWB5VQT7JJVROUCKBWIBIYEAT6JVQXEBFLYMUD name "E2E Move M n1otr" deploy tx 13031e6bfaa44a108d955f1d5d1945bb0e60fcaa774a239de633529eed45601e
+[02:11:14] PASS  shop S: config().vault is the old vault
+[02:11:14] PASS  shop M: config().vault is the old vault
+[02:11:14] keeper: [keeper] shop #1 watched (CCZ3XW…KWD6)
+[02:11:14] keeper: [keeper] shop #2 watched (CBSJJK…LEAC)
+[02:11:15] keeper: [keeper] vault CBMVK2…DWHN: the keeper is not its rebalance manager, idle money there is left alone
+[02:11:29] S+M: test payer GBAE54M34GOU7C245QL5S72ANGAO65VR4JQCBSIF2NLNJXQCTZJTUZHG funded with 1000 faucet USDC (faucet tx d0134a2b6973ae5aa7562b0aa2dcb3c39438a589a43b95d38dcc887b243bfd06)
+[02:11:29] 
+## 2. money into both shops (invoice paid from a faucet account; the keeper sweeps what is above the limit into the OLD vault)
+[02:11:34] shop S: invoice #1001 400.0000000 USDC paid, tx 15f5d8d2898c7cc0da37f294c3807447e8fb7dfa97810aa2090769ebddd61def
+[02:11:39] keeper: [keeper] shop #1: sweep
+[02:11:39] shop M: invoice #1002 300.0000000 USDC paid, tx 5581e604d1325a9a9f95ecd1332bfca931698dcbcdcb6ed7d7b2d194bed4b61d
+[02:11:39] shop M: open (unpaid) invoice #1003 50 USDC, due in 24 h, W-address WBSJJKPS…
+[02:11:43] keeper: [keeper] shop #2: sweep
+[02:11:43] shop S: swept; treasury op 100.0000000, in OLD vault 299.9999999 (2998456749 shares)
+[02:11:43] PASS  shop S holds shares of the old vault
+[02:11:47] shop M: swept; treasury op 100.0000000, in OLD vault 199.9999999 (1998971166 shares)
+[02:11:47] PASS  shop M holds shares of the old vault
+[02:11:47] 
+## 3. shop S (new wasm): POST /treasury/vault-change = vault_withdraw_all + set_vault, same treasury address
+[02:11:48] PASS  GET /treasury/vault-change: mode set_vault, current CBMVK2JK… -> target CAPPFOQN…
+[02:11:53] S: step exit (owner signed the UNSIGNED xdr from the backend) tx 1fe5468e8a6c56d5fe887e9941a7b63b4d39df5d5ce41e6aa170234bf023f7fd
+[02:11:59] S: step set_vault (owner signed the UNSIGNED xdr from the backend) tx 68ec2e2570431c57304778bdac5e9f425b47c0b337bf8d015467b90191dac29d
+[02:11:59] S: done
+[02:11:59] PASS  S: on-chain config().vault is now CAPPFOQN… (same treasury CCZ3XWII…)
+[02:11:59] PASS  S: merchants.vault_id follows
+[02:12:00] S: after the move: op 399.9999999, shares 0
+[02:12:13] keeper: [keeper] shop #1: sweep
+[02:12:14] PASS  S: next sweep went into the NEW vault: 300.0000000 USDC, tx 5f18c56db946c47136a9069dcdf36be30e84846867839c3f2425350954165d26; shop value in vault 299.9999998, vault idle 0.0000000 / invested 1320.0042201
+[02:12:14] PASS  S: the old vault holds 0 shares of this treasury
+[02:12:15] PASS  S: the money that came back from the old vault is not shown as a customer payment (indexer)
+[02:12:15] 
+## 3b. shop S: owner-signed upgrade() to the SAME wasm hash (no change of code, proves the entry point and its event)
+[02:12:18] S: upgrade(95f96209e204…) tx 011f4ec0d68b3a4c6a8345921729c3eaa113411e4768f0bd0286cb42eb9fe0cb
+[02:12:19] PASS  S: after upgrade the treasury still has its owner and 300.0000051 USDC in the vault (same address, same storage)
+[02:12:22] PASS  S: the indexer recorded the 'upgraded' event
+[02:12:22] PASS  S: the indexer recorded the 'vault' (VaultChanged) event, tx 68ec2e2570431c57304778bdac5e9f425b47c0b337bf8d015467b90191dac29d
+[02:12:22] 
+## 4. shop M (first wasm, no set_vault): POST /treasury/vault-change = migration to the fresh vault
+[02:12:22] PASS  GET /treasury/vault-change: mode migrate (first wasm has no set_vault)
+[02:12:23] M before: op 100.0000000, in old vault 199.9999999, total 299.9999999; owner wallet 0.0000000 USDC; treasury CBSJJKPSDEI2JWMGZVB6NKZXHT5YZF2ABOPR2CKXBGCVWK24INAXLEAC
+[02:12:28] M: step exit 199.9999999 USDC (owner signed the UNSIGNED xdr from the backend) tx 3065cdfc4cefdf1e9eac19ae96557176036b009e12ef311a359f8b81d05860f5
+[02:12:28] M: migration row step=exit amount=null new_treasury=-
+[02:12:34] M: step empty 299.9999999 USDC (owner signed the UNSIGNED xdr from the backend) tx 245e7341bbf1c95226c84310840a8adcedf060445a8195334b61df5d552cb0e6
+[02:12:34] M: migration row step=empty amount=null new_treasury=-
+[02:12:47] keeper: [keeper] shop #2 retired, no longer watched
+[02:12:56] keeper: [keeper] shop #3 watched (CCEPMY…DJCW)
+[02:12:59] M: step fund 299.9999999 USDC (owner signed the UNSIGNED xdr from the backend) tx ded143777f3ce9cbdd16a00ec059f6c91b55d8cbee87104bb0175f91eb53d9b6
+[02:12:59] M: migration row step=fund amount=2999999999 new_treasury=CCEPMY2L2W4QLXXVGKXX7QRDKUH5XX7B4AVLTG3XRA7JZ5STG326DJCW
+[02:12:59] M: migration #2 state done; steps taken by the owner: 3
+[02:12:59] M: done. registry.release tx 7fc0dee847658d10d731f59e9e062f9b1577caff9a5a5903eba54685532f3af4; new treasury deploy tx 13c2bf0633cbb6b91e11f481860b0fd1494c9e7507c91ac589b53ce66a078631; new treasury CCEPMY2L2W4QLXXVGKXX7QRDKUH5XX7B4AVLTG3XRA7JZ5STG326DJCW
+[02:13:00] PASS  M: old treasury CBSJJKPS… is empty (op 0.0000000, vault 0.0000000)
+[02:13:00] PASS  M: registry maps the shop name to the NEW treasury CCEPMY2L…
+[02:13:00] PASS  M: old shop retired, new shop active on the fresh vault (merchants.vault_id CAAVC4QN…)
+[02:13:00] PASS  M: new treasury config().vault = fresh vault
+[02:13:00] PASS  M: the open invoice #1003 of the old shop is now "expired" (kept in history)
+[02:13:01] PASS  M: new treasury holds 299.9999999 USDC (old total 299.9999999); owner wallet back to 0.0000000
+[02:13:14] keeper: [keeper] shop #3: sweep
+[02:13:19] keeper: [keeper] shop #3: invest 199.99 USDC idle -> strategy CALLOM… (3e39e3b4…)
+[02:13:21] PASS  M: new shop's sweep 199.9999999 USDC into the fresh vault (tx d2e1931fbc56897b7d38c0aaa603840221049283b222d13f14824d90db4bdb7c); keeper rebalance Invest 199.9999999 USDC (tx 3e39e3b447c2c798d51d92a5d29f5c125896866a5edc62492c2922b3c7c53c60); vault idle 0.0000000 / invested 199.9999998
+[02:13:22] PASS  M: DB snapshot of the new shop: vault_value 199.9998998 (4 snapshot(s))
+[02:13:22] M: unmatched incoming transfers recorded on the new shop (the owner's funding transfer): 1 (299.9999999 USDC)
+[02:13:22] 
+explorer: fresh vault https://stellar.expert/explorer/testnet/contract/CAAVC4QNQXULN2DFLW2URPII3VGUBYD6RZ4CPOEVAQKISX6ZKAMZWEZM
+[02:13:22] 
+ALL CHECKS PASSED

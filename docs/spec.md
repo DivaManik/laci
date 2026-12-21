@@ -227,7 +227,7 @@ PRIVY_APP_SECRET=    # HANYA backend/.env lokal, JANGAN commit, tidak pernah dik
 NEXT_PUBLIC_PRIVY_APP_ID=   # sama dengan PRIVY_APP_ID, dibaca web saat build; kosong = tombol Google/email tidak muncul
 SPONSOR_SECRET=      # S... akun sponsor TESTNET (8.6.3), HANYA .env lokal, JANGAN commit; kosong = /treasury/create 503
 SPONSOR_FUND_XLM=2.5 SPONSOR_DAILY_LIMIT_XLM=50 SPONSOR_MIN_BALANCE_XLM=20 CREATE_RATE_PER_MIN=10
-TREASURY_WASM_HASH=180c51ac21d3ade6dc9eca10b3d056bd4f3f2b3c167b62a7f48a66a29fa2ca8a   # wasm treasury (konstruktor memakai registry) yang sudah ada di testnet
+TREASURY_WASM_HASH=95f96209e204fc88be76797b3dacde02accc743673af438cbc6844c843aaf3af   # wasm treasury (registry + set_vault + upgrade) yang sudah ada di testnet
 REGISTRY_ID=CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB   # kontrak registry nama toko unik (7.12); admin = sponsor
 WEB_ORIGINS=         # origin web yang boleh memanggil API dengan cookie (dipisah koma); default = PUBLIC_BASE_URL
 MERCHANT_API_KEY=    # OPSIONAL, hanya untuk skrip/tes (kunci lama). Web tidak memakainya. Kosong = jalur kunci lama mati.

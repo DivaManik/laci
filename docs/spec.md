@@ -680,6 +680,7 @@ UI = port mockup (`Laci-mockup`: gaya Neo, kartu bayangan keras, Inter + Space G
 | `/register` | sesi tanpa toko | Nama bisnis (2–50 karakter), tervalidasi. Lanjut ke `/treasury`. | — |
 | `/treasury` | sesi | "Create your treasury" untuk dompet tanpa toko, nama dari `/register`: tombol memanggil `POST /treasury/create` (progres per langkah; dompet menandatangani trustline USDC); sesudah sukses kartu "Your treasury" (nama, kontrak). Dompet yang sudah bertoko → `/dashboard`; tanpa nama → `/register`. | 8.6.3 |
 | `/dashboard` (`/` → redirect) | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx). | F-10 |
+| `/reports` | sesi + toko | Laporan keuangan per periode (kartu angka, rincian transaksi), unduh CSV, PDF lewat cetak browser. API: `GET /reports/summary`, `GET /reports/export.csv` (hanya sesi dompet). Definisi angka: `docs/reports-2026-12-21.md`. | — |
 | `/invoices` | sesi + toko | Buat cepat (jumlah + deskripsi), tab status, tabel. | F-02, F-05 |
 | `/invoices/[id]` | sesi + toko | Ringkasan bayar, timeline, kartu Refund (tanda tangan dompet owner), tautan halaman bayar. | F-12 |
 | `/pay/[id]` | **publik, tanpa login** | Nama toko (dari `/pay/:id`), jumlah, status langsung (poll 3 dtk), tombol "Pay with wallet", W-address + QR, bayar manual. Tombol "🧪 Pay with demo script" hanya bila `/config.demo_pay_enabled`. | F-03 |

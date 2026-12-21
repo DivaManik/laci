@@ -1,8 +1,8 @@
 // Turns API activity items into the rows the dashboard shows (English text built from the chain data; the keeper's stored Indonesian reason is not displayed).
-import type { ActivityItem, PaymentRow } from "./api";
+import type { ActivityItem } from "./api";
 import { fmt } from "./format";
 
-export type ActType = "Payment" | "Sweep" | "Refill" | "Refund" | "Withdraw" | "Exit" | "Rules" | "Pause" | "Resume" | "Unmatched";
+export type ActType = "Payment" | "Sweep" | "Refill" | "Refund" | "Withdraw" | "Exit" | "Rules" | "Pause" | "Resume";
 export interface ActRow {
   key: string; type: ActType; ts: number;
   /** Signed stroops from the treasury's point of view: + into the operating balance / treasury, − out of it. null = no amount. */
@@ -18,7 +18,7 @@ export function activityRows(items: ActivityItem[]): ActRow[] {
     const amount = num(a.amount);
     const d: Record<string, unknown> = a.data_json ? JSON.parse(a.data_json) : {};
     if (a.source === "payment") {
-      if (a.detail === "unmatched") continue; // shown in the Unmatched payments card
+      if (a.detail === "unmatched") continue; // old rows that matched no invoice: never shown
       out.push({ ...base, type: "Payment", amt: amount, detail: a.detail === "late" ? `Late payment for invoice #${a.ref}` : `Payment for invoice #${a.ref}`, from: a.from_addr ?? "", to: "Treasury" });
     } else if (a.source === "treasury") {
       const op = num(d.op_before);
@@ -39,7 +39,5 @@ export function activityRows(items: ActivityItem[]): ActRow[] {
   return out;
 }
 
-export const unmatchedRows = (list: PaymentRow[]): ActRow[] => list.map((u) => ({ key: `u:${u.event_id}`, type: "Unmatched" as const, ts: u.ts, amt: BigInt(u.amount), detail: "No matching invoice for this payment", from: u.from_addr, to: "Treasury", hash: u.tx_hash, ledger: u.ledger ?? null }));
-
-/** Badge CSS class suffix per type (mockup has t-payment/sweep/refill/refund/withdraw/unmatched/yield). */
-export const typeClass = (t: ActType) => ({ Payment: "t-payment", Sweep: "t-sweep", Refill: "t-refill", Refund: "t-refund", Withdraw: "t-withdraw", Exit: "t-withdraw", Rules: "t-withdraw", Pause: "t-withdraw", Resume: "t-withdraw", Unmatched: "t-unmatched" } as const)[t];
+/** Badge CSS class suffix per type (mockup has t-payment/sweep/refill/refund/withdraw/yield). */
+export const typeClass = (t: ActType) => ({ Payment: "t-payment", Sweep: "t-sweep", Refill: "t-refill", Refund: "t-refund", Withdraw: "t-withdraw", Exit: "t-withdraw", Rules: "t-withdraw", Pause: "t-withdraw", Resume: "t-withdraw" } as const)[t];

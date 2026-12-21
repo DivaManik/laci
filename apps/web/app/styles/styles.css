@@ -737,7 +737,7 @@ body.phone[data-route="pay"] .pay-page { padding-top: var(--f3); }
 }
 
 
-/* ---------- added screens: sign-in gate, unmatched payments, weekly + custom rules ---------- */
+/* ---------- added screens: sign-in gate, weekly + custom rules ---------- */
 .auth-wrap { min-height: calc(100vh - 220px); display: grid; place-items: center; padding: var(--f4) var(--f2); }
 .auth { width: min(420px, 100%); text-align: center; padding: var(--f4); }
 .auth .auth-logo { width: 52px; height: 52px; border-radius: 14px; margin: 0 auto var(--f2); display: grid; place-items: center; }
@@ -749,15 +749,6 @@ body.phone[data-route="pay"] .pay-page { padding-top: var(--f3); }
 .auth-foot { display: block; margin-top: var(--f3); }
 body[data-route="login"] .mainnav, body[data-route="login"] #wallet, body[data-route="register"] .mainnav { display: none; }
 
-.unmatched { margin-top: var(--f3); }
-.um-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 6px; border-radius: 11px; font-size: 12px; vertical-align: 2px; }
-.um-note { margin: -4px 0 var(--f2); font-size: 13px; }
-.um-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.um-row { display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
-.um-amt { font-variant-numeric: tabular-nums; }
-.um-from { color: var(--ink-2); font-size: 13px; }
-.um-date { color: var(--ink-3); font-size: 13px; }
-.badge.t-unmatched { background: var(--amber-tint); color: var(--amber-ink); }
 
 .weekly { margin-bottom: var(--f2); max-width: 320px; }
 .weekly.off { opacity: 0.45; }
@@ -771,8 +762,6 @@ body[data-route="login"] .mainnav, body[data-route="login"] #wallet, body[data-r
 .nums .n b { white-space: nowrap; }
 @media (max-width: 900px) {
   .custom-fields { grid-template-columns: repeat(2, 1fr); }
-  .um-row { grid-template-columns: auto 1fr auto; row-gap: 4px; }
-  .um-from, .um-date { grid-column: 2 / 3; }
 }
 @media (max-width: 760px) { .nums { grid-template-columns: repeat(2, 1fr); } .presets { grid-template-columns: 1fr; } }
 

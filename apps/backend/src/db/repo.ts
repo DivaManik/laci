@@ -117,9 +117,6 @@ export const listInvoices = (db: Db, status?: string, merchantId?: number) => {
 };
 export const listPayments = (db: Db, invoiceId: number) =>
   db.prepare("SELECT * FROM payments WHERE invoice_id=? ORDER BY ledger, event_id").all(invoiceId) as PaymentRow[];
-export const listUnmatched = (db: Db, merchantId?: number) =>
-  (merchantId === undefined ? db.prepare("SELECT * FROM payments WHERE match_status='unmatched' ORDER BY ledger DESC, event_id DESC").all()
-    : db.prepare("SELECT * FROM payments WHERE match_status='unmatched' AND merchant_id=? ORDER BY ledger DESC, event_id DESC").all(merchantId)) as PaymentRow[];
 
 export function getCursor(db: Db, merchantId: number, name = "events") { return db.prepare("SELECT * FROM cursors WHERE merchant_id=? AND name=?").get(merchantId, name) as { merchant_id: number; name: string; ledger: number; paging_token: string | null } | undefined; }
 export function setCursor(db: Db, merchantId: number, name: string, ledger: number, token: string | null) {
@@ -177,9 +174,10 @@ export const lastKeeperRun = (db: Db, merchantId?: number) => db.prepare(`SELECT
 
 export function activity(db: Db, limit = 20, merchantId?: number) {
   const m = merchantId !== undefined ? "WHERE merchant_id=@m" : "";
+  const mp = `WHERE match_status<>'unmatched'${merchantId !== undefined ? " AND merchant_id=@m" : ""}`; // old 'unmatched' rows stay in the DB but are never shown
   const mk = merchantId !== undefined ? "AND merchant_id=@m" : "";
   const rows = db.prepare(`
-    SELECT 'payment' AS source, event_id AS id, ts, tx_hash, amount, match_status AS detail, NULL AS reason, muxed_id AS ref, NULL AS data_json, ledger, from_addr FROM payments ${m}
+    SELECT 'payment' AS source, event_id AS id, ts, tx_hash, amount, match_status AS detail, NULL AS reason, muxed_id AS ref, NULL AS data_json, ledger, from_addr FROM payments ${mp}
     UNION ALL SELECT 'treasury', event_id, ts, tx_hash, amount, kind, COALESCE((SELECT k.reason FROM keeper_runs k WHERE k.tx_hash = treasury_actions.tx_hash AND k.ok = 1), reason), NULL, data_json, ledger, NULL FROM treasury_actions ${m}
     UNION ALL SELECT 'keeper', CAST(id AS TEXT), ts, tx_hash, amount, decision, reason, NULL, NULL, NULL, NULL FROM keeper_runs
       WHERE NOT (ok = 1 AND tx_hash IS NOT NULL AND tx_hash IN (SELECT tx_hash FROM treasury_actions)) ${mk}

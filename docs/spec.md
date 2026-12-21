@@ -437,7 +437,7 @@ CREATE TABLE payments(event_id TEXT PRIMARY KEY,        -- id event dari RPC (id
   merchant_id INTEGER NOT NULL REFERENCES merchants(id),
   ledger INTEGER NOT NULL, tx_hash TEXT NOT NULL, from_addr TEXT NOT NULL,
   to_contract TEXT NOT NULL, muxed_id TEXT, amount TEXT NOT NULL, ts INTEGER NOT NULL,
-  invoice_id INTEGER REFERENCES invoices(id), match_status TEXT NOT NULL); -- matched|unmatched|late
+  invoice_id INTEGER REFERENCES invoices(id), match_status TEXT NOT NULL); -- matched|late (old rows may hold unmatched: hidden, never written again)
 CREATE TABLE treasury_actions(event_id TEXT PRIMARY KEY, merchant_id INTEGER NOT NULL REFERENCES merchants(id),
   kind TEXT NOT NULL, -- swept|refilled|exit|withdraw|refund|params|paused|name
   amount TEXT, data_json TEXT NOT NULL, tx_hash TEXT NOT NULL, ledger INTEGER NOT NULL, ts INTEGER NOT NULL, reason TEXT);
@@ -474,7 +474,8 @@ CREATE INDEX invoices_merchant ON invoices(merchant_id, status);  CREATE INDEX s
   1. data = `i128` (tanpa muxed) → `muxed_id = null`
   2. data = `map { amount: i128, to_muxed_id: u64|string|bytes }` → ambil keduanya
 - **Catatan D4:** data master invoice (jumlah, jatuh tempo, deskripsi) hanya ada di SQLite; tes T-IDX-08 menghapus tabel TURUNAN (payments, treasury_actions, cursors, refunds, status invoice) lalu membangunnya ulang dari rantai; baris master invoice dipertahankan. Registry on-chain = P1 (F-17).
-- **Catatan D8 (temuan E2E):** transfer USDC yang **berasal dari vault** (`from == DEFINDEX_VAULT`, yaitu dana yang ditarik kembali oleh `refill`/`withdraw`/`refund`/`vault_withdraw_all`) adalah aliran internal treasury↔vault yang sudah tercatat sebagai event treasury; indexer **tidak** boleh menyimpannya sebagai pembayaran (kalau tidak, muncul sebagai "Tidak dikenal"). Tes T-IDX-09.
+- **Catatan D8 (temuan E2E):** transfer USDC yang **berasal dari vault** (`from == DEFINDEX_VAULT`, yaitu dana yang ditarik kembali oleh `refill`/`withdraw`/`refund`/`vault_withdraw_all`) adalah aliran internal treasury↔vault yang sudah tercatat sebagai event treasury; indexer **tidak** boleh menyimpannya sebagai pembayaran. Tes T-IDX-09.
+- **Catatan D9 (hanya pembayaran invoice, 2026-12-21):** indexer hanya menyimpan transfer ke treasury yang `muxed_id`-nya cocok dengan invoice **milik toko itu**. Transfer lain (tanpa muxed id, id tidak dikenal, id invoice toko lain) tidak disimpan; uangnya tetap di treasury (saldo dibaca dari chain) dan bisa ditarik lewat Withdraw funds. Baris `unmatched` lama tidak dihapus, tetapi disembunyikan dari `/activity` dan UI. Lihat `docs/invoice-only-payments-2026-12-21.md`. Tes T-IOP-01..05.
 - Idempoten: `INSERT OR IGNORE` dengan `event_id`. Cursor disimpan **dalam transaksi DB yang sama** dengan insert.
 - RPC hanya menyimpan event ±7 hari (retensi terbatas) → simpan `INDEXER_START_LEDGER` saat deploy, dan demo jangan bergantung pada event > 7 hari.
 
@@ -489,7 +490,7 @@ CREATE INDEX invoices_merchant ON invoices(merchant_id, status);  CREATE INDEX s
 ### 8.4 F-05 Rekonsiliasi (`reconcile.ts`, fungsi murni + tes)
 Untuk setiap payment baru:
 ```
-if muxed_id null atau invoice tidak ada         → payment.match_status = 'unmatched'
+if muxed_id null atau bukan invoice toko ini    → tidak dicatat sebagai payment (D9)
 else if ts > invoice.due_at dan invoice belum lunas → 'late', invoice.status = 'needs_review'
 else → 'matched', invoice.paid_total += amount
 status invoice (dihitung ulang dari semua payment matched):
@@ -632,7 +633,7 @@ Web: Register dan dialog ganti nama di Settings memanggil `/names/check` (deboun
 | T-IDX-06 | Transfer token lain ke treasury | diabaikan |
 | T-IDX-07 | RPC error/timeout | retry, tidak crash, /health menunjukkan lag |
 | T-IDX-08 | Hapus DB, index ulang dari start ledger | seluruh status invoice identik dengan sebelumnya |
-| T-IDX-09 | Transfer USDC dari alamat vault ke treasury (hasil refill/withdraw) | diabaikan sebagai pembayaran; transfer dari alamat lain tanpa muxed id tetap `unmatched` |
+| T-IDX-09 | Transfer USDC dari alamat vault ke treasury (hasil refill/withdraw) | diabaikan sebagai pembayaran; transfer dari alamat lain dengan muxed id invoice tetap dicatat; tanpa muxed id tidak dicatat (T-IOP-01) |
 | T-DB-01 | Migrasi DB lama (skema D5–D10 berisi 1 toko, invoice, payments, aksi, kursor) | semua baris selamat, `merchant_id` terisi, kursor milik toko, `foreign_key_check` bersih, idempoten |
 | T-DB-02 | Dua toko dengan `owner_pk` aktif sama / `treasury_id` sama | ditolak (UNIQUE); rotasi mempensiunkan baris lama |
 | T-IDX-10 | Event `name` (NameChanged) | `merchants.name` + `treasury_state.name` berubah, `name_source='chain'` |
@@ -645,7 +646,7 @@ Web: Register dan dialog ganti nama di Settings memanggil `/names/check` (deboun
 | T-DUE-05 | Pemilih tanggal + jam (web) | logika murni (batas, penjepitan jam, grid bulan, epoch; jam dibekukan) + Playwright: hari/jam di luar jangkauan nonaktif, jam dijepit ke batas, keyboard (panah, PageUp/PageDown, Enter, Esc), klik luar menutup |
 | T-API-04 | `/treasury` cache vs fallback | cache segar → tanpa baca rantai; basi/kosong → baca rantai; bentuk respons lama utuh |
 | T-API-05 | Nama di `/config` dan `/pay/:id` | nama dari DB (bersumber rantai) |
-| T-REC-01..07 | Tabel status 8.4 (pending, partial, paid, overpaid+refund proposal, expired, late→needs_review, unmatched) | sesuai tabel |
+| T-REC-01..07 | Tabel status 8.4 (pending, partial, paid, overpaid+refund proposal, expired, late→needs_review; transfer tanpa invoice tidak dicatat, T-IOP-01..05) | sesuai tabel |
 | T-REC-08 | Bayar 2× (600 lalu 200) untuk invoice 800 | partial → paid |
 | T-KEEP-01 | preview None | tidak kirim tx |
 | T-KEEP-02 | preview Sweep | 1 tx, keeper_runs ok, reason sesuai template |
@@ -678,7 +679,8 @@ UI = port mockup (`Laci-mockup`: gaya Neo, kartu bayangan keras, Inter + Space G
 | `/login` | publik | Hubungkan dompet → tanda tangan pesan gratis (SEP-53) → sesi; atau "Continue with Google / email" (Privy) → token akses → sesi. Dompet bertoko → `/dashboard`; tanpa toko → `/register`. | 8.6.2 |
 | `/register` | sesi tanpa toko | Nama bisnis (2–50 karakter), tervalidasi. Lanjut ke `/treasury`. | — |
 | `/treasury` | sesi | "Create your treasury" untuk dompet tanpa toko, nama dari `/register`: tombol memanggil `POST /treasury/create` (progres per langkah; dompet menandatangani trustline USDC); sesudah sukses kartu "Your treasury" (nama, kontrak). Dompet yang sudah bertoko → `/dashboard`; tanpa nama → `/register`. | 8.6.3 |
-| `/dashboard` (`/` → redirect) | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx), Unmatched payments. | F-10 |
+| `/dashboard` (`/` → redirect) | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx). | F-10 |
+| `/reports` | sesi + toko | Laporan keuangan per periode (kartu angka, rincian transaksi), unduh CSV, PDF lewat cetak browser. API: `GET /reports/summary`, `GET /reports/export.csv` (hanya sesi dompet). Definisi angka: `docs/reports-2026-12-21.md`. | — |
 | `/invoices` | sesi + toko | Buat cepat (jumlah + deskripsi), tab status, tabel. | F-02, F-05 |
 | `/invoices/[id]` | sesi + toko | Ringkasan bayar, timeline, kartu Refund (tanda tangan dompet owner), tautan halaman bayar. | F-12 |
 | `/pay/[id]` | **publik, tanpa login** | Nama toko (dari `/pay/:id`), jumlah, status langsung (poll 3 dtk), tombol "Pay with wallet", W-address + QR, bayar manual. Tombol "🧪 Pay with demo script" hanya bila `/config.demo_pay_enabled`. | F-03 |
@@ -761,7 +763,7 @@ Setup: deploy treasury baru (preset Seimbang W=500 → 500/250/750), DB kosong, 
 | 5 | Invoice 1005 = 250, due 2 menit, tidak dibayar | `expired` |
 | 6 | Owner withdraw 1.700 ke akun supplier (op 1.500 → perlu tarik dari vault) | supplier +1.700 tepat; event withdraw `pulled_from_vault` > 0 |
 | 7 | Keeper setelah op turun | refill bila op < 250, op kembali ≈ 500 bila vault cukup |
-| 8 | Transfer 10 USDC ke treasury **tanpa** muxed id | payment `unmatched`, muncul di dashboard "Tidak dikenal" |
+| 8 | Transfer 10 USDC ke treasury **tanpa** muxed id | tidak dicatat sebagai payment dan tidak tampil; saldo treasury bertambah 10 USDC (sejak 2026-12-21, D9) |
 | 9 | Hapus DB, index ulang | status 1001–1005 & saldo identik |
 | 10 | Invariant | `op + vault_value` ≈ total masuk − total keluar (±0,1%) |
 Output skrip: tabel lulus/gagal + semua tx hash → simpan ke `docs/e2e-run-<tanggal>.md` (dipakai di README sebagai bukti).

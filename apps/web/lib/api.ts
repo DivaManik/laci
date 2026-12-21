@@ -63,6 +63,19 @@ export type CreateResult =
   | { status: "needs_signature"; step: "pause"; xdr: string; steps: CreateStep[]; deploy_tx: string | null; fund_tx: string | null }
   | { status: "done"; steps: CreateStep[]; shop: Shop | null; deploy_tx: string | null; fund_tx: string | null };
 
+/** GET /reports/summary: one shop, one period [from, to). Money = stroops as decimal strings. */
+export interface ReportRow { ts: number; ledger: number; type: string; direction: "in" | "out" | "internal" | null; invoice_id: number | null; description: string | null; amount: string | null; from: string | null; to: string | null; tx_hash: string }
+export interface ReportBalance { ts: number; ledger: number; op: string; vault_value: string; total: string }
+export interface ReportView {
+  shop: { name: string; treasury_id: string; vault_id: string | null }; period: { from: number; to: number; tz: string }; generated_at: number; filename: string;
+  income: { count: number; total: string }; invoices: { created: number; paid: number; pending: number; expired: number; needs_review: number };
+  refunds: { count: number; total: string }; withdrawals: { count: number; total: string }; to_vault: { count: number; total: string }; from_vault: { count: number; total: string };
+  yield: { earned: string | null; from_ts: number | null; to_ts: number | null }; apy: { percent: string | null; window_seconds: number | null };
+  balance_start: ReportBalance | null; balance_end: ReportBalance | null; position: { op: string; vault_value: string; total: string; ledger: number } | null;
+  check: { needs_check: boolean; reasons: string[]; other_change: string | null }; by_type: { type: string; count: number; total: string }[];
+  rows_total: number; rows: ReportRow[]; offset: number;
+}
+
 export const api = {
   config: () => req<Config>("/config"),
   health: () => req<Health>("/health"),
@@ -82,7 +95,7 @@ export const api = {
   invoices: () => req<Invoice[]>("/invoices"),
   invoice: (id: string) => req<InvoiceDetail>(`/invoices/${id}`),
   createInvoice: (amount: string, description?: string, due: { due_hours: number } | { due_at: number } = { due_hours: 24 }) => req<{ id: number; w_address: string; amount_due: string; pay_url: string }>("/invoices", { method: "POST", body: { amount, description, ...due } }),
-  activity: (limit = 200) => req<{ items: ActivityItem[]; unmatched: PaymentRow[] }>(`/activity?limit=${limit}`),
+  activity: (limit = 200) => req<{ items: ActivityItem[] }>(`/activity?limit=${limit}`),
   refundXdr: (id: number) => req<{ xdr: string }>(`/invoices/${id}/refund`, { method: "POST" }),
   paramsXdr: (body: unknown) => req<{ xdr: string; params: Record<string, string> }>("/treasury/params", { method: "POST", body }),
   pauseXdr: (paused: boolean) => req<{ xdr: string }>("/treasury/pause", { method: "POST", body: { paused } }),
@@ -95,6 +108,13 @@ export const api = {
   nameXdr: (name: string) => req<{ xdr: string; name: string }>("/treasury/name", { method: "POST", body: { name } }),
   /** Create the caller's treasury (testnet sponsor). Repeat until status is "done"; "needs_signature" returns the USDC trustline XDR for the wallet to sign. */
   createTreasury: (name: string, rules?: CreateRules, signed_xdr?: string) => req<CreateResult>("/treasury/create", { method: "POST", body: { name, ...(rules ?? {}), ...(signed_xdr ? { signed_xdr } : {}) } }),
+  report: (from: number, to: number, tz: string, limit: number, offset: number) => req<ReportView>(`/reports/summary?from=${from}&to=${to}&tz=${encodeURIComponent(tz)}&limit=${limit}&offset=${offset}`),
+  /** The CSV file as a Blob (session cookie; the browser saves it). */
+  reportCsv: async (from: number, to: number, tz: string) => {
+    const r = await fetch(`${API}/reports/export.csv?from=${from}&to=${to}&tz=${encodeURIComponent(tz)}`, { cache: "no-store", credentials: "include" });
+    if (!r.ok) throw new ApiError(r.status, await r.json().catch(() => ({})));
+    return r.blob();
+  },
   submit: (xdr: string) => req<{ hash: string; ledger?: number }>("/tx/submit", { method: "POST", body: { xdr } }),
 };
 

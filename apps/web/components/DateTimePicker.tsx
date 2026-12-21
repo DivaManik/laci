@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { dateTime } from "@/lib/format";
+import { dateLabel, dateTime } from "@/lib/format";
 import { addDays, addMonths, clampEpoch, dayEnabled, defaultDue, dueBounds, hourEnabled, minuteEnabled, monthEnabled, monthGrid, monthLabel, parts, pickDay, pickHour, pickMinute, sameDay, type Bounds, type Ymd } from "@/lib/datepick";
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -26,17 +26,17 @@ function Col({ label, values, selected, enabled, onPick, testid }: { label: stri
 
 /** Neo date + time picker for the "Custom" expiry (24 h clock, browser time zone, now+1 h .. now+30 d). Picking changes the value at once; Done only closes.
  *  The popover is positioned against the nearest positioned ancestor (.due-row), so it can use that row's full width on phones. Keys: arrows move the day, PageUp/PageDown the month, Enter picks, Esc closes. */
-export function DateTimePicker({ id, labelId, value, onChange, invalid, btnRef, testid }: { id: string; labelId: string; value: number | null; onChange: (epoch: number) => void; invalid?: boolean; btnRef?: React.RefObject<HTMLButtonElement | null>; testid: string }) {
+export function DateTimePicker({ id, labelId, value, onChange, invalid, btnRef, testid, bounds, dateOnly, label, placeholder }: { id: string; labelId: string; value: number | null; onChange: (epoch: number) => void; invalid?: boolean; btnRef?: React.RefObject<HTMLButtonElement | null>; testid: string; bounds?: (now: number) => Bounds; dateOnly?: boolean; label?: string; placeholder?: string }) {
   const uid = useId();
   const [open, setOpen] = useState(false);
-  const [b, setB] = useState<Bounds>(() => dueBounds(nowSec()));
+  const [b, setB] = useState<Bounds>(() => (bounds ?? dueBounds)(nowSec()));
   const [draft, setDraft] = useState(0);
   const [cursor, setCursor] = useState<Ymd>({ y: 1970, m: 0, d: 1 });
   const own = useRef<HTMLButtonElement>(null); const btn = btnRef ?? own; const wrap = useRef<HTMLDivElement>(null); const pop = useRef<HTMLDivElement>(null); const moveFocus = useRef(false);
   const sel = parts(draft), selDay: Ymd = { y: sel.y, m: sel.m, d: sel.d };
   const today = (() => { const t = parts(nowSec()); return { y: t.y, m: t.m, d: t.d }; })();
 
-  function show() { const nb = dueBounds(nowSec()), d = clampEpoch(value ?? defaultDue(nowSec(), nb), nb), p = parts(d); setB(nb); setDraft(d); setCursor({ y: p.y, m: p.m, d: p.d }); moveFocus.current = true; setOpen(true); }
+  function show() { const nb = (bounds ?? dueBounds)(nowSec()), d = clampEpoch(value ?? (dateOnly ? Math.floor(new Date(new Date().setHours(0, 0, 0, 0)).getTime() / 1000) : defaultDue(nowSec(), nb)), nb), p = parts(d); setB(nb); setDraft(d); setCursor({ y: p.y, m: p.m, d: p.d }); moveFocus.current = true; setOpen(true); }
   const close = (refocus: boolean) => { setOpen(false); if (refocus) btn.current?.focus(); };
   const set = (ep: number) => { setDraft(ep); onChange(ep); const p = parts(ep); setCursor({ y: p.y, m: p.m, d: p.d }); };
 
@@ -62,11 +62,11 @@ export function DateTimePicker({ id, labelId, value, onChange, invalid, btnRef, 
     <div className="dp" ref={wrap}>
       <button ref={btn} type="button" id={id} className={`input sel-btn dp-btn${invalid ? " bad" : ""}`} data-testid={testid} aria-haspopup="dialog" aria-expanded={open} aria-controls={`${uid}-pop`} aria-labelledby={`${labelId} ${id}`}
         onClick={() => (open ? close(false) : show())} onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); show(); } }}>
-        <span className={value === null ? "dp-ph" : undefined}>{value === null ? "Pick date & time" : dateTime(value)}</span>
+        <span className={value === null ? "dp-ph" : undefined}>{value === null ? (placeholder ?? "Pick date & time") : dateOnly ? dateLabel(value) : dateTime(value)}</span>
         <svg className="dp-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
       </button>
       {open && (
-        <div ref={pop} id={`${uid}-pop`} className="dp-pop" role="dialog" aria-label="Choose expiry date and time" data-testid={`${testid}-pop`}
+        <div ref={pop} id={`${uid}-pop`} className="dp-pop" role="dialog" aria-label={label ?? "Choose expiry date and time"} data-testid={`${testid}-pop`}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); } }}
           onBlur={(e) => { const to = e.relatedTarget as Node | null; if (to && !wrap.current?.contains(to)) setOpen(false); }}>
           <div className="dp-head">
@@ -86,9 +86,9 @@ export function DateTimePicker({ id, labelId, value, onChange, invalid, btnRef, 
               </div>
             ))}
           </div>
-          <div className="dp-time">
-            <div className="dp-tcol"><span className="dp-tl">Hour</span><Col label="Hour" testid="dp-hour" values={HOURS} selected={sel.h} enabled={(h) => hourEnabled(selDay, h, b)} onPick={(h) => set(pickHour(draft, h, b))} /></div>
-            <div className="dp-tcol"><span className="dp-tl">Min</span><Col label="Minute" testid="dp-min" values={MINUTES} selected={sel.mi} enabled={(m) => minuteEnabled(selDay, sel.h, m, b)} onPick={(m) => set(pickMinute(draft, m, b))} /></div>
+          <div className={dateOnly ? "dp-time dp-time-only" : "dp-time"}>
+            {!dateOnly && <div className="dp-tcol"><span className="dp-tl">Hour</span><Col label="Hour" testid="dp-hour" values={HOURS} selected={sel.h} enabled={(h) => hourEnabled(selDay, h, b)} onPick={(h) => set(pickHour(draft, h, b))} /></div>}
+            {!dateOnly && <div className="dp-tcol"><span className="dp-tl">Min</span><Col label="Minute" testid="dp-min" values={MINUTES} selected={sel.mi} enabled={(m) => minuteEnabled(selDay, sel.h, m, b)} onPick={(m) => set(pickMinute(draft, m, b))} /></div>}
             <button type="button" className="btn btn-primary dp-done" data-testid="dp-done" onClick={() => { set(draft); close(true); }}>Done</button>
           </div>
         </div>

@@ -75,10 +75,10 @@ const settle = (T: string, ms = 120_000) => until("keeper idle (preview None)", 
 
 async function snapshot() {
   const inv = (await api<any[]>("/invoices")).map((i) => ({ id: i.id, status: i.status, paid_total: i.paid_total })).sort((a, b) => a.id - b.id);
-  const act = (await api<{ items: any[]; unmatched: any[] }>("/activity?limit=200"));
+  const act = (await api<{ items: any[] }>("/activity?limit=200"));
   const pays = act.items.filter((x) => x.source === "payment").map((x) => `${x.id}|${x.detail}|${x.amount}|${x.ref}`).sort();
   const treas = act.items.filter((x) => x.source === "treasury").map((x) => `${x.id}|${x.detail}|${x.amount}`).sort();
-  return { inv, pays, treas, unmatched: act.unmatched.map((u) => `${u.event_id}|${u.amount}`).sort() };
+  return { inv, pays, treas };
 }
 
 async function runOnce(n: number): Promise<string> {
@@ -177,10 +177,9 @@ async function runOnce(n: number): Promise<string> {
 
     // ---- 8: 10 USDC straight to the treasury C-address, no muxed id
     const un = await pay(c, "8", "plain 10 USDC to treasury C-address (no muxed id)", T, 10n * U); totalIn += 10n * U;
-    const um = await until("unmatched payment visible", async () => (await api<any>("/activity?limit=200")).unmatched.find((u: any) => u.tx_hash === un.hash), 60_000, 1500);
-    const allUn = (await api<any>("/activity?limit=200")).unmatched as any[];
-    c.check("8", "'Tidak dikenal' list = exactly this one tx (vault->treasury pulls from refill/withdraw are NOT listed; T-IDX-09)", allUn.length === 1 && allUn[0].tx_hash === un.hash, `unmatched count=${allUn.length}, from=${allUn.map((u) => u.from_addr.slice(0, 8)).join(",")}`);
-    c.check("8", "payment without muxed id -> unmatched (shown in dashboard 'Tidak dikenal')", um.v.match_status === "unmatched" && um.v.amount === String(10n * U), `amount=${usd(BigInt(um.v.amount))} match_status=${um.v.match_status}`);
+    await sleep(30_000); // give the indexer time: the transfer must NOT show up (only invoice payments are recorded)
+    const act8 = await api<any>("/activity?limit=200");
+    c.check("8", "payment without muxed id is not recorded as a payment (money stays in the treasury; counted in the balance invariant below)", !act8.items.some((x: any) => x.tx_hash === un.hash) && act8.unmatched === undefined, `payment rows=${act8.items.filter((x: any) => x.source === "payment").length}`);
     await settle(T);
 
     // ---- 9: delete derived data, re-index from chain, compare
@@ -193,7 +192,7 @@ async function runOnce(n: number): Promise<string> {
     await startBackend();
     const re = await until("re-index == pre-wipe snapshot", async () => { const s = await snapshot(); return JSON.stringify(s) === JSON.stringify(A1) ? s : undefined; }, 240_000, 3000);
     const bB = await bal(T);
-    c.check("9", "after re-index: statuses 1001–1005, payments, treasury actions, unmatched identical", true, `identical after ${re.secs.toFixed(0)} s; statuses ${A1.inv.map((i) => `${i.id}:${i.status}`).join(" ")}; ${A1.pays.length} payments, ${A1.treas.length} treasury events, ${A1.unmatched.length} unmatched`);
+    c.check("9", "after re-index: statuses 1001–1005, payments, treasury actions identical", true, `identical after ${re.secs.toFixed(0)} s; statuses ${A1.inv.map((i) => `${i.id}:${i.status}`).join(" ")}; ${A1.pays.length} payments, ${A1.treas.length} treasury events`);
     c.check("9", "balances identical (op, vault_value)", bA.op === bB.op && within(bA.vault_value, bB.vault_value), `op ${usd(bA.op)}→${usd(bB.op)}, vault ${usd(bA.vault_value)}→${usd(bB.vault_value)}`);
 
     // ---- 10: invariant

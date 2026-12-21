@@ -147,6 +147,16 @@ describe("web support endpoints", () => {
     expect(r.statusCode).toBe(422); expect(r.json()).toMatchObject({ error: "simulation_failed" });
     expect((await app.inject({ method: "POST", url: "/treasury/withdraw", headers: H, payload: { to: "nope", amount: "5" } })).statusCode).toBe(400); // validation errors stay 400
   });
+  it("T-IOP-05 /activity lists only invoice payments: a stray transfer is never stored, an old 'unmatched' row stays in the DB but is not returned (no 'unmatched' field)", async () => {
+    const { app, db } = await setup(); await create(app, "300");
+    ingestEvents(db, [transferEvent({ ledger: 10, amount: 300n * U, muxed: 1001n }), transferEvent({ ledger: 11, amount: 9n * U })], { usdc: USDC, treasury: TREASURY }, T0 + 5);
+    db.prepare("INSERT INTO payments(event_id,merchant_id,ledger,tx_hash,from_addr,to_contract,amount,ts,match_status) VALUES('old-1',1,5,'oldtx',?,?,'50000000',1,'unmatched')").run(PAYER, TREASURY);
+    const r = (await app.inject({ method: "GET", url: "/activity?limit=50", headers: H })).json();
+    expect(r.unmatched).toBeUndefined();
+    expect(r.items.filter((i: any) => i.source === "payment").map((i: any) => [i.detail, i.ref])).toEqual([["matched", "1001"]]);
+    expect(JSON.stringify(r)).not.toContain("oldtx");
+    expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(2); // 1 matched + the old row, nothing deleted
+  });
   it("demo pay (enabled) pays the remaining amount and is labelled", async () => {
     const { db } = freshDb(); const chain = new FakeChain(); let paid: any = null;
     const app = await buildApp({ db, cfg: testCfg({ DEMO_PAY_ENABLED: "1" }), chain, now: () => T0, demoPay: async (i) => { paid = i; return { hash: "d".repeat(64) }; }, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 1, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }) });

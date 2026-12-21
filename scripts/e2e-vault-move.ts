@@ -158,7 +158,7 @@ ok(sAfter.vault_value > 0n && fOur.invested > 0n, `S: next sweep went into the N
 const oldShares = BigInt(String(await chain.read(OLD_VAULT, "balance", [new Address(Sg.m.treasury_id).toScVal()])));
 ok(oldShares === 0n, `S: the old vault holds 0 shares of this treasury`);
 await state.refresh(getMerchantByTreasury(db, Sg.m.treasury_id)!);
-ok((db.prepare("SELECT COUNT(*) c FROM payments WHERE merchant_id=? AND match_status='unmatched'").get(Sg.m.id) as { c: number }).c === 0, "S: the money that came back from the old vault is not shown as a customer payment (indexer)");
+ok((db.prepare("SELECT COUNT(*) c FROM payments WHERE merchant_id=?").get(Sg.m.id) as { c: number }).c === 0, "S: the money that came back from the old vault is not shown as a customer payment (indexer)");
 
 // ---------------------------------------------------------------- 3b. upgrade()
 say("\n## 3b. shop S: owner-signed upgrade() to the SAME wasm hash (no change of code, proves the entry point and its event)");
@@ -218,8 +218,8 @@ ok(fFresh.invested > 0n, `M: new shop's sweep ${fmt(BigInt(swM.amount))} USDC in
 await state.refresh(newM);
 const snaps = listSnapshots(db, newM.id); const last = snaps[snaps.length - 1];
 ok(!!last && BigInt(last.vault_value) > 0n, `M: DB snapshot of the new shop: vault_value ${last ? fmt(BigInt(last.vault_value)) : "-"} (${snaps.length} snapshot(s))`);
-const un = (db.prepare("SELECT COUNT(*) c, COALESCE(SUM(CAST(amount AS INTEGER)),0) s FROM payments WHERE merchant_id=? AND match_status='unmatched'").get(newM.id) as { c: number; s: number });
-say(`M: unmatched incoming transfers recorded on the new shop (the owner's funding transfer): ${un.c} (${fmt(BigInt(un.s))} USDC)`);
+const un = (db.prepare("SELECT COUNT(*) c FROM payments WHERE merchant_id=?").get(newM.id) as { c: number });
+say(`M: payment rows on the new shop (the owner's funding transfer is no invoice payment, so none is expected): ${un.c}`);
 
 stopIx(); stopKeeper(); clearInterval(refresher);
 await appS.close(); await appM.close(); await appStub.close();

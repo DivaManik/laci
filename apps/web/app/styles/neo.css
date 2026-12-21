@@ -222,11 +222,7 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 /* added screens, neo skin */
 .auth{box-shadow:var(--hs-lg)}
 .auth .auth-logo{border:var(--b);box-shadow:var(--hs-sm)}
-.um-count{background:var(--amber);border:var(--b-sm);color:var(--ink)}
-.um-row{border:var(--b-sm);background:var(--cream);transition:transform .15s,box-shadow .15s}
-.um-row:hover{transform:translate(-2px,-2px);box-shadow:var(--hs-sm)}
-.unmatched{background:linear-gradient(180deg,#fff,#FFF0F6)}
-.auth h1,.unmatched h2{font-family:var(--head)}
+.auth h1{font-family:var(--head)}
 
 /* invoice expiry picker (create form): Neo dropdown; the Custom hours box sits beside it inside the same column */
 .quick{position:relative;z-index:5}
@@ -282,4 +278,51 @@ body.phone[data-route="pay"] .pay-frame{border-color:var(--ink);box-shadow:12px 
 }
 @media (min-width:721px) and (max-width:960px){
   .quick form .btn{grid-column:auto}
+}
+
+/* ---------- reports ---------- */
+.rep-actions{display:flex;gap:var(--f2);flex-wrap:wrap}
+.rep-controls{display:flex;align-items:flex-start;gap:var(--f3);flex-wrap:wrap;margin-bottom:var(--f3);position:relative;z-index:6}
+.rep-controls .field{min-width:220px}
+.rep-range{display:flex;gap:var(--f2);flex-wrap:wrap;position:relative}
+.rep-range .field{position:relative;min-width:200px}
+.rep-controls .err{flex-basis:100%;margin:0}
+.rep-when{margin:0 0 var(--f2);font:700 15px var(--head)}
+.rep-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--f3);margin-bottom:var(--f3)}
+.rep-grid .stat .amt-num{font:700 28px/1.1 var(--head);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.rep-check{margin-left:8px;vertical-align:1px}
+.rep-types{margin-bottom:0}
+.rep-pager{display:flex;align-items:center;justify-content:center;gap:var(--f2);padding:var(--f2) 0 var(--f1);font-size:13px}
+.table.rep-tx .c-ft{color:var(--ink-3);white-space:nowrap}
+.dp-time-only{justify-content:flex-end}
+.print-only{display:none}
+@media (max-width:960px){.rep-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:720px){
+  .rep-grid{grid-template-columns:1fr;gap:var(--f2)}
+  .rep-controls .field,.rep-range .field{min-width:0;width:100%}
+  .rep-range{width:100%}
+  .rep-actions{width:100%}.rep-actions .btn{flex:1 1 0}
+  .table.rep-tx tr{grid-template-columns:1fr auto;grid-template-areas:"type amt" "inv inv" "ft ft" "date link"}
+  .table.rep-tx .c-type{grid-area:type}.table.rep-tx .c-amt{grid-area:amt;text-align:right}.table.rep-tx .c-inv{grid-area:inv;color:var(--ink-2)}
+  .table.rep-tx .c-ft{grid-area:ft;white-space:normal;overflow-wrap:anywhere}.table.rep-tx .c-date{grid-area:date;color:var(--ink-3)}.table.rep-tx .c-link{grid-area:link;justify-self:end}
+  .table.rep-bt tr{grid-template-columns:1fr auto auto}
+}
+/* PDF: the browser's print dialog (Save as PDF). Only the report itself prints. */
+@media print{
+  @page{size:A4;margin:14mm}
+  body{background:#fff!important}
+  .bg-grid,.bg-shapes,.topbar,.skip,#layer,#confetti,.no-print,.rep-detail,.rep-when,.toast,.toasts{display:none!important}
+  .print-only{display:block}
+  .page{padding:0!important;max-width:none!important}
+  .rep-print-head h1{font:700 22px var(--head);margin:0 0 4px}
+  .rep-print-head p{margin:0 0 2px;font-size:11px;overflow-wrap:anywhere}
+  .rep-print-head{margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+  .rep-grid{grid-template-columns:repeat(3,1fr)!important;gap:8px!important;margin-bottom:10px}
+  .rep-grid .stat{padding:8px 10px!important;box-shadow:none!important;transform:none!important;break-inside:avoid}
+  .rep-grid .stat .label{margin-bottom:4px!important;font-size:10px}
+  .rep-grid .stat .amt-num{font-size:17px}
+  .rep-grid .stat .sub{margin-top:3px!important;font-size:9px}
+  .rise{opacity:1!important;transform:none!important;animation:none!important}
+  .card{box-shadow:none!important}
+  .rep-types{break-inside:avoid}.rep-types .table{font-size:10px}.rep-types .table td,.rep-types .table th{padding:4px 8px}
 }

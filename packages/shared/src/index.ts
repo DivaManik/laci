@@ -5,3 +5,4 @@ export * from "./reasons.js";
 export * from "./types.js";
 export * from "./deploy.js";
 export * from "./names.js";
+export * from "./slug.js";

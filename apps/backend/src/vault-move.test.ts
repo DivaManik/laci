@@ -270,16 +270,17 @@ describe("T-MOVE-05..09 migrate (first wasm): exit -> empty -> release -> create
 });
 
 describe("T-MOVE-12 indexer: money coming back from a vault the treasury has left is not a customer payment", () => {
-  it("VaultChanged is stored as an action; transfers from the old vault (same batch or later) are skipped, other senders still unmatched", () => {
+  it("VaultChanged is stored as an action; transfers from the old vault (same batch or later) are skipped, other senders count when they pay an invoice", () => {
     const db = openDb(":memory:");
     const m = repo.upsertMerchant(db, { name: "Kopi", owner_pk: Keypair.random().publicKey(), treasury_id: OLD_T, weekly_outflow: "500", preset: "balanced", start_ledger: 1, now: T0 });
     const cfg = { usdc: USDC, treasury: OLD_T, vault: NEW_VAULT, merchantId: m.id };
     const vc = treasuryEvent({ ledger: 31, kind: "vault", topic1: 3n, contract: OLD_T, data: [["new_vault", nativeToScVal(new Address(NEW_VAULT), { type: "address" })], ["old_vault", nativeToScVal(new Address(OLD_VAULT), { type: "address" })]] });
     const back = transferEvent({ ledger: 30, from: OLD_VAULT, to: OLD_T, amount: 400n * U });
+    repo.createInvoice(db, { merchant: m, amount_due: 5n * U, now: T0, startId: 1001 });
     ingestEvents(db, [back, vc], cfg, T0); // same batch, the transfer comes first
     expect((db.prepare("SELECT COUNT(*) c FROM payments").get() as any).c).toBe(0);
     expect((db.prepare("SELECT kind, reason FROM treasury_actions").get() as any).kind).toBe("vault");
-    ingestEvents(db, [transferEvent({ ledger: 40, from: OLD_VAULT, to: OLD_T, amount: 1n * U, n: 2 }), transferEvent({ ledger: 41, to: OLD_T, amount: 5n * U })], cfg, T0); // a later batch
+    ingestEvents(db, [transferEvent({ ledger: 40, from: OLD_VAULT, to: OLD_T, amount: 1n * U, muxed: 1001n, n: 2 }), transferEvent({ ledger: 41, to: OLD_T, amount: 5n * U, muxed: 1001n })], cfg, T0); // a later batch
     expect((db.prepare("SELECT from_addr FROM payments").all() as any[]).length).toBe(1);
   });
 });

@@ -47,3 +47,11 @@ CREATE INDEX IF NOT EXISTS snapshots_merchant_ts ON vault_snapshots(merchant_id,
 -- Testnet sponsor ledger (v2): every XLM the sponsor account gave to a new wallet. Used for the daily funding cap (SPONSOR_DAILY_LIMIT_XLM).
 CREATE TABLE IF NOT EXISTS sponsor_grants(id INTEGER PRIMARY KEY, owner_pk TEXT NOT NULL, stroops TEXT NOT NULL, ts INTEGER NOT NULL, tx_hash TEXT);
 CREATE INDEX IF NOT EXISTS sponsor_grants_ts ON sponsor_grants(ts);
+-- Vault migration of a shop whose treasury cannot change its vault (first wasm): exit the old vault, empty the old treasury into the owner's wallet,
+-- release the shop name, deploy a new treasury on the new vault, move the money in. One OPEN row per shop; `step` is where it will resume (v4).
+CREATE TABLE IF NOT EXISTS vault_migrations(id INTEGER PRIMARY KEY, merchant_id INTEGER NOT NULL REFERENCES merchants(id), owner_pk TEXT NOT NULL,
+  old_treasury TEXT NOT NULL, new_treasury TEXT, name TEXT NOT NULL, preset TEXT NOT NULL, weekly_outflow TEXT NOT NULL, target_vault TEXT NOT NULL,
+  step TEXT NOT NULL CHECK(step IN ('exit','empty','release','create','fund','done')), amount TEXT, generation INTEGER NOT NULL,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, error TEXT, txs_json TEXT NOT NULL DEFAULT '{}',
+  kind TEXT NOT NULL DEFAULT 'migrate' CHECK(kind IN ('migrate','set_vault')), pending TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS vault_migrations_open ON vault_migrations(merchant_id) WHERE step <> 'done';

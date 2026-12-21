@@ -8,15 +8,26 @@ import { sweepReasonFromEvent } from "./reasons-from-event.js";
 export interface IngestCfg { usdc: string; treasury: string; vault?: string; merchantId?: number }
 export interface IngestResult { payments: number; actions: number; touched: number[] }
 
+/** Vaults this treasury used before a set_vault (VaultChanged events already stored + the ones in this batch): their money moving back in is internal, never a payment. */
+function earlierVaults(db: Db, merchantId: number, events: RawEvent[], treasury: string): Set<string> {
+  const s = new Set<string>();
+  for (const r of db.prepare("SELECT data_json FROM treasury_actions WHERE merchant_id=? AND kind='vault'").all(merchantId) as { data_json: string }[]) {
+    try { const v = JSON.parse(r.data_json).old_vault; if (typeof v === "string") s.add(v); } catch { /* ignore */ }
+  }
+  for (const e of events) { const a = parseTreasuryEvent(e, treasury); if (a?.kind === "vault" && typeof a.data.old_vault === "string") s.add(a.data.old_vault); }
+  return s;
+}
+
 export function ingestEvents(db: Db, events: RawEvent[], cfg: IngestCfg, now: number, cursor?: { name: string; ledger: number; token: string | null }): IngestResult {
   const res: IngestResult = { payments: 0, actions: 0, touched: [] };
   const merchantId = cfg.merchantId ?? getMerchantByTreasury(db, cfg.treasury)?.id;
   if (merchantId === undefined) throw new Error(`ingest: no merchant registered for treasury ${cfg.treasury}`);
+  const older = earlierVaults(db, merchantId, events, cfg.treasury);
   db.transaction(() => {
     const touched = new Set<number>();
     for (const e of events) {
       const t = parseTransferEvent(e, cfg);
-      if (t && cfg.vault && t.from === cfg.vault) continue; // internal vault->treasury flow, not a customer payment
+      if (t && (t.from === cfg.vault || older.has(t.from))) continue; // internal vault->treasury flow, not a customer payment
       if (t) {
         const inv = t.muxed_id !== null && t.muxed_id <= BigInt(Number.MAX_SAFE_INTEGER) ? getInvoice(db, Number(t.muxed_id)) : undefined;
         const r = db.prepare(`INSERT OR IGNORE INTO payments(event_id,merchant_id,ledger,tx_hash,from_addr,to_contract,muxed_id,amount,ts,invoice_id,match_status)

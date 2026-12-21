@@ -22,7 +22,16 @@ export interface PayView { id: number; merchant_name: string; w_address: string;
 export interface Invoice { id: number; w_address: string; amount_due: string; amount_due_usdc: string; paid_total: string; paid_total_usdc: string; status: string; description: string | null; created_at: number; due_at: number; paid_at: number | null }
 export interface PaymentRow { event_id: string; tx_hash: string; from_addr: string; amount: string; ts: number; match_status: string; muxed_id: string | null; ledger?: number }
 export interface Shop { id: number; name: string; name_source: "chain" | "off-chain"; treasury_id: string }
-export interface Me { address: string | null; merchant: Shop | null }
+export interface Me { address: string | null; merchant: Shop | null; move?: { id: number; step: string; kind: string } | null }
+/** GET /treasury/vault-change (spec 8.8.3). */
+export interface VaultMoveInfo {
+  mode: "none" | "set_vault" | "migrate"; needed: boolean; can_move?: boolean; current_vault?: string | null; target_vault?: string;
+  steps: { id: string; state: "done" | "current" | "todo" }[];
+  migration?: { id: number; step: string; error: string | null; new_treasury: string | null; amount: string | null } | null;
+}
+export type VaultMoveStep =
+  | { status: "needs_signature"; mode: string; step: string; xdr: string; amount?: string; steps: VaultMoveInfo["steps"] }
+  | { status: "done"; mode: string; steps: VaultMoveInfo["steps"]; new_treasury: string | null };
 export interface Params { target_op: string; refill_below: string; sweep_above: string; min_action: string; max_in_vault: string }
 export interface TreasuryView {
   treasury_id: string; preset: string; weekly_outflow: string; preview: [string, string?];
@@ -77,6 +86,8 @@ export const api = {
   withdrawXdr: (to: string, amount: string) => req<{ xdr: string }>("/treasury/withdraw", { method: "POST", body: { to, amount } }),
   /** Public. true = the name is free (checked against our shops and the on-chain registry). */
   nameAvailable: async (name: string) => (await req<{ available: boolean }>(`/names/check?name=${encodeURIComponent(name)}`)).available,
+  vaultInfo: () => req<VaultMoveInfo>("/treasury/vault-change"),
+  vaultChange: () => req<VaultMoveStep>("/treasury/vault-change", { method: "POST", body: {} }),
   vaultWithdrawXdr: () => req<{ xdr: string; vault_value: string | null }>("/treasury/vault-withdraw", { method: "POST", body: {} }),
   nameXdr: (name: string) => req<{ xdr: string; name: string }>("/treasury/name", { method: "POST", body: { name } }),
   /** Create the caller's treasury (testnet sponsor). Repeat until status is "done"; "needs_signature" returns the USDC trustline XDR for the wallet to sign. */

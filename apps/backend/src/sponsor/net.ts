@@ -1,6 +1,6 @@
 // Network side of the testnet sponsor (spec 8.6.3). The creator (create.ts) only talks to this interface, so its rules are testable with a fake.
 // The sponsor key signs ONLY: the funding payment (CreateAccount) and the treasury deploy. Anything that needs the user (the USDC trustline) is returned unsigned.
-import { Address, BASE_FEE, Asset, Horizon, Keypair, Operation, Transaction, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal, BASE_FEE, Asset, Horizon, Keypair, Operation, Transaction, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 import { predictContractId, treasuryConstructorArgs, treasurySalt, type Params } from "@laci/shared";
 import type { Chain } from "../chain.js";
 
@@ -20,11 +20,13 @@ export interface CreateNet {
   trustlineXdr(address: string, usdc: UsdcAsset): Promise<string>;
   submitClassic(signedXdr: string): Promise<{ hash: string }>;
   /** The contract id the deploy for this owner will have. */
-  predictId(owner: string): string;
+  predictId(owner: string, generation?: number): string;
   /** null = nothing deployed at that id. */
   treasuryAt(contractId: string): Promise<OnChainTreasury | null>;
-  deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string }): Promise<DeployResult>;
+  deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string; generation?: number }): Promise<DeployResult>;
   latestLedger(): Promise<number>;
+  /** Registry admin call (the sponsor is the admin): free a shop name whose treasury is empty and retired. */
+  release?(name: string): Promise<{ hash: string }>;
 }
 
 /** "9999.9999900" -> stroops (BigInt, never a float). */
@@ -33,7 +35,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class StellarCreateNet implements CreateNet {
   private horizon: Horizon.Server; private rpcServer: rpc.Server; private kp: Keypair; private wasm: Buffer;
-  constructor(private o: { sponsorSecret: string; passphrase: string; horizonUrl: string; rpcUrl: string; wasmHash: string; usdcSac: string; chain: Chain }) {
+  constructor(private o: { sponsorSecret: string; passphrase: string; horizonUrl: string; rpcUrl: string; wasmHash: string; usdcSac: string; chain: Chain; registryId?: string }) {
     this.horizon = new Horizon.Server(o.horizonUrl); this.rpcServer = new rpc.Server(o.rpcUrl);
     this.kp = Keypair.fromSecret(o.sponsorSecret); this.wasm = Buffer.from(o.wasmHash, "hex");
   }
@@ -78,7 +80,7 @@ export class StellarCreateNet implements CreateNet {
     return { hash: r.hash };
   }
 
-  predictId(owner: string) { return predictContractId(this.sponsorAddress, treasurySalt(owner), this.o.passphrase); }
+  predictId(owner: string, generation = 0) { return predictContractId(this.sponsorAddress, treasurySalt(owner, generation), this.o.passphrase); }
 
   async treasuryAt(contractId: string): Promise<OnChainTreasury | null> {
     const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(contractId).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent }));
@@ -88,9 +90,9 @@ export class StellarCreateNet implements CreateNet {
     return { owner: String(owner), name: String(name), ledger: r.entries[0].lastModifiedLedgerSeq ?? r.latestLedger };
   }
 
-  async deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string }): Promise<DeployResult> {
+  async deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string; generation?: number }): Promise<DeployResult> {
     const src = await this.rpcServer.getAccount(this.sponsorAddress);
-    const op = Operation.createCustomContract({ address: new Address(this.sponsorAddress), wasmHash: this.wasm, salt: treasurySalt(a.owner), constructorArgs: treasuryConstructorArgs(a) });
+    const op = Operation.createCustomContract({ address: new Address(this.sponsorAddress), wasmHash: this.wasm, salt: treasurySalt(a.owner, a.generation ?? 0), constructorArgs: treasuryConstructorArgs(a) });
     const built = new TransactionBuilder(src, { fee: "1000000", networkPassphrase: this.o.passphrase }).addOperation(op).setTimeout(120).build();
     const prepared = await this.rpcServer.prepareTransaction(built); // simulation fails here (HostError) when the wasm hash is not on the network
     prepared.sign(this.kp);
@@ -99,7 +101,7 @@ export class StellarCreateNet implements CreateNet {
     for (let i = 0; i < 40; i++) {
       const r = await this.rpcServer.getTransaction(sent.hash);
       if (r.status === "SUCCESS") {
-        const predicted = this.predictId(a.owner);
+        const predicted = this.predictId(a.owner, a.generation ?? 0);
         const got = r.returnValue ? Address.fromScVal(r.returnValue).toString() : predicted;
         if (got !== predicted) throw new Error(`deployed contract ${got} differs from predicted ${predicted}`);
         return { contractId: got, hash: sent.hash, ledger: r.ledger };
@@ -108,6 +110,12 @@ export class StellarCreateNet implements CreateNet {
       await sleep(1500);
     }
     throw new Error(`deploy not confirmed in 60 s ${sent.hash}`);
+  }
+
+  async release(name: string) {
+    if (!this.o.registryId) throw new Error("registry id not configured");
+    const r = await this.o.chain.invokeSigned(this.kp, this.o.registryId, "release", [nativeToScVal(name, { type: "string" })]);
+    return { hash: r.hash };
   }
 
   async latestLedger() { return (await this.rpcServer.getLatestLedger()).sequence; }

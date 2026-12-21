@@ -884,5 +884,9 @@ body[data-route="login"] .mainnav, body[data-route="login"] #wallet, body[data-r
 @media (prefers-reduced-motion: reduce) { .cf-pop-box { transition: none; } }
 .nums .n span { overflow-wrap: anywhere; }
 .yield-tiles.two { grid-template-columns: repeat(2, 1fr); margin-top: -4px; }
+.move-steps { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 var(--f2); }
+.move-steps li { padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px; font-size: 12px; font-weight: 600; background: #fff; }
+.move-steps li[data-state="done"] { background: var(--teal-tint); color: var(--teal-ink); }
+.move-steps li[data-state="current"] { background: var(--ink); color: #fff; }
 .xlink { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .xlink:hover, .xlink:focus-visible { background: var(--teal); }

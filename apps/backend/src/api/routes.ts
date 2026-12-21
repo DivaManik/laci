@@ -14,6 +14,7 @@ import { StateRefresher } from "../indexer/state.js";
 import { apyEstimate, earnedSeries, flowsOf, putIn } from "../yield.js";
 import type { PrivyAuth } from "./privy.js";
 import { CreateError, type TreasuryCreator } from "../sponsor/create.js";
+import { MoveError, type VaultMover } from "../vault-move.js";
 import { NameCheckError, NameChecker, chainRegistryHolder } from "../names.js";
 import { YieldPoolReader } from "../vault-read.js";
 import { makeVaultResolver } from "../vaults.js";
@@ -32,6 +33,8 @@ export interface Deps {
   privy?: PrivyAuth;
   /** Testnet sponsor + deploy (spec 8.6.3). Absent = POST /treasury/create answers 503. */
   creator?: TreasuryCreator;
+  /** Move a shop to another vault (set_vault, or migration for the first wasm). Unset = the routes answer 503. */
+  mover?: VaultMover;
   /** Store-name availability (spec 8.7). Defaults to DB + the on-chain registry named by cfg.REGISTRY_ID. */
   names?: NameChecker;
 }
@@ -76,7 +79,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
   /** Legacy key (scripts/tests) acts as the default shop. Wallet sessions act as the shop whose owner_pk is the wallet. */
   const defaultShop = () => repo.getMerchantByTreasury(d.db, d.cfg.TREASURY_ID) ?? repo.getMerchant(d.db) ?? null;
   const shopView = (m: repo.Merchant | null | undefined) => (m ? { id: m.id, name: m.name, name_source: m.name_source, treasury_id: m.treasury_id } : null);
-  const meView = (address: string) => ({ address, merchant: shopView(repo.getActiveMerchantByOwner(d.db, address)) });
+  const meView = (address: string) => { const mv = repo.getOpenMigrationByOwner(d.db, address); return { address, merchant: shopView(repo.getActiveMerchantByOwner(d.db, address)), move: mv ? { id: mv.id, step: mv.step, kind: mv.kind } : undefined }; };
   const names = d.names ?? new NameChecker({ db: d.db, holder: d.cfg.REGISTRY_ID ? chainRegistryHolder(d.chain, d.cfg.REGISTRY_ID) : null });
   const state = d.state ?? new StateRefresher(d.db, d.chain, d.now);
   /** Cache first; older than TREASURY_CACHE_MAX_AGE_SEC (or missing) -> read the chain. If the chain is unreachable a stale cache is returned, flagged. */
@@ -344,6 +347,26 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       try { const r = await state.refresh(m); vault = { shares: BigInt(r.vault_shares), value: BigInt(r.vault_value) }; } catch { /* chain unreachable: the simulation below decides */ }
       if (vault && vault.shares <= 0n) return reply.code(409).send({ error: "vault_empty", detail: "There is nothing in the vault to withdraw." });
       return { xdr: await d.chain.buildUnsigned(m.owner_pk, m.treasury_id, "vault_withdraw_all", []), vault_value: vault?.value.toString() ?? null };
+    });
+
+    /**
+     * Move the shop to the vault new shops use (spec 8.8.3). GET = what is needed (mode none | set_vault | migrate) and where an open move stands.
+     * POST = do the next step: every owner step comes back as an UNSIGNED xdr (the wallet signs, POST /tx/submit sends, then POST again); done = finished.
+     * Wallet sessions only, and not tied to an active shop: halfway through a migration the old shop is already retired and the new one not yet there.
+     */
+    priv.get("/treasury/vault-change", async (req) => {
+      const a = req.auth!;
+      if (a.legacy || !d.mover) return { mode: "none", needed: false, can_move: false };
+      return (await d.mover.info(a.address!)) ?? { mode: "none", needed: false, can_move: false };
+    });
+    priv.post("/treasury/vault-change", async (req, reply) => {
+      const a = req.auth!;
+      if (a.legacy) return reply.code(403).send({ error: "wallet_required" });
+      if (!d.mover) return reply.code(503).send({ error: "move_disabled" });
+      try { return await d.mover.advance(a.address!); } catch (e) {
+        if (e instanceof MoveError) return reply.code(e.status).send({ error: e.code, detail: e.detail });
+        throw e;
+      }
     });
 
     priv.post("/treasury/name", S, async (req, reply) => {

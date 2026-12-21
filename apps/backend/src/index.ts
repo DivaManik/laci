@@ -12,6 +12,7 @@ import { RpcChain } from "./chain.js";
 import { createPrivyAuth } from "./api/privy.js";
 import { StellarCreateNet } from "./sponsor/net.js";
 import { TreasuryCreator } from "./sponsor/create.js";
+import { VaultMover, sponsorRelease } from "./vault-move.js";
 import { buildApp } from "./api/routes.js";
 import { NameChecker, chainRegistryHolder } from "./names.js";
 import { KeeperSet, horizonXlmBalance } from "./keeper/set.js";
@@ -41,9 +42,10 @@ const demoPay = demoKp ? async (inv: { w_address: string; amount: bigint }) => {
 // Privy login + testnet sponsor: each is off (503) unless its secrets are in the env. The app secret / sponsor key stay in this process.
 const privy = cfg.PRIVY_APP_ID && cfg.PRIVY_APP_SECRET ? createPrivyAuth({ appId: cfg.PRIVY_APP_ID, appSecret: cfg.PRIVY_APP_SECRET }) : undefined;
 if (cfg.SPONSOR_SECRET && !cfg.REGISTRY_ID) console.warn("[create] SPONSOR_SECRET is set but REGISTRY_ID is not: creating treasuries is OFF (the treasury wasm needs the name registry)");
-const net = cfg.SPONSOR_SECRET && cfg.REGISTRY_ID ? new StellarCreateNet({ sponsorSecret: cfg.SPONSOR_SECRET, passphrase: cfg.NETWORK_PASSPHRASE, horizonUrl: cfg.HORIZON_URL, rpcUrl: cfg.RPC_URL, wasmHash: cfg.TREASURY_WASM_HASH, usdcSac: cfg.USDC_SAC, chain }) : null;
+const net = cfg.SPONSOR_SECRET && cfg.REGISTRY_ID ? new StellarCreateNet({ sponsorSecret: cfg.SPONSOR_SECRET, passphrase: cfg.NETWORK_PASSPHRASE, horizonUrl: cfg.HORIZON_URL, rpcUrl: cfg.RPC_URL, wasmHash: cfg.TREASURY_WASM_HASH, usdcSac: cfg.USDC_SAC, chain, registryId: cfg.REGISTRY_ID }) : null;
 const names = new NameChecker({ db, holder: cfg.REGISTRY_ID ? chainRegistryHolder(chain, cfg.REGISTRY_ID) : null }); // no REGISTRY_ID: DB-only check
 const creator = new TreasuryCreator({ db, cfg, net, now, names, onRegistered: async (m) => { await state.refresh(m); } }); // the IndexerSet picks the new shop up on its next tick
-const app = await buildApp({ db, cfg, chain, now, demoPay, state, privy, creator, names, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0, shops: 0, failing: 0, low_xlm: false }) });
+const mover = new VaultMover({ db, cfg, chain, now, creator, releaseName: net ? sponsorRelease(net, cfg) : null, refresh: (m) => state.refresh(m) });
+const app = await buildApp({ db, cfg, chain, now, demoPay, state, privy, creator, mover, names, indexerStatus: () => indexer.status, keeperStatus: () => (keeper ? keeper.status : { state: "disabled" as const, failures: 0, shops: 0, failing: 0, low_xlm: false }) });
 await app.listen({ port: cfg.PORT, host: "0.0.0.0" });
 console.log(`laci backend on :${cfg.PORT} treasury=${cfg.TREASURY_ID} startLedger=${cfg.INDEXER_START_LEDGER}`);

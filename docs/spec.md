@@ -144,7 +144,7 @@ Kalau signature berbeda: **ikuti hasil `contract info interface`**, perbarui dok
 2. **Strategi = angka, bukan kode.** 5 angka tervalidasi; preset hanya mengisi angka.
 3. **Aksi permissionless, uang hanya ke tempat aman.** `sweep`/`refill` bisa dipanggil siapa saja, tapi hanya bisa memindahkan dana antara treasury ↔ vault yang sudah dikonfigurasi. Tidak bisa ke alamat lain.
 4. **Hanya owner yang bisa mengeluarkan uang** (withdraw/refund/ubah parameter/pause).
-5. **Kontrak tidak bisa di-upgrade** (tidak ada fungsi upgrade) → mudah diaudit juri.
+5. **Kontrak lama (wasm pertama) tidak bisa di-upgrade dan tidak punya setter vault.** Wasm baru (2026-12-21, permintaan pemilik) punya `set_vault` dan `upgrade`, keduanya hanya owner (lihat 7.4, 7.13). Treasury yang sudah dideploy dengan wasm lama tetap tanpa fungsi itu selamanya.
 6. **Keeper deterministik**, tanpa LLM. Alasan = string template berisi angka.
 7. **Kejujuran:** apa pun yang mock diberi label di UI & README.
 
@@ -297,8 +297,10 @@ pub struct Balances { pub op: i128, pub vault_shares: i128, pub vault_value: i12
 | `withdraw(to, amount, reference: u64)` | owner | jika `op < amount`, tarik kekurangan dari vault dulu; lalu `usdc.transfer(self, to, amount)`. Emit `withdraw`. `Error::Insufficient` bila total kurang. **Tidak** diblok pause (owner harus selalu bisa ambil uang). |
 | `refund(to, amount, invoice_id: u64)` | owner | sama seperti withdraw, event `refund` dengan `invoice_id`. |
 | `vault_withdraw_all()` | owner | tarik semua share ke treasury (tombol darurat). |
+| `set_vault(new_vault)` | owner (wasm baru saja) | lihat 7.13. Emit `vault`. |
+| `upgrade(new_wasm_hash)` | owner (wasm baru saja) | lihat 7.13. Emit `upgraded`. |
 
-**Tidak ada** fungsi upgrade, tidak ada fungsi ganti owner/vault/usdc di MVP.
+Wasm pertama: **tidak ada** fungsi upgrade, tidak ada fungsi ganti owner/vault/usdc. Wasm baru menambah dua fungsi owner-only: `set_vault(new_vault)` dan `upgrade(new_wasm_hash)` (7.13). Tidak ada penggantian owner/usdc.
 
 ### 7.5 Logika `preview` (deterministik)
 ```
@@ -350,9 +352,11 @@ Setelah tarik, cek ulang `op` (log selisih pembulatan di event).
 | `("params",)` | `{params: Params}` |
 | `("paused",)` | `{paused: bool}` |
 | `("name", nonce)` | `{name: String}` (dari `set_name`; memakai penghitung `Nonce` yang sama) |
+| `("vault", nonce)` | `{old_vault, new_vault}` (dari `set_vault`, wasm baru) |
+| `("upgraded", nonce)` | `{wasm_hash}` (dari `upgrade`, wasm baru) |
 
 ### 7.9 Error enum
-`NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0), InvalidName=9 (nama di luar 2..=64 byte), NameTaken=10 (nama sudah dipakai toko lain di registry)`.
+`NotOwner=1, InvalidParams=2, Paused=3, NothingToDo=4, Insufficient=5, VaultError=6, Overflow=7, BadAmount=8 (amount <= 0), InvalidName=9 (nama di luar 2..=64 byte), NameTaken=10 (nama sudah dipakai toko lain di registry); wasm baru: `VaultNotEmpty=11 (set_vault ditolak: vault lama masih memegang share treasury ini)`, `VaultMismatch=12 (vault baru bukan vault satu-aset USDC treasury ini)`.
 
 ### 7.10 Preset (di `packages/shared`, BUKAN di kontrak)
 W = perkiraan pengeluaran mingguan yang diisi merchant.
@@ -517,6 +521,17 @@ setiap KEEPER_INTERVAL_MS:
 - None: `"Saldo {op} USDC dalam rentang aman ({refill_below}–{sweep_above}). Tidak ada aksi."`
 - Refill terbatas: `"... vault hanya {v} USDC, ditarik semua."`
 
+### 8.8 Banyak vault, invest dana menganggur, pindah vault
+**8.8.1 Satu vault per toko.** `merchants.vault_id` (migrasi v3). Kebenaran = `treasury.config().vault` di chain; kolom ini cache yang diisi oleh `StateRefresher` (menimpa bila beda) dan `makeVaultResolver` (DB, lalu `treasury_state`, lalu baca chain; tidak pernah menebak dari env). `DEFINDEX_VAULT` hanya vault untuk toko BARU (dipakai `POST /treasury/create`). Indexer memfilter "transfer dari vault = aliran internal" memakai vault toko itu sendiri (tiap tick); vault tidak diketahui → tidak ada yang di-ingest (error di /health) sampai diketahui.
+**8.8.2 Keeper meng-invest dana menganggur** (`keeper/invest.ts`, tanpa LLM). Sesudah langkah sweep/refill tiap toko: bila keeper = `get_rebalance_manager` vault toko itu dan `fetch_total_managed_funds.idle_amount` ≥ `VAULT_INVEST_MIN_IDLE`, kirim `rebalance(keeper, [Invest(strategi, idle)])` (strategi = yang pertama tidak di-pause). Bukan rebalance manager → lewati diam-diam (satu baris log per vault). Cek paling cepat tiap `VAULT_INVEST_EVERY_SEC` (langsung sesudah sweep), backoff 30 dtk·2^n per toko (maks 10 menit), baris `keeper_runs` (decision `invest`/`error`), tidak pernah memblokir toko lain. `GET /yield/pool` (baca saja, cache singkat): split idle/in-Blend toko (nilai toko × idle/total vault) dan angka pool Blend (utilisasi, bunga lender) dari `get_reserve`/`get_config`; angka pool BUKAN klaim APY toko (APY toko = harga share, `yield.ts`).
+**8.8.3 Pindah vault** (`vault-move.ts`, tes T-MOVE-01..14, bukti testnet `scripts/e2e-vault-move.ts`). Tujuan = `DEFINDEX_VAULT`. `GET /treasury/vault-change` → `{mode: none|set_vault|migrate, needed, current_vault, target_vault, steps, migration}`; `POST /treasury/vault-change` = satu panggilan idempoten yang mengerjakan semua langkah milik backend dan berhenti di langkah yang harus ditandatangani owner (`status:"needs_signature"`, `xdr` TAK BERTANDA, sumber = wallet sesi; dompet menandatangani, `POST /tx/submit` mengirim, lalu POST lagi) atau `status:"done"`. Hanya sesi wallet (bukan API key), tidak terikat toko aktif (di tengah migrasi toko lama sudah pensiun dan yang baru belum ada), rate limit 30/menit. Sementara pindah vault berlangsung (baris `vault_migrations` terbuka, maks 30 menit sejak langkah terakhir) keeper TIDAK menyentuh toko itu, kalau tidak sweep akan memasukkan uangnya lagi ke vault lama. (a) Wasm baru: `POST /treasury/vault-change` membangun XDR TAK BERTANDA langkah berikutnya (`vault_withdraw_all` bila ada share, lalu `set_vault(DEFINDEX_VAULT)`); langkah dibaca dari chain sehingga bisa dilanjutkan. Dukungan `set_vault` dideteksi dengan simulasi (tanpa mengubah state). (b) Wasm lama (tanpa `set_vault`): migrasi ke treasury BARU dengan nama, preset, weekly_outflow yang sama. Mesin status `vault_migrations` (satu baris terbuka per toko; `step` = tempat melanjutkan; tiap langkah melihat chain dulu sehingga gagal di mana pun cukup diulang, tombol UI jadi "Continue"):
+1. `exit`: bila ada share di vault lama, owner menandatangani `vault_withdraw_all`.
+2. `empty`: owner menandatangani `withdraw(to=wallet owner, amount=seluruh op, reference=id migrasi)`; `pending` = jumlah yang diminta, ditambahkan ke `amount` begitu op terlihat 0 (dihitung sekali walau diminta dua kali). Uang singgah di wallet owner, backend tidak pernah memegangnya.
+3. `release`: HANYA bila treasury lama kosong (op=0, share=0) dan registry `owner_of(nama)` = treasury lama, sponsor (admin registry) memanggil `registry.release(nama)`. Ada uang lagi (sweep keeper / pembayaran terlambat) → mundur ke `exit`/`empty`. Nama dipegang treasury lain → berhenti (`name_holder_mismatch`), tidak ada release.
+4. `create`: toko lama pensiun (`retired_at`, riwayat tetap), invoice terbukanya kedaluwarsa (`due_at`=sekarang; baris tidak dihapus), lalu `TreasuryCreator.run` men-deploy treasury baru (wasm sekarang, vault = `DEFINDEX_VAULT`) dengan salt `treasurySalt(owner, generation)` (`generation` = 1 + jumlah migrasi wallet itu; generasi 0 = salt lama, tidak berubah). 1 wallet = 1 toko aktif, rate limit dan batas harian sponsor tetap berlaku (wallet sudah ada, jadi tidak memakai jatah XLM harian).
+5. `fund`: owner menandatangani transfer USDC wallet → treasury baru sebesar `amount`; selesai bila total treasury baru ≥ amount − 100 stroop; keeper lalu sweep dan invest. Saldo wallet kurang → `wallet_balance_low`, tidak setengah jalan.
+Selama migrasi terbuka `/treasury/create` ditolak (`move_in_progress`) dan `/auth/me` memuat `move`. Batasan: pembayaran ke W-address toko lama sesudah migrasi tidak dilacak (toko pensiun tidak di-index; uang tetap di treasury lama, owner bisa menariknya dengan kontrak lama); transfer pendanaan owner ke treasury baru tercatat sebagai pembayaran "unmatched" (jujur, tanpa label khusus); indexer mengabaikan transfer dari vault LAMA setelah event `vault` (`VaultChanged`). Backend tidak pernah memegang kunci owner.
+
 ### 8.6 API (Fastify)
 | Method & path | Auth | Fungsi |
 |---|---|---|
@@ -647,6 +662,11 @@ Web: Register dan dialog ganti nama di Settings memanggil `/names/check` (deboun
 | T-API-02 | refund XDR | XDR decode → kontrak & fungsi & argumen benar |
 
 ---
+
+### 7.13 `set_vault` dan `upgrade` (wasm baru, permintaan pemilik 2026-12-21)
+Hanya treasury yang dideploy dari wasm baru punya dua fungsi ini. Treasury lama (wasm `180c51ac…` dan sebelumnya) tidak punya dan tidak bisa ditambah (tidak ada fungsi upgrade di sana): pindah vault untuk mereka lewat migrasi ke treasury baru (8.8.3).
+- `set_vault(new_vault)`, owner (`require_auth`). Urutan cek: `new_vault == vault` → `NothingToDo`; `vault.balance(self) > 0` → `VaultNotEmpty` (dana tidak boleh tersangkut di vault lama: owner menjalankan `vault_withdraw_all` dulu); `new_vault.get_assets()` harus tepat satu aset dan itu USDC treasury → kalau tidak `VaultMismatch`. Lalu simpan `Key::Vault`, emit `("vault", nonce){old_vault,new_vault}`, perpanjang TTL. Params, nama, registry, owner tidak berubah. Tidak diblok pause.
+- `upgrade(new_wasm_hash)`, owner. Emit `("upgraded", nonce){wasm_hash}` lalu `update_current_contract_wasm`. Risiko (sengaja): owner punya kuasa penuh atas kode treasury-nya sendiri, dan wasm yang dipilih bisa berbuat apa saja; storage dan alamat tetap, kode baru berlaku mulai pemanggilan berikutnya. Hash harus sudah di-upload dan TTL kodenya dijaga.
 
 ## 9. Frontend (`apps/web`)
 

@@ -62,6 +62,43 @@ export function setChainName(db: Db, merchantId: number, name: string) {
 /** Vault of a shop's treasury as read from the chain (config().vault). Overwrites: the chain is the truth. */
 export const setMerchantVault = (db: Db, merchantId: number, vault: string) => { db.prepare("UPDATE merchants SET vault_id=? WHERE id=?").run(vault, merchantId); };
 
+// ---------------- vault migration (schema v4, spec 8.8.3) ----------------
+export type MigrationStep = "exit" | "empty" | "release" | "create" | "fund" | "done";
+export interface MigrationRow {
+  /** kind: 'migrate' = new treasury (old wasm), 'set_vault' = same treasury, other vault. pending: USDC the owner was asked to withdraw and we have not seen leave yet. */
+  kind: "migrate" | "set_vault"; pending: string | null;
+  id: number; merchant_id: number; owner_pk: string; old_treasury: string; new_treasury: string | null; name: string; preset: string; weekly_outflow: string;
+  target_vault: string; step: MigrationStep; amount: string | null; generation: number; created_at: number; updated_at: number; error: string | null; txs_json: string;
+}
+export const getOpenMigration = (db: Db, merchantId: number) => db.prepare("SELECT * FROM vault_migrations WHERE merchant_id=? AND step<>'done'").get(merchantId) as MigrationRow | undefined;
+export const getOpenMigrationByOwner = (db: Db, owner: string) => db.prepare("SELECT * FROM vault_migrations WHERE owner_pk=? AND step<>'done' ORDER BY id DESC").get(owner) as MigrationRow | undefined;
+/** While a vault move is under way (owner signed an exit a moment ago) the keeper leaves the shop alone, or it would sweep the money straight back. Expires so an abandoned move never freezes a shop. */
+export const MOVE_HOLD_SEC = 1800;
+export const isMoveHeld = (db: Db, merchantId: number, now: number) => { const r = getOpenMigration(db, merchantId); return !!r && r.updated_at > now - MOVE_HOLD_SEC; };
+export const getMigration = (db: Db, id: number) => db.prepare("SELECT * FROM vault_migrations WHERE id=?").get(id) as MigrationRow | undefined;
+export const countMigrationsByOwner = (db: Db, owner: string) => (db.prepare("SELECT COUNT(*) c FROM vault_migrations WHERE owner_pk=?").get(owner) as { c: number }).c;
+export function insertMigration(db: Db, m: { merchant: Merchant; target_vault: string; generation: number; now: number; kind?: "migrate" | "set_vault" }): MigrationRow {
+  const r = db.prepare(`INSERT INTO vault_migrations(merchant_id,owner_pk,old_treasury,name,preset,weekly_outflow,target_vault,step,generation,created_at,updated_at,kind)
+    VALUES(?,?,?,?,?,?,?,'exit',?,?,?,?)`).run(m.merchant.id, m.merchant.owner_pk, m.merchant.treasury_id, m.merchant.name, m.merchant.preset, m.merchant.weekly_outflow, m.target_vault, m.generation, m.now, m.now, m.kind ?? "migrate");
+  return getMigration(db, Number(r.lastInsertRowid))!;
+}
+/** Patch a migration; `tx` adds one named tx hash to txs_json (e.g. exit / empty / release / deploy / fund). */
+export function updateMigration(db: Db, id: number, now: number, p: { step?: MigrationStep; amount?: string | null; pending?: string | null; new_treasury?: string | null; target_vault?: string; error?: string | null; tx?: [string, string] }) {
+  const cur = getMigration(db, id)!;
+  const txs = JSON.parse(cur.txs_json) as Record<string, string>; if (p.tx) txs[p.tx[0]] = p.tx[1];
+  db.prepare("UPDATE vault_migrations SET step=?, amount=?, pending=?, target_vault=?, new_treasury=?, error=?, txs_json=?, updated_at=? WHERE id=?")
+    .run(p.step ?? cur.step, p.amount === undefined ? cur.amount : p.amount, p.pending === undefined ? cur.pending : p.pending, p.target_vault ?? cur.target_vault, p.new_treasury === undefined ? cur.new_treasury : p.new_treasury, p.error === undefined ? cur.error : p.error, JSON.stringify(txs), now, id);
+  return getMigration(db, id)!;
+}
+/** The old shop leaves the active set (history, invoices and payments stay in the DB). */
+export const retireMerchant = (db: Db, id: number, now: number) => { db.prepare("UPDATE merchants SET retired_at=COALESCE(retired_at, ?) WHERE id=?").run(now, id); };
+/** Open invoices of a retired shop can no longer be paid into a treasury we watch: their due date becomes `now` so they show as expired / needs review (nothing is deleted). */
+export function expireOpenInvoices(db: Db, merchantId: number, now: number): number {
+  const ids = db.prepare("SELECT id FROM invoices WHERE merchant_id=? AND status IN ('pending','partial') AND due_at>?").all(merchantId, now - 1) as { id: number }[];
+  for (const { id } of ids) { db.prepare("UPDATE invoices SET due_at=? WHERE id=?").run(now - 1, id); recomputeInvoice(db, id, now); }
+  return ids.length;
+}
+
 /** id = max(id)+1 (start `startId`), inside one DB transaction (spec 8.2). */
 export function createInvoice(db: Db, p: { merchant: Merchant; amount_due: bigint; description?: string | null; due_hours?: number; due_at?: number; now: number; startId: number }): InvoiceRow {
   return db.transaction(() => {

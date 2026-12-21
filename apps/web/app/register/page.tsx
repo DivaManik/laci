@@ -7,6 +7,7 @@ import { cleanName, nameError, PENDING_NAME } from "@/lib/shop-name";
 import { short } from "@/lib/format";
 import { useNameAvailability } from "@/lib/name-check";
 import { NameStatus } from "@/components/NameStatus";
+import { MoveVaultCard } from "@/components/MoveVault";
 
 export default function RegisterPage() {
   const ok = useGuard({ needShop: false });
@@ -31,6 +32,7 @@ export default function RegisterPage() {
       <span className="logo-tile auth-logo"><Ico name="logo" /></span>
       <h1>Register your business</h1>
       <p className="muted">This store belongs to <span className="chip">{a.walletName ?? "Wallet"} · {short(a.address!, 6, 6)}</span></p>
+      <MoveVaultCard onMoved={() => router.replace("/dashboard")} />
       <form className="form" id="register" ref={form} noValidate onSubmit={submit}>
         <div className="field"><label htmlFor="bizname">Business name</label>
           <input className={`input${n > 50 || (err && !n) ? " bad" : ""}`} id="bizname" autoComplete="organization" spellCheck={false} maxLength={60} placeholder="e.g. Warung Sari" aria-describedby="reg-hint reg-err" autoFocus

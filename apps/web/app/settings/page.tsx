@@ -12,6 +12,7 @@ import { PRESET_INFO, PRESET_KEYS, RULE_FIELDS, matchPreset, parseWeekly, rulesO
 import { ownerRun, useGuard, useLaci } from "@/components/LaciProvider";
 import { CloseBtn, Ico, Layer, shake, useRise, useToast } from "@/components/ui";
 import { ZoneBar } from "@/components/ZoneBar";
+import { MoveVaultCard } from "@/components/MoveVault";
 
 const emptyCustom = (): Record<RuleKey, string> => ({ target_op: "", refill_below: "", sweep_above: "", min_action: "", max_in_vault: "0" });
 
@@ -154,6 +155,8 @@ export default function SettingsPage() {
             <button className="btn btn-primary btn-block btn-lg" type="button" id="save" data-testid="save-params" disabled={same || !draft.params} onClick={saveRules}>Save (sign with owner wallet)</button>
           </section>
         </div>
+        <div className="stack">
+          <MoveVaultCard onMoved={async () => { await t.reload(); act.reload(); }} />
         <section className="card emerg rise" id="emerg">
           <div className="card-head"><h2>Emergency controls</h2></div>
           {paused ? <div className="pause-banner"><Ico name="pause" />Autopilot paused{pausedAt ? ` at ${timeLabel(pausedAt.ts)}` : ""}. Cash stays where it is.</div>
@@ -170,6 +173,7 @@ export default function SettingsPage() {
             <button className="btn btn-outline btn-block" type="submit" data-testid="withdraw-btn">Withdraw funds</button>
           </form>
         </section>
+        </div>
       </div>
       <NameDialog open={nameOpen} current={treasuryName} onClose={() => setNameOpen(false)} treasury={T} onSaved={renamed} />
     </div>

@@ -3,7 +3,7 @@
 // Failures are isolated per shop (Keeper has its own exponential backoff); a shop that fails never stops the others.
 import { Keypair } from "@stellar/stellar-sdk";
 import type { Db } from "../db/migrate.js";
-import { listActiveMerchants } from "../db/repo.js";
+import { isMoveHeld, listActiveMerchants } from "../db/repo.js";
 import type { Chain } from "../chain.js";
 import { Keeper, type KeeperState, type TickResult } from "./loop.js";
 import { VaultInvestor, type InvestOpts } from "./invest.js";
@@ -77,6 +77,7 @@ export class KeeperSet {
       await this.checkXlm();
       const active = new Map(listActiveMerchants(this.db).map((m) => [m.id, m]));
       for (const [id, k] of this.sync()) {
+        if (isMoveHeld(this.db, id, this.now())) { out.set(id, "skipped-backoff"); continue; } // the owner is moving this shop to another vault: do not sweep the money back
         let r: TickResult;
         try { r = await k.tick(); } catch (e: any) { r = "error"; this.log(`shop #${id}: unexpected error ${String(e?.message ?? e).slice(0, 200)}`); } // Keeper.tick never throws; belt and braces
         out.set(id, r); this.report(id, k, r);

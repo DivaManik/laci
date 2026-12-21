@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 export type Db = Database.Database;
 
 /** Bump when schema.sql changes; add a step to `steps`. Stored in PRAGMA user_version. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 const schemaSql = () => readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
 
 /** v0 (schema of D5-D10: no merchant_id outside invoices, cursors keyed by name) -> v1. See spec 8.1. */

@@ -9,7 +9,7 @@ export interface TransferEvent {
   event_id: string; ledger: number; tx_hash: string; ts: number;
   from: string; to: string; amount: bigint; muxed_id: bigint | null; asset: string | null;
 }
-export type TreasuryKind = "swept" | "refilled" | "exit" | "withdraw" | "refund" | "params" | "paused" | "name";
+export type TreasuryKind = "swept" | "refilled" | "exit" | "withdraw" | "refund" | "params" | "paused" | "name" | "vault" | "upgraded";
 export interface TreasuryEvent {
   event_id: string; ledger: number; tx_hash: string; ts: number; kind: TreasuryKind;
   amount: bigint | null; data: Record<string, unknown>; // JSON-safe (bigint -> decimal string)
@@ -52,7 +52,7 @@ export function parseTransferEvent(e: RawEvent, opts: { usdc: string; treasury: 
   };
 }
 
-const KINDS = new Set<string>(["swept", "refilled", "exit", "withdraw", "refund", "params", "paused", "name"]);
+const KINDS = new Set<string>(["swept", "refilled", "exit", "withdraw", "refund", "params", "paused", "name", "vault", "upgraded"]);
 const jsonSafe = (v: unknown): unknown =>
   typeof v === "bigint" ? v.toString()
   : Array.isArray(v) ? v.map(jsonSafe)

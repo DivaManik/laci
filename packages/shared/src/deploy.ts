@@ -28,8 +28,9 @@ export const treasuryConstructorArgs = (a: { owner: string; usdc: string; vault:
 /**
  * Deterministic salt for the treasury of one owner wallet: 1 wallet = 1 treasury, and a retried deploy lands on the SAME contract id
  * (so "already deployed" is detectable and a deploy is never duplicated).
+ * `generation` (default 0 = the salt every treasury so far used) lets one wallet get a SECOND treasury when it moves a shop to a new vault (vault migration, spec 8.8.3).
  */
-export const treasurySalt = (owner: string): Buffer => Buffer.from(hash(Buffer.from(`laci/treasury/v1/${owner}`, "utf8")));
+export const treasurySalt = (owner: string, generation = 0): Buffer => Buffer.from(hash(Buffer.from(generation === 0 ? `laci/treasury/v1/${owner}` : `laci/treasury/v1/${owner}/${generation}`, "utf8")));
 
 /** Contract id a `createCustomContract` from `deployer` with `salt` produces (the same derivation the network uses). */
 export function predictContractId(deployer: string, salt: Buffer, networkPassphrase: string): string {

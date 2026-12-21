@@ -18,7 +18,8 @@ export class CreateError extends Error {
 
 export type StepId = "account" | "trustline" | "deploy" | "register";
 export interface Step { id: StepId; state: "done" | "todo" | "needs_signature" }
-export interface CreateInput { name: string; preset?: PresetName; weekly_outflow?: string; signed_xdr?: string }
+/** `generation` is internal (vault migration: a wallet's 2nd, 3rd... treasury); the HTTP route never accepts it. */
+export interface CreateInput { name: string; preset?: PresetName; weekly_outflow?: string; signed_xdr?: string; generation?: number }
 export type CreateResult =
   | { status: "needs_signature"; step: "trustline"; xdr: string; steps: Step[]; fund_tx: string | null }
   | { status: "done"; steps: Step[]; merchant: repo.Merchant; deploy_tx: string | null; fund_tx: string | null };
@@ -60,7 +61,7 @@ export class TreasuryCreator {
   get enabled() { return this.d.net !== null; }
 
   /** Sponsor-signed transactions share one sequence number: run them one at a time. */
-  private serial<T>(fn: () => Promise<T>): Promise<T> {
+  serial<T>(fn: () => Promise<T>): Promise<T> {
     const p = this.sponsorLock.then(fn, fn);
     this.sponsorLock = p.catch(() => undefined);
     return p;
@@ -82,6 +83,7 @@ export class TreasuryCreator {
     const params = paramsForPreset(preset, BigInt(weekly));
     if (!validateParams(params)) throw new CreateError("bad_params", 400);
 
+    if (input.generation === undefined && repo.getOpenMigrationByOwner(this.d.db, owner)) throw new CreateError("move_in_progress", 409, "finish moving your shop to the new vault first");
     const existing = repo.getActiveMerchantByOwner(this.d.db, owner);
     if (existing) return { status: "done", steps: doneSteps(), merchant: existing, deploy_tx: null, fund_tx: null };
     const net = this.d.net;
@@ -89,7 +91,7 @@ export class TreasuryCreator {
     this.rateLimit(owner);
     if (this.busy.has(owner)) throw new CreateError("in_progress", 409, "this wallet already has a create in progress");
     this.busy.add(owner);
-    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr); } finally { this.busy.delete(owner); }
+    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr, input.generation ?? 0); } finally { this.busy.delete(owner); }
   }
 
   private async assertNameFree(name: string, own: string) {
@@ -99,13 +101,13 @@ export class TreasuryCreator {
     if (!s.available) throw new CreateError("name_taken", 409, "another shop already uses this name");
   }
 
-  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string): Promise<CreateResult> {
+  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string, generation = 0): Promise<CreateResult> {
     const { cfg, db } = this.d;
     const usdc = await net.usdcAsset();
     let fundTx: string | null = null, deployTx: string | null = null;
 
     // Already deployed for this wallet (a previous attempt died before it was written to the DB)? Adopt it, never deploy twice.
-    const predicted = net.predictId(owner);
+    const predicted = net.predictId(owner, generation);
     let onChain = await net.treasuryAt(predicted);
     if (onChain && onChain.owner !== owner) throw new CreateError("treasury_owner_mismatch", 409, `contract ${predicted} is owned by another wallet`);
 
@@ -142,7 +144,7 @@ export class TreasuryCreator {
       const min = xlmToStroops(cfg.SPONSOR_MIN_BALANCE_XLM);
       const r = await this.serial(async () => {
         if ((await net.sponsorBalance()) < min) throw new CreateError("sponsor_low_balance", 503, "the testnet sponsor is out of funds");
-        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name, registry: cfg.REGISTRY_ID! }).catch(async (e) => {
+        return net.deploy({ owner, usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, params, name, registry: cfg.REGISTRY_ID!, generation }).catch(async (e) => {
           // Lost a race? Somebody may have taken the name between our check and the deploy simulation. The RPC only says "Error(Context, InvalidAction)" for a failed
           // constructor (the contract error #10 is hidden in diagnostic events), so ask again: if the name is taken now, that is the reason (nothing was sent, no fee spent).
           if (/Error\(Contract, #10\)/.test(String(e?.message ?? e))) throw new CreateError("name_taken", 409, "another shop already uses this name");

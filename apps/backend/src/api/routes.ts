@@ -15,6 +15,8 @@ import { apyEstimate, earnedSeries, flowsOf, putIn } from "../yield.js";
 import type { PrivyAuth } from "./privy.js";
 import { CreateError, type TreasuryCreator } from "../sponsor/create.js";
 import { NameCheckError, NameChecker, chainRegistryHolder } from "../names.js";
+import { YieldPoolReader } from "../vault-read.js";
+import { makeVaultResolver } from "../vaults.js";
 
 export interface Deps {
   db: Db; cfg: Config; chain: Chain; now: () => number;
@@ -83,6 +85,8 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     if (cur && d.now() - cur.updated_at <= d.cfg.TREASURY_CACHE_MAX_AGE_SEC) return { row: cur, cached: true, stale: false };
     try { return { row: await state.refresh(m), cached: false, stale: false }; } catch (e) { if (cur) return { row: cur, cached: true, stale: true }; throw e; }
   };
+  const poolReader = new YieldPoolReader(d.chain, { pool: d.cfg.BLEND_POOL, usdc: d.cfg.USDC_SAC, ttlSec: d.cfg.POOL_CACHE_SEC, now: d.now });
+  const resolveVault = makeVaultResolver(d.db, d.chain);
   const invoiceView = (i: repo.InvoiceRow) => ({ ...i, amount_due_usdc: formatUsdc(BigInt(i.amount_due)), paid_total_usdc: formatUsdc(BigInt(i.paid_total)) });
 
   // ---- public ----
@@ -282,6 +286,15 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
         as_of_ledger: st?.row.ledger ?? null, cached: st?.cached ?? null, stale: st?.stale ?? null,
         series: earnedSeries(snaps, actions), apy_estimate: apyEstimate(snaps, d.cfg.APY_MIN_WINDOW_SEC),
       };
+    });
+
+    /** Read-only: where the shop's vault money sits (idle vs in Blend) and the Blend pool's current rates. Moves nothing. Short cache (POOL_CACHE_SEC). */
+    priv.get("/yield/pool", S, async (req) => {
+      const m = req.shop!;
+      const vault = m.vault_id ?? (await resolveVault(m));
+      let vv: bigint | null = null;
+      try { vv = BigInt((await freshState(m)).row.vault_value); } catch { /* chain unreachable and no cache */ }
+      return poolReader.view(vault, vv);
     });
 
     /** Create the caller's treasury (testnet sponsor, spec 8.6.3). Needs a wallet session but NOT a shop yet. Idempotent: repeat it until status is "done". */

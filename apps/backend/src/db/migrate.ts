@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 export type Db = Database.Database;
 
 /** Bump when schema.sql changes; add a step to `steps`. Stored in PRAGMA user_version. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 const schemaSql = () => readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
 
 /** v0 (schema of D5-D10: no merchant_id outside invoices, cursors keyed by name) -> v1. See spec 8.1. */
@@ -37,6 +37,17 @@ function v0toV1(db: Db, now: number) {
   for (const t of ["merchants", "payments", "treasury_actions", "cursors", "keeper_runs"]) db.exec(`DROP TABLE ${t}_legacy`);
 }
 
+/**
+ * v2 -> v3: merchants.vault_id (one DeFindex vault per shop). Existing rows are filled from the cached chain state (treasury_state.vault = treasury config().vault,
+ * i.e. chain truth) and otherwise stay NULL: the backend resolves them from the chain at startup. NOT from the env default: after DEFINDEX_VAULT is switched
+ * to a new vault that default would be wrong for every shop deployed earlier (a treasury cannot change its vault).
+ */
+function v2toV3(db: Db) {
+  const has = (db.prepare("PRAGMA table_info(merchants)").all() as { name: string }[]).some((c) => c.name === "vault_id");
+  if (!has) db.exec("ALTER TABLE merchants ADD COLUMN vault_id TEXT");
+  db.exec("UPDATE merchants SET vault_id = (SELECT vault FROM treasury_state WHERE treasury_state.merchant_id = merchants.id) WHERE vault_id IS NULL");
+}
+
 /** Upgrade `db` to SCHEMA_VERSION inside one transaction. Safe to call repeatedly (no-op when current). */
 export function migrate(db: Db, now = Math.floor(Date.now() / 1000)) {
   const version = db.pragma("user_version", { simple: true }) as number;
@@ -48,7 +59,10 @@ export function migrate(db: Db, now = Math.floor(Date.now() / 1000)) {
     db.transaction(() => {
       if (fresh) db.exec(schemaSql());
       else if (version === 0) v0toV1(db, now);
-      else db.exec(schemaSql()); // v1 -> v2: only adds tables/indexes (IF NOT EXISTS), existing rows untouched
+      else {
+        db.exec(schemaSql()); // v1 -> v2: only adds tables/indexes (IF NOT EXISTS), existing rows untouched
+        v2toV3(db); // v2 -> v3: merchants.vault_id (no-op when the column is already there)
+      }
       const bad = db.pragma("foreign_key_check") as unknown[];
       if (bad.length) throw new Error("migration left foreign key violations: " + JSON.stringify(bad.slice(0, 3)));
       db.pragma(`user_version = ${SCHEMA_VERSION}`);

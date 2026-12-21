@@ -2,7 +2,7 @@
 // The DB copy is only a cache: chain = truth, so any failure here is recorded and retried; nothing else depends on it.
 import type { Db } from "../db/migrate.js";
 import type { Chain } from "../chain.js";
-import { insertSnapshot, setChainName, upsertTreasuryState, type Merchant, type TreasuryStateRow } from "../db/repo.js";
+import { insertSnapshot, setChainName, setMerchantVault, upsertTreasuryState, type Merchant, type TreasuryStateRow } from "../db/repo.js";
 
 const json = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
 const str = (v: unknown) => String(v);
@@ -38,6 +38,7 @@ export class StateRefresher {
       this.db.transaction(() => {
         upsertTreasuryState(this.db, row);
         if (name !== null) setChainName(this.db, m.id, name);
+        if (m.vault_id !== row.vault) setMerchantVault(this.db, m.id, row.vault); // chain truth: the vault this treasury was deployed with
         if (row.ledger > 0) insertSnapshot(this.db, { merchant_id: m.id, ts: row.updated_at, ledger: row.ledger, vault_shares: row.vault_shares, vault_value: row.vault_value, op: row.op });
       })();
       this.lastError = null;

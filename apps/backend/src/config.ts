@@ -7,7 +7,16 @@ const Env = z.object({
   RPC_URL: z.string().url().default("https://soroban-testnet.stellar.org"),
   NETWORK_PASSPHRASE: z.string().default("Test SDF Network ; September 2015"),
   USDC_SAC: z.string().regex(/^C[A-Z2-7]{55}$/),
+  /** DeFindex vault for NEW shops (baked into each treasury at deploy). Shops created earlier keep the vault they were deployed with (merchants.vault_id, read from the chain). */
   DEFINDEX_VAULT: z.string().regex(/^C[A-Z2-7]{55}$/),
+  /** Blend pool behind the vault's strategy, for the read-only rate shown next to the yield (default: TestnetV2, the pool of the DeFindex USDC Blend strategy). */
+  BLEND_POOL: z.string().regex(/^C[A-Z2-7]{55}$/).default("CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"),
+  /** Keeper invests a vault's idle money when it is at least this many stroops (default 1000000 = 0.1 USDC). */
+  VAULT_INVEST_MIN_IDLE: z.string().regex(/^\d+$/).default("1000000"),
+  /** The keeper looks at each shop's vault at most this often (seconds), besides right after a sweep. */
+  VAULT_INVEST_EVERY_SEC: z.coerce.number().int().positive().default(60),
+  /** /yield/pool answers from a cache this many seconds old (chain reads are cheap but not free). */
+  POOL_CACHE_SEC: z.coerce.number().int().positive().default(30),
   TREASURY_ID: z.string().regex(/^C[A-Z2-7]{55}$/),
   OWNER_PUBLIC: z.string().regex(/^G[A-Z2-7]{55}$/),
   KEEPER_SECRET: opt(z.string().regex(/^S[A-Z2-7]{55}$/)),

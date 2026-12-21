@@ -62,7 +62,7 @@ describe("T-CREATE-01 happy path", () => {
     const r = await s.creator.run(s.kp.publicKey(), { name: "Warung Sari", signed_xdr: signTrust((first as any).xdr, s.kp) });
     expect(r.status).toBe("done"); expect(s.net.log).toEqual(["fund", "trustline-xdr", "trust-submit", "deploy"]);
     const m = (r as any).merchant as repo.Merchant;
-    expect(m.owner_pk).toBe(s.kp.publicKey()); expect(m.name).toBe("Warung Sari"); expect(m.treasury_id).toBe(s.net.predictId(s.kp.publicKey()));
+    expect(m.owner_pk).toBe(s.kp.publicKey()); expect(m.vault_id).toBe(testCfg().DEFINDEX_VAULT); expect(m.name).toBe("Warung Sari"); expect(m.treasury_id).toBe(s.net.predictId(s.kp.publicKey()));
     expect(m.start_ledger).toBe(777); expect(m.preset).toBe("balanced"); expect(m.weekly_outflow).toBe("500");
     expect(s.net.deploys[0].name).toBe("Warung Sari"); expect(s.net.deploys[0].params.target_op).toBe(5_000_000_000n);
     expect(repo.getActiveMerchantByOwner(s.db, s.kp.publicKey())?.id).toBe(m.id); expect(s.refreshed).toEqual([m.treasury_id]);

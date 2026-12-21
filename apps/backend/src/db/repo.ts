@@ -6,6 +6,8 @@ import { reconcileInvoice } from "../indexer/reconcile.js";
 export interface Merchant {
   id: number; name: string; name_source: "chain" | "off-chain"; owner_pk: string; treasury_id: string; weekly_outflow: string; preset: string;
   created_at: number; start_ledger: number | null; retired_at: number | null;
+  /** DeFindex vault of this shop's treasury (null until resolved from the chain). */
+  vault_id: string | null;
 }
 export interface InvoiceRow {
   id: number; merchant_id: number; w_address: string; amount_due: string; description: string | null;
@@ -16,7 +18,7 @@ export interface PaymentRow {
   amount: string; ts: number; invoice_id: number | null; match_status: string;
 }
 
-export interface MerchantInput { name: string; owner_pk: string; treasury_id: string; weekly_outflow: string; preset: string; start_ledger?: number | null; now?: number }
+export interface MerchantInput { name: string; owner_pk: string; treasury_id: string; weekly_outflow: string; preset: string; start_ledger?: number | null; vault_id?: string | null; now?: number }
 
 /**
  * Register / refresh the shop for a treasury. Rules (spec 8.1): 1 wallet = 1 shop = 1 treasury.
@@ -31,7 +33,7 @@ export function upsertMerchant(db: Db, m: MerchantInput): Merchant {
     if (cur) {
       if (cur.owner_pk !== m.owner_pk) throw new Error(`treasury ${m.treasury_id} belongs to owner ${cur.owner_pk}, not ${m.owner_pk} (the owner of a treasury cannot change)`);
       db.prepare(`UPDATE merchants SET weekly_outflow=?, preset=?, name=CASE WHEN name_source='chain' THEN name ELSE ? END,
-        start_ledger=COALESCE(start_ledger, ?), retired_at=NULL WHERE id=?`).run(m.weekly_outflow, m.preset, m.name, m.start_ledger ?? null, cur.id);
+        start_ledger=COALESCE(start_ledger, ?), vault_id=COALESCE(vault_id, ?), retired_at=NULL WHERE id=?`).run(m.weekly_outflow, m.preset, m.name, m.start_ledger ?? null, m.vault_id ?? null, cur.id);
       if (cur.retired_at !== null) db.prepare("UPDATE merchants SET retired_at=? WHERE owner_pk=? AND retired_at IS NULL AND id<>?").run(now, m.owner_pk, cur.id); // re-activated: retire the other
       return db.prepare("SELECT * FROM merchants WHERE id=?").get(cur.id) as Merchant;
     }
@@ -40,8 +42,8 @@ export function upsertMerchant(db: Db, m: MerchantInput): Merchant {
       db.prepare("UPDATE merchants SET retired_at=? WHERE id=?").run(now, prev.id);
       console.warn(`[merchants] owner ${m.owner_pk} moved from treasury ${prev.treasury_id} to ${m.treasury_id}: previous shop #${prev.id} retired (history kept)`);
     }
-    const r = db.prepare(`INSERT INTO merchants(owner_pk,treasury_id,name,name_source,preset,weekly_outflow,created_at,start_ledger)
-      VALUES(?,?,?,'off-chain',?,?,?,?)`).run(m.owner_pk, m.treasury_id, m.name, m.preset, m.weekly_outflow, now, m.start_ledger ?? null);
+    const r = db.prepare(`INSERT INTO merchants(owner_pk,treasury_id,name,name_source,preset,weekly_outflow,created_at,start_ledger,vault_id)
+      VALUES(?,?,?,'off-chain',?,?,?,?,?)`).run(m.owner_pk, m.treasury_id, m.name, m.preset, m.weekly_outflow, now, m.start_ledger ?? null, m.vault_id ?? null);
     return db.prepare("SELECT * FROM merchants WHERE id=?").get(r.lastInsertRowid) as Merchant;
   })();
 }
@@ -56,6 +58,9 @@ export function setChainName(db: Db, merchantId: number, name: string) {
   db.prepare("UPDATE merchants SET name=?, name_source='chain' WHERE id=?").run(name, merchantId);
   db.prepare("UPDATE treasury_state SET name=? WHERE merchant_id=?").run(name, merchantId);
 }
+
+/** Vault of a shop's treasury as read from the chain (config().vault). Overwrites: the chain is the truth. */
+export const setMerchantVault = (db: Db, merchantId: number, vault: string) => { db.prepare("UPDATE merchants SET vault_id=? WHERE id=?").run(vault, merchantId); };
 
 /** id = max(id)+1 (start `startId`), inside one DB transaction (spec 8.2). */
 export function createInvoice(db: Db, p: { merchant: Merchant; amount_due: bigint; description?: string | null; due_hours?: number; due_at?: number; now: number; startId: number }): InvoiceRow {

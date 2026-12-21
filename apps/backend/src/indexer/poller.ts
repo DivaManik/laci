@@ -5,7 +5,8 @@ import { getCursor, getMerchantByTreasury, listActiveMerchants, type Merchant } 
 import { ingestEvents, type IngestResult } from "./ingest.js";
 import type { EventsRpc } from "./rpc.js";
 
-export interface IndexerCfg { usdc: string; treasury: string; vault?: string; startLedger: number; cursorName?: string; merchantId?: number }
+/** `vault`: fixed vault (tests / scripts). `resolveVault`: the shop's own vault, looked up every tick (unknown for a while after an upgrade); no vault known = nothing is ingested. */
+export interface IndexerCfg { usdc: string; treasury: string; vault?: string; resolveVault?: () => Promise<string | null>; startLedger: number; cursorName?: string; merchantId?: number }
 export interface IndexerStatus { rpc_ok: boolean; last_indexed_ledger: number; latest_ledger: number; lag_ledgers: number; last_error: string | null; consecutive_errors: number }
 
 const b64 = (v: xdr.ScVal) => v.toXDR("base64");
@@ -30,17 +31,26 @@ export class Indexer {
     const c = getCursor(db, id, this.name); if (c) this.status.last_indexed_ledger = c.ledger;
   }
 
+  /** The vault whose transfers into this treasury are internal flows (spec 8.3 / T-IDX-09): this shop's own vault, not a global one. */
+  private async vaultNow(): Promise<string | undefined> {
+    if (!this.cfg.resolveVault) return this.cfg.vault;
+    const v = await this.cfg.resolveVault();
+    if (!v) throw new Error(`vault of treasury ${this.cfg.treasury} not known yet`);
+    return v;
+  }
+
   /** One catch-up pass (loops pages until caught up). Never throws: errors are recorded for /health and retried next tick (T-IDX-07). */
   async tick(): Promise<IngestResult> {
     const total: IngestResult = { payments: 0, actions: 0, touched: [] };
     try {
+      const vault = await this.vaultNow();
       for (let guard = 0; guard < 1000; guard++) {
         const cur = getCursor(this.db, this.merchantId, this.name);
         const req = cur?.paging_token ? { cursor: cur.paging_token, filters: buildFilters(this.cfg) } : { startLedger: cur ? cur.ledger + 1 : this.cfg.startLedger, filters: buildFilters(this.cfg) };
         const r = await this.rpc.getEvents({ ...req, limit: 200 });
         const lastLedger = r.events.length ? r.events[r.events.length - 1].ledger : r.latestLedger;
         const full = r.events.length >= 200;
-        const got = ingestEvents(this.db, r.events, this.cfg, this.now(), {
+        const got = ingestEvents(this.db, r.events, { ...this.cfg, vault }, this.now(), {
           name: this.name, ledger: full ? lastLedger : Math.max(r.latestLedger, cur?.ledger ?? 0), token: r.cursor ?? cur?.paging_token ?? null,
         });
         total.payments += got.payments; total.actions += got.actions; total.touched.push(...got.touched);
@@ -67,13 +77,13 @@ export class Indexer {
  */
 export class IndexerSet {
   private indexers = new Map<number, Indexer>();
-  constructor(private db: Db, private rpc: EventsRpc, private base: { usdc: string; vault?: string; defaultStartLedger: number },
+  constructor(private db: Db, private rpc: EventsRpc, private base: { usdc: string; vault?: string; resolveVault?: (m: Merchant) => Promise<string | null>; defaultStartLedger: number },
     private now: () => number = () => Math.floor(Date.now() / 1000), private onActivity?: (m: Merchant, r: IngestResult) => Promise<void> | void) {}
 
   sync() {
     const active = listActiveMerchants(this.db);
     for (const m of active) if (!this.indexers.has(m.id)) {
-      this.indexers.set(m.id, new Indexer(this.db, this.rpc, { usdc: this.base.usdc, vault: this.base.vault, treasury: m.treasury_id, merchantId: m.id, startLedger: m.start_ledger ?? this.base.defaultStartLedger }, this.now));
+      this.indexers.set(m.id, new Indexer(this.db, this.rpc, { usdc: this.base.usdc, vault: m.vault_id ?? this.base.vault, resolveVault: this.base.resolveVault ? () => this.base.resolveVault!(m) : undefined, treasury: m.treasury_id, merchantId: m.id, startLedger: m.start_ledger ?? this.base.defaultStartLedger }, this.now));
     }
     for (const id of [...this.indexers.keys()]) if (!active.some((m) => m.id === id)) this.indexers.delete(id); // retired shop
     return this.indexers;

@@ -883,3 +883,6 @@ body[data-route="login"] .mainnav, body[data-route="login"] #wallet, body[data-r
 .cf-pop.closed .cf-pop-box { opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .cf-pop-box { transition: none; } }
 .nums .n span { overflow-wrap: anywhere; }
+.yield-tiles.two { grid-template-columns: repeat(2, 1fr); margin-top: -4px; }
+.xlink { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.xlink:hover, .xlink:focus-visible { background: var(--teal); }

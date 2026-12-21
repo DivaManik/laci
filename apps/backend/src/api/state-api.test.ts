@@ -117,3 +117,25 @@ describe("T-APY-WIN-03 env validation", () => {
     for (const bad of ["0", "59", "-5", "abc", "1.5", "31536001"]) expect(() => loadConfig({ ...base, APY_MIN_WINDOW_SEC: bad }), bad).toThrow();
   });
 });
+
+describe("GET /yield/pool (read-only: idle vs in Blend + pool rates)", () => {
+  const funds = [{ idle_amount: 100n * U, invested_amount: 300n * U, total_amount: 400n * U, strategy_allocations: [{ strategy_address: "CALLOM", amount: 300n * U, paused: false }] }];
+  const reserve = { config: { c_factor: 9500000, decimals: 7, enabled: true, index: 3, l_factor: 9500000, max_util: 9500000, r_base: 5000, r_one: 300000, r_three: 10000000, r_two: 1000000, reactivity: 20, util: 7000000 },
+    data: { b_rate: 1081316994225n, b_supply: 1898474008611n, backstop_credit: 0n, d_rate: 1102612072481n, d_supply: 1471024938780n, ir_mod: 25461979n, last_time: 1797816306n } };
+  it("T-POOLAPI-01 shop split by the vault's ratio, pool percents as strings; needs a session; moves nothing", async () => {
+    const { app, chain } = await setup();
+    chain.reads.fetch_total_managed_funds = funds; chain.reads.get_reserve = reserve; chain.reads.get_config = { bstop_rate: 1000000 };
+    expect((await app.inject({ method: "GET", url: "/yield/pool" })).statusCode).toBe(401);
+    const r = (await get(app, "/yield/pool")).json();
+    expect(r.vault).toMatchObject({ id: OTHER, idle: (100n * U).toString(), invested: (300n * U).toString() });
+    expect(r.shop).toEqual({ value: (1000n * U).toString(), idle: (250n * U).toString(), in_blend: (750n * U).toString() });
+    expect(r.pool).toMatchObject({ utilization_percent: "79.01", lender_apr_percent: "12.05", borrow_apr_percent: "16.94" });
+    expect(chain.submitted).toEqual([]);
+  });
+  it("T-POOLAPI-02 pool or vault unreadable -> that part null, still 200", async () => {
+    const { app } = await setup();   // FakeChain has no fetch_total_managed_funds / get_reserve data: reads give undefined
+    const res = await get(app, "/yield/pool");
+    expect(res.statusCode).toBe(200);
+    const r = res.json(); expect(r.pool).toBeNull(); expect(r.vault).toBeNull();
+  });
+});

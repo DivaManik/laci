@@ -18,7 +18,7 @@ const ago = (s: number) => (s < 60 ? `${Math.max(0, s)}s` : s < 3600 ? `${Math.f
 
 export default function DashboardPage() {
   const ok = useGuard(); const a = useLaci();
-  const t = usePoll(api.treasury, 5000), act = usePoll(() => api.activity(200), 5000), h = usePoll(api.health, 5000), y = usePoll(api.yield, 15000);
+  const t = usePoll(api.treasury, 5000), act = usePoll(() => api.activity(200), 5000), h = usePoll(api.health, 5000), y = usePoll(api.yield, 15000), yp = usePoll(api.yieldPool, 30000);
   const [range, setRange] = useState<7 | 30>(7);
   const [drawer, setDrawer] = useState<ActRow | null>(null); const [yieldOpen, setYieldOpen] = useState(false);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -103,7 +103,7 @@ export default function DashboardPage() {
               <button className="link-btn" type="button">View tx</button></li>))}</ul>
         </section>)}
       <TxDrawer row={drawer} onClose={() => setDrawer(null)} />
-      <YieldPanel open={yieldOpen} onClose={() => setYieldOpen(false)} y={y.data} days={yd} apy={apy} vaultNow={b.vault_value} year={new Date(now * 1000).getFullYear()} />
+      <YieldPanel open={yieldOpen} onClose={() => setYieldOpen(false)} y={y.data} days={yd} apy={apy} vaultNow={b.vault_value} pool={yp.data} year={new Date(now * 1000).getFullYear()} />
     </div>
   );
 }

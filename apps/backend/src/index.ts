@@ -15,6 +15,7 @@ import { TreasuryCreator } from "./sponsor/create.js";
 import { buildApp } from "./api/routes.js";
 import { NameChecker, chainRegistryHolder } from "./names.js";
 import { KeeperSet, horizonXlmBalance } from "./keeper/set.js";
+import { makeVaultResolver } from "./vaults.js";
 import { Address, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 
 const cfg = loadConfig();
@@ -24,7 +25,8 @@ const now = () => Math.floor(Date.now() / 1000);
 const chain = new RpcChain(cfg.RPC_URL, cfg.NETWORK_PASSPHRASE);
 const state = new StateRefresher(db, chain, now);
 // one indexer (own cursor + filters) per active shop; every treasury event / payment triggers a cached-state refresh (+ vault snapshot)
-const indexer = new IndexerSet(db, new HttpEventsRpc(cfg.RPC_URL), { usdc: cfg.USDC_SAC, vault: cfg.DEFINDEX_VAULT, defaultStartLedger: cfg.INDEXER_START_LEDGER }, now, (m) => void state.refresh(m));
+const resolveVault = makeVaultResolver(db, chain); // each shop's own vault (from the chain), NOT cfg.DEFINDEX_VAULT (= vault for new shops only)
+const indexer = new IndexerSet(db, new HttpEventsRpc(cfg.RPC_URL), { usdc: cfg.USDC_SAC, resolveVault, defaultStartLedger: cfg.INDEXER_START_LEDGER }, now, (m) => void state.refresh(m));
 indexer.start(cfg.INDEXER_POLL_MS);
 void state.refreshAll(listActiveMerchants(db));                                      // warm the cache (name, balances) right away
 setInterval(() => void state.refreshAll(listActiveMerchants(db)), cfg.STATE_REFRESH_SEC * 1000); // periodic snapshot for the yield chart / APY
@@ -32,7 +34,7 @@ recomputeOpenInvoices(db, now());                                  // at startup
 setInterval(() => recomputeOpenInvoices(db, now()), 60_000); // pending -> expired etc. as time passes
 // One keeper loop for ALL active shops (new shops are picked up on the next pass, retired ones dropped); txs are sent one at a time (single keeper account = single sequence number)
 const keeperKp = cfg.KEEPER_SECRET ? Keypair.fromSecret(cfg.KEEPER_SECRET) : null;
-const keeper = keeperKp ? new KeeperSet(db, chain, keeperKp, { intervalMs: cfg.KEEPER_INTERVAL_MS, minXlm: cfg.KEEPER_MIN_XLM, xlmBalance: () => horizonXlmBalance(cfg.HORIZON_URL, keeperKp.publicKey()) }, now) : null;
+const keeper = keeperKp ? new KeeperSet(db, chain, keeperKp, { intervalMs: cfg.KEEPER_INTERVAL_MS, minXlm: cfg.KEEPER_MIN_XLM, xlmBalance: () => horizonXlmBalance(cfg.HORIZON_URL, keeperKp.publicKey()), invest: { resolveVault, minIdle: BigInt(cfg.VAULT_INVEST_MIN_IDLE), everySec: cfg.VAULT_INVEST_EVERY_SEC } }, now) : null;
 keeper?.start();
 const demoKp = cfg.DEMO_PAY_ENABLED === "1" && cfg.DEMO_PAYER_SECRET ? Keypair.fromSecret(cfg.DEMO_PAYER_SECRET) : null;
 const demoPay = demoKp ? async (inv: { w_address: string; amount: bigint }) => { const r = await chain.invokeSigned(demoKp, cfg.USDC_SAC, "transfer", [new Address(demoKp.publicKey()).toScVal(), Address.fromString(inv.w_address).toScVal(), nativeToScVal(inv.amount, { type: "i128" })]); return { hash: r.hash }; } : undefined;

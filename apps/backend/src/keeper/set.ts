@@ -6,6 +6,8 @@ import type { Db } from "../db/migrate.js";
 import { listActiveMerchants } from "../db/repo.js";
 import type { Chain } from "../chain.js";
 import { Keeper, type KeeperState, type TickResult } from "./loop.js";
+import { VaultInvestor, type InvestOpts } from "./invest.js";
+import type { VaultResolver } from "../vaults.js";
 
 export interface KeeperSetStatus {
   state: KeeperState | "disabled"; failures: number;
@@ -21,6 +23,8 @@ export interface KeeperSetOpts {
   /** Returns the keeper account XLM balance in stroops (null = unknown). Optional: no check without it. */
   xlmBalance?: () => Promise<bigint | null>;
   log?: (msg: string) => void;
+  /** Put idle vault money to work after the sweep/refill step. Off without it. Shops whose vault the keeper does not manage are skipped quietly. */
+  invest?: Omit<InvestOpts, "log"> & { resolveVault: VaultResolver };
 }
 
 export class KeeperSet {
@@ -29,8 +33,11 @@ export class KeeperSet {
   private lowXlm = false; private lastXlmCheck = -Infinity; private warnedLow = false;
   private lastResult = new Map<number, TickResult>();
   private lastFailLog = new Map<number, number>();
+  private investor: VaultInvestor | null = null;
 
-  constructor(private db: Db, private chain: Chain, private signer: Keypair, private opts: KeeperSetOpts, private now: () => number = () => Math.floor(Date.now() / 1000)) {}
+  constructor(private db: Db, private chain: Chain, private signer: Keypair, private opts: KeeperSetOpts, private now: () => number = () => Math.floor(Date.now() / 1000)) {
+    if (opts.invest) this.investor = new VaultInvestor(db, chain, signer, opts.invest.resolveVault, { ...opts.invest, log: (m) => this.log(m) }, now);
+  }
 
   private log(msg: string) { (this.opts.log ?? ((m) => console.log(m)))(`[keeper] ${msg}`); }
 
@@ -42,7 +49,7 @@ export class KeeperSet {
       this.log(`shop #${m.id} watched (${m.treasury_id.slice(0, 6)}…${m.treasury_id.slice(-4)})`);
     }
     for (const id of [...this.keepers.keys()]) if (!active.some((m) => m.id === id)) {
-      this.keepers.delete(id); this.lastResult.delete(id); this.lastFailLog.delete(id);
+      this.keepers.delete(id); this.lastResult.delete(id); this.lastFailLog.delete(id); this.investor?.forget(id);
       this.log(`shop #${id} retired, no longer watched`);
     }
     return this.keepers;
@@ -68,10 +75,14 @@ export class KeeperSet {
     this.running = true;
     try {
       await this.checkXlm();
+      const active = new Map(listActiveMerchants(this.db).map((m) => [m.id, m]));
       for (const [id, k] of this.sync()) {
         let r: TickResult;
         try { r = await k.tick(); } catch (e: any) { r = "error"; this.log(`shop #${id}: unexpected error ${String(e?.message ?? e).slice(0, 200)}`); } // Keeper.tick never throws; belt and braces
         out.set(id, r); this.report(id, k, r);
+        // after a sweep the new deposit may need the allocation switched on; otherwise a periodic look (own interval + backoff)
+        const shop = this.investor ? active.get(id) : undefined;
+        if (shop) { try { await this.investor!.check(shop, r === "sweep"); } catch (e: any) { this.log(`shop #${id}: invest check crashed ${String(e?.message ?? e).slice(0, 200)}`); } }
       }
     } finally { this.running = false; }
     return out;

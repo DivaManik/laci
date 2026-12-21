@@ -36,6 +36,13 @@ export interface YieldView {
   series: { ts: number; ledger: number; vault_shares: string; vault_value: string; op: string; put_in: string; earned: string }[];
   apy_estimate: { apy_percent: string; from_ts: number; to_ts: number; window_seconds: number } | null;
 }
+/** GET /yield/pool: where the shop's vault money sits + the Blend pool's current rates (read from the chain; percent strings). */
+export interface YieldPoolView {
+  vault: { id: string; idle: string; invested: string; total: string; strategies: { address: string; amount: string; paused: boolean }[] } | null;
+  shop: { value: string; idle: string; in_blend: string } | null;
+  pool: { id: string; utilization_percent: string; lender_apr_percent: string; borrow_apr_percent: string } | null;
+  as_of: number;
+}
 export interface Health { rpc_ok: boolean; last_indexed_ledger: number; lag_ledgers: number; keeper_state: string; last_keeper_run: { ts: number; decision: string; ok: boolean } | null }
 export interface InvoiceDetail extends Invoice { payments: PaymentRow[]; refund: { status: string; amount: string; to_addr: string; tx_hash: string | null } | null }
 
@@ -59,6 +66,7 @@ export const api = {
   // shop (session)
   treasury: () => req<TreasuryView>("/treasury"),
   yield: () => req<YieldView>("/yield?limit=1000"),
+  yieldPool: () => req<YieldPoolView>("/yield/pool"),
   invoices: () => req<Invoice[]>("/invoices"),
   invoice: (id: string) => req<InvoiceDetail>(`/invoices/${id}`),
   createInvoice: (amount: string, description?: string, due: { due_hours: number } | { due_at: number } = { due_hours: 24 }) => req<{ id: number; w_address: string; amount_due: string; pay_url: string }>("/invoices", { method: "POST", body: { amount, description, ...due } }),

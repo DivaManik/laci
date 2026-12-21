@@ -5,7 +5,8 @@
 CREATE TABLE IF NOT EXISTS merchants(id INTEGER PRIMARY KEY, owner_pk TEXT NOT NULL, treasury_id TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL, name_source TEXT NOT NULL DEFAULT 'off-chain' CHECK(name_source IN ('chain','off-chain')),
   preset TEXT NOT NULL, weekly_outflow TEXT NOT NULL,
-  created_at INTEGER NOT NULL, start_ledger INTEGER, retired_at INTEGER);
+  created_at INTEGER NOT NULL, start_ledger INTEGER, retired_at INTEGER,
+  vault_id TEXT);  -- DeFindex vault of this shop's treasury (v3). Chain = truth (treasury config().vault); filled by the state refresher / vault resolver.
 CREATE UNIQUE INDEX IF NOT EXISTS merchants_owner_active ON merchants(owner_pk) WHERE retired_at IS NULL;
 CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY,           -- = muxed id (u64), starts at 1001; one id sequence per DB
   merchant_id INTEGER NOT NULL REFERENCES merchants(id),

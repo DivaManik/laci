@@ -155,7 +155,7 @@ export class TreasuryCreator {
     }
 
     // 4 register (the on-chain name is the truth when we adopted an earlier deploy)
-    const m = repo.upsertMerchant(db, { name: onChain.name || name, owner_pk: owner, treasury_id: predicted, weekly_outflow: weekly, preset, start_ledger: onChain.ledger, now: this.d.now() });
+    const m = repo.upsertMerchant(db, { name: onChain.name || name, owner_pk: owner, treasury_id: predicted, weekly_outflow: weekly, preset, start_ledger: onChain.ledger, vault_id: cfg.DEFINDEX_VAULT, now: this.d.now() });
     try { await this.d.onRegistered?.(m); } catch (e) { console.warn("[create] state refresh after register failed:", String((e as Error)?.message ?? e)); }
     return { status: "done", steps: doneSteps(), merchant: repo.getActiveMerchantByOwner(db, owner) ?? m, deploy_tx: deployTx, fund_tx: fundTx };
   }

@@ -8,6 +8,8 @@ import { buildPayXdr, sendAndWait } from "@/lib/tx";
 import { expertAccount, expertContract, expertTx, fmt, short } from "@/lib/format";
 import { useLaci } from "@/components/LaciProvider";
 import { remaining } from "@/lib/view";
+import { canShare } from "@/lib/share";
+import { ShareMenu } from "@/components/ShareMenu";
 import { CopyButton, CountUp, Ico, Stepper, confetti, useRise, type StepState } from "@/components/ui";
 
 const storeInitial = (n: string) => (n.match(/[A-Za-z0-9]/) ?? ["?"])[0].toUpperCase();
@@ -116,7 +118,7 @@ function Pay({ id }: { id: string }) {
   }
   return (
     <div className="pay-page" ref={rise}><div className="pay-frame">
-      <div className="pay-head"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span></div>
+      <div className="pay-head"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span>{canShare(v.status) && <ShareMenu amount={fmt(left)} merchant={v.merchant_name} />}</div>
       <div className="pay-grid">
         <section className="card pay-card rise" id="pay-card">
           <Payee label="Paying" name={v.merchant_name} contract={contract} />

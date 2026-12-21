@@ -40,10 +40,15 @@ describe("T-HOME-03 on-chain facts match the repo records", () => {
     expect(readme).toContain(c.strategy);
     for (const k of CONTRACTS) expect(html).toContain(`https://stellar.expert/explorer/testnet/contract/${k.id}`);
   });
-  it("every receipt hash is in the E2E report with the same amount, and links to the explorer", () => {
-    const report = repo("docs/e2e-run-2026-12-19.md");
-    for (const r of RECEIPTS) { expect(report, r.event).toContain(r.hash); expect(html).toContain(txUrl(r.hash)); }
-    expect(report).toContain("swept=1000.0000000"); expect(report).toContain("Menarik 499.99 USDC"); expect(report).toContain('"amount":"500000000"');
+  it("every receipt hash is in a recorded run log with the same amount, and links to the explorer", () => {
+    const invest = repo("docs/vault-integration-2026-12-21.run.txt"), spike = repo("docs/defindex-vault-spike-2026-12-21.run.txt");
+    const logs: Record<string, string> = { "Invoice paid": invest, "Moved to savings": invest, "Invested in Blend": spike, "Withdrawn from vault": spike };
+    for (const r of RECEIPTS) { expect(logs[r.event], r.event).toContain(r.hash); expect(html).toContain(txUrl(r.hash)); }
+    expect(invest).toContain("shop B: invoice #1002 300.0000000 USDC paid, tx 9afa21b6");
+    expect(invest).toContain(`shop B: sweep 200.0000000 USDC into vault CAPPFOQN… tx ${RECEIPTS[1].hash}`);
+    expect(spike).toContain("rebalance Invest 100.0000000 USDC");
+    expect(spike).toContain("withdraw 299999794 shares"); expect(spike).toContain('returned ["299999841"]');
+    expect(RECEIPTS.map((r) => r.event)).not.toContain("Refund"); // no refund tx touches our vault, so no refund card
   });
 });
 

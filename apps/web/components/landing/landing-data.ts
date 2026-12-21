@@ -1,5 +1,5 @@
 // Everything on the landing page that points at the chain or at GitHub. Nothing here is made up:
-// IDs come from docs/deployments.testnet.json, docs/vault-integration-2026-12-21.md and README.md, tx hashes from docs/e2e-run-2026-12-19.md (run 1).
+// IDs come from docs/deployments.testnet.json, docs/vault-integration-2026-12-21.md and README.md, tx hashes from the run logs listed at RECEIPTS.
 // landing-data.test.ts re-reads those documents and fails when a value here drifts from them.
 export const REPO_URL = "https://github.com/DivaManik/laci";
 export const DOCS_URL = `${REPO_URL}#readme`;
@@ -19,12 +19,16 @@ export const shortId = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
 
 export type ReceiptKind = "in" | "save" | "back" | "ref";
 export interface Receipt { kind: ReceiptKind; event: string; amount: string; why: string; hash: string }
-/** E2E "Kopi Nusantara" run 1 (2026-12-19), a fresh testnet treasury. Amounts and reasons are the ones the report records. */
+/**
+ * Real testnet transactions that touch our own vault (CAPPFOQN…), each checked on Horizon (successful) and in its Soroban events on 2026-12-22.
+ * Invoice paid + Moved to savings: shop B in docs/vault-integration-2026-12-21.run.txt (invoice 1002 paid 300.00, the keeper swept 200.00 into the vault).
+ * Invested in Blend + Withdrawn from vault: the vault spike in docs/defindex-vault-spike-2026-12-21.run.txt (a test account and the keeper account, not a shop).
+ */
 export const RECEIPTS: readonly Receipt[] = [
-  { kind: "in", event: "Invoice paid", amount: "+1,200.00 USDC", why: "Invoice 1002 paid to its own address", hash: "0a3c3e54e80d680b665877bfd9b85e7e140b07fdec23467966fe472464411b03" },
-  { kind: "save", event: "Moved to savings", amount: "1,000.00 USDC", why: "Operating balance 1500.00 was above the 750.00 sweep limit", hash: "5dc1807dcc8e67ceebad62aea7cb7558373009ebf1c019fa2167c42720e3d3b9" },
-  { kind: "back", event: "Brought back", amount: "499.99 USDC", why: "Operating balance 0.00 was below the 250.00 refill limit", hash: "b47f80a1cbfd79cbf8fa902156c0cc00b89d375548e6eda56f7167582747f6df" },
-  { kind: "ref", event: "Refund", amount: "−50.00 USDC", why: "Invoice 1004 was overpaid and the owner approved the refund", hash: "ef1d60f9f0f8d78a704084391c024246dffd4b4553f41fe222c75722599c1cbe" },
+  { kind: "in", event: "Invoice paid", amount: "+300.00 USDC", why: "Invoice 1002 paid to its own address", hash: "9afa21b67aa4e7591e164de90a53450bd3a4e213e22edfe0f973ee1c9fca5251" },
+  { kind: "save", event: "Moved to savings", amount: "200.00 USDC", why: "Operating balance 300.00 was above the sweep limit; 100.00 stayed on hand", hash: "be910f9f6db7f42971cd4e15ad1fc79ef055946a3a71866d525cc80f4d353580" },
+  { kind: "save", event: "Invested in Blend", amount: "100.00 USDC", why: "The vault manager moved 100.00 idle USDC from the vault into its Blend strategy (vault test)", hash: "0507b45f5ec23b9c4bc95ac8a93144f34e957aa986a05d72e303603f328f9fd2" },
+  { kind: "back", event: "Withdrawn from vault", amount: "29.99 USDC", why: "A test account redeemed its vault shares; the vault pulled the cash back out of Blend (vault test)", hash: "3928cb0cd5a8b1d9fc4bf8650e27d072df7b47ae14192140773b9809fc651625" },
 ];
 
 /** Cash-rule presets (packages/shared/src/presets.ts): multiples of the weekly outflow W. */

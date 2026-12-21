@@ -55,7 +55,7 @@ test.describe.serial("T-RESTORE owner wallet comes back after a reload", () => {
     await page.getByRole("button", { name: "Close" }).first().click();
     await page.evaluate(() => window.localStorage.setItem("laci_wallet_kind", "e2e"));
     await page.locator("#wallet").click(); await page.getByRole("button", { name: "Disconnect" }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId("landing-title")).toBeVisible(); // Disconnect -> the landing page
     expect(await page.evaluate(() => [window.localStorage.getItem("laci_wallet_kind"), window.localStorage.getItem("laci_wallet_name")])).toEqual([null, null]);
   });
 });

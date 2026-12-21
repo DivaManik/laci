@@ -1,7 +1,7 @@
 "use client";
 // Session + wallet dialogs: connect -> sign-in message -> session cookie (spec 8.6.2), and the review/sign/submit dialog for owner and payer transactions.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { api, errText, type Me, type Shop } from "@/lib/api";
 import { installE2ePrivy, loadWallets, WalletError, type WalletEntry, type WalletProvider } from "@/lib/wallet";
 import { sleep } from "@/lib/hooks";
@@ -36,6 +36,9 @@ interface Ctx {
   busy: boolean;
   /** The user pressed Disconnect and has not signed in again since. */
   loggedOut: boolean;
+  /** Disconnect is closing the session and heading to the landing page: the route guard must not send the page to /login meanwhile. */
+  leaving: boolean;
+  /** Disconnect: ends the session (cookie, wallet, Privy), then router.replace("/"): the landing page, never the dashboard or the connect screen. */
   signOut: () => Promise<void>;
   refresh: () => Promise<Me | null>;
   /** Connected wallet for signing (opens the connect dialog when none is connected). */
@@ -59,6 +62,8 @@ function Inner({ children }: { children: ReactNode }) {
   const wallet = useRef<Connected | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false); const [loggedOut, setLoggedOut] = useState(false);
+  const [leaving, setLeaving] = useState(false); const router = useRouter(); const pathname = usePathname();
+  useEffect(() => { if (pathname === "/") setLeaving(false); }, [pathname]); // the landing page is reached: the guards are live again
 
   const apply = useCallback((m: Me | null) => setMe(m && m.address ? { status: "in", address: m.address, shop: m.merchant } : { status: "out", address: null, shop: null }), []);
   const refresh = useCallback(async () => { try { const m = await api.me(); apply(m); return m; } catch { apply(null); return null; } }, [apply]);
@@ -102,21 +107,26 @@ function Inner({ children }: { children: ReactNode }) {
   }, [connect, me, apply, toast]);
   const signIn = useCallback(async (kind: "login" | "switch" | "recover") => { setBusy(true); try { return await signInFlow(kind); } finally { setBusy(false); } }, [signInFlow]);
 
+  // Disconnect (the user chose to leave) ends on the landing page "/": not the dashboard and not the connect screen.
+  // A session that simply expires is different: the route guard (useGuard) sends that page to /login?next=..., so the user can sign back in right there.
   const signOut = useCallback(async () => {
     setLoggedOut(true); // before anything async: /login must not sign the still-open Privy session back in
-    try { await api.logout(); } catch { /* cookie may already be gone */ }
-    const w = wallet.current; wallet.current = null; setWalletName(null); forgetWallet(window.localStorage); apply(null);
-    if (w) await w.provider.disconnect();
-    const p = getPrivyApi(); if (p?.authenticated) { try { await p.logout(); } catch { /* Privy session already gone */ } } // also after a page reload, when no provider object is in memory
-    toast("Disconnected", "info");
-  }, [apply, toast]);
+    setLeaving(true);   // before apply(null): the page the user is on must not bounce to /login while we head to "/"
+    try {
+      try { await api.logout(); } catch { /* cookie may already be gone */ }
+      const w = wallet.current; wallet.current = null; setWalletName(null); forgetWallet(window.localStorage); apply(null);
+      if (w) await w.provider.disconnect();
+      const p = getPrivyApi(); if (p?.authenticated) { try { await p.logout(); } catch { /* Privy session already gone */ } } // also after a page reload, when no provider object is in memory
+      toast("Disconnected", "info");
+    } finally { router.replace("/"); }
+  }, [apply, toast, router]);
 
   const signTx = useCallback(async (cfg: TxCfg) => {
     const w = await ask(cfg.expectAddress ? "owner" : "payer"); if (!w) return null;
     return new Promise<{ hash?: string; ledger?: number } | null>((resolve) => setDlg({ k: "tx", n: ++txSeq, w, cfg, resolve }));
   }, [ask]);
 
-  const value = useMemo<Ctx>(() => ({ status: me.status, address: me.address, shop: me.shop, walletName, busy, loggedOut, signIn, signOut, refresh, connect: ask, signTx }), [me, walletName, busy, loggedOut, signIn, signOut, refresh, ask, signTx]);
+  const value = useMemo<Ctx>(() => ({ status: me.status, address: me.address, shop: me.shop, walletName, busy, loggedOut, leaving, signIn, signOut, refresh, connect: ask, signTx }), [me, walletName, busy, loggedOut, leaving, signIn, signOut, refresh, ask, signTx]);
   const close = () => setDlg(null);
   return (
     <C.Provider value={value}>
@@ -292,13 +302,13 @@ export function useLogin() {
   }, [a, router, toast]);
 }
 
-/** Route guard for the merchant pages: signed out -> /login (remembers where to come back), wallet without a shop -> /register. */
+/** Route guard for the merchant pages: signed out (expired session, never signed in) -> /login (remembers where to come back; not while Disconnect is heading to "/"), wallet without a shop -> /register. */
 export function useGuard(opts: { needShop: boolean } = { needShop: true }) {
   const a = useLaci(); const router = useRouter();
   useEffect(() => {
-    if (a.status === "out") router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    if (a.status === "out" && !a.leaving) router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     else if (a.status === "in" && opts.needShop && !a.shop) router.replace("/register");
-  }, [a.status, a.shop, opts.needShop, router]);
+  }, [a.status, a.leaving, a.shop, opts.needShop, router]);
   return a.status === "in" && (!opts.needShop || !!a.shop);
 }
 export { shake };

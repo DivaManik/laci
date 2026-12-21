@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { LaciProvider, useLaci, useLogin } from "./LaciProvider";
 import { CopyButton, Ico, useCopy, useInk } from "./ui";
@@ -8,6 +8,7 @@ import { short } from "@/lib/format";
 
 /** Route key used by the mockup CSS (`body[data-route=...]`). */
 export function routeKey(path: string): string {
+  if (path === "/") return "home"; // the landing page: no app topbar
   if (path.startsWith("/pay")) return "pay";
   if (path.startsWith("/invoices/")) return "invoice";
   return path.split("/")[1] || "dashboard";
@@ -22,6 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
 function Frame({ children }: { children: ReactNode }) {
   const path = usePathname(); const key = routeKey(path);
   useLayoutEffect(() => { document.body.dataset.route = key; }, [key]);
+  if (key === "home") return <>{children}<div id="layer" /></>; // the landing page brings its own header, background and footer
   return (
     <>
       <div className="bg-grid" aria-hidden="true" />
@@ -36,7 +38,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Topbar({ routeKey: key }: { routeKey: string }) {
-  const a = useLaci(); const router = useRouter(); const copy = useCopy(); const login = useLogin();
+  const a = useLaci(); const copy = useCopy(); const login = useLogin();
   const [menu, setMenu] = useState<"" | "lang" | "wallet">("");
   const nav = useInk('a[aria-current="page"]', key, true);
   useEffect(() => {
@@ -78,7 +80,7 @@ function Topbar({ routeKey: key }: { routeKey: string }) {
                   <div className="menu-head"><span className="w-av">{letter}</span><div><strong>{name ?? "Store not registered yet"}</strong><small>{a.walletName ?? "Wallet"} · {short(a.address!)} · Testnet</small></div></div>
                   <button className="menu-item" type="button" onClick={() => { copy(a.address!); setMenu(""); }}>Copy address</button>
                   <button className="menu-item" type="button" onClick={() => { setMenu(""); login("switch"); }}>Switch account</button>
-                  <button className="menu-item danger" type="button" onClick={async () => { setMenu(""); await a.signOut(); router.push("/login"); }}>Disconnect</button>
+                  <button className="menu-item danger" type="button" onClick={async () => { setMenu(""); await a.signOut(); }}>Disconnect</button>
                 </>}
               </div>
             </div>)}

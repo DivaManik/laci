@@ -51,7 +51,7 @@ Semua 40 hash berikut dicek hari ini dan semuanya `successful: true` (ledger di 
 | `6df109ae92` | 6348892 | create Playwright (wasm 180c51ac) |
 | `3b908376e2` | 6357630 | pembuatan vault kita via factory |
 | `39df6868e6` | 6358786 | upload wasm 95f96209 |
-| `5f18c56db9` · `1fe5468e8a` · `68ec2e2570` · `011f4ec0d6` | 6359088 · 6359091 · 6359092 · 6359096 | sweep ke vault baru · `vault_withdraw_all` · `set_vault` · `upgrade` (toko S) |
+| `1fe5468e8a` · `68ec2e2570` · `585c8241676c` · `011f4ec0d6` | 6359091 · 6359092 · 6359095 · 6359096 | `vault_withdraw_all` · `set_vault` · sweep ke vault baru (koreksi 2026-12-22: sebelumnya salah memakai `5f18c56d`, yang adalah sweep ke vault LAMA di ledger 6359088) · `upgrade` (toko S) |
 | `8d79ce64cb` | 6358700 | keeper `rebalance Invest` 400 USDC |
 | `7fc0dee847` · `13c2bf0633` · `d2e1931fbc` · `3e39e3b447` | 6359101 · 6359103 · 6359107 · 6359108 | migrasi toko M: release · deploy · sweep · invest |
 | `1eb332ed9d` · `0c2aa8ea76` | 6359768 · 6359769 | create dengan Autopilot Off: deploy · pause |

@@ -1,5 +1,6 @@
 "use client";
 import { use, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import QRCode from "qrcode";
 import { decodeW } from "@laci/shared";
 import { api, errText, type PayView } from "@/lib/api";
@@ -8,6 +9,7 @@ import { buildPayXdr, sendAndWait } from "@/lib/tx";
 import { expertAccount, expertContract, expertTx, fmt, short } from "@/lib/format";
 import { useLaci } from "@/components/LaciProvider";
 import { remaining } from "@/lib/view";
+import { brandHref } from "@/lib/brand";
 import { canShare } from "@/lib/share";
 import { ShareMenu } from "@/components/ShareMenu";
 import { CopyButton, CountUp, Ico, Stepper, confetti, useRise, type StepState } from "@/components/ui";
@@ -92,7 +94,7 @@ function Pay({ id }: { id: string }) {
   if (settled) {
     return (
       <div className="pay-page" ref={rise}><div className="pay-frame">
-        <div className="pay-head"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span></div>
+        <div className="pay-head"><Link className="brand" href={brandHref("pay", a.status)} aria-label="Laci home" data-testid="pay-brand"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span></Link></div>
         <section className="card paid-card" id="paid-card" data-testid="paid-banner">
           <Payee label="Paid to" name={v.merchant_name} contract={contract} />
           <div className="paid-hero">
@@ -118,7 +120,7 @@ function Pay({ id }: { id: string }) {
   }
   return (
     <div className="pay-page" ref={rise}><div className="pay-frame">
-      <div className="pay-head"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span>{canShare(v.status) && <ShareMenu amount={fmt(left)} merchant={v.merchant_name} />}</div>
+      <div className="pay-head"><Link className="brand" href={brandHref("pay", a.status)} aria-label="Laci home" data-testid="pay-brand"><span className="logo-tile"><Ico name="logo" /></span><span>Laci</span></Link>{canShare(v.status) && <ShareMenu amount={fmt(left)} merchant={v.merchant_name} />}</div>
       <div className="pay-grid">
         <section className="card pay-card rise" id="pay-card">
           <Payee label="Paying" name={v.merchant_name} contract={contract} />

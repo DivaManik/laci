@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { LaciProvider, useLaci, useLogin } from "./LaciProvider";
 import { CopyButton, Ico, useCopy, useInk } from "./ui";
 import { short } from "@/lib/format";
+import { brandHref } from "@/lib/brand";
 
 /** Route key used by the mockup CSS (`body[data-route=...]`). */
 export function routeKey(path: string): string {
@@ -52,7 +53,7 @@ function Topbar({ routeKey: key }: { routeKey: string }) {
   return (
     <header className="topbar" id="topbar">
       <div className="topbar-inner">
-        <Link className="brand" href="/dashboard" aria-label="Laci home"><img className="brand-lockup" src="/assets/laci-lockup.svg" alt="Laci" width={75} height={32} /></Link>
+        <Link className="brand" href={brandHref(key, a.status)} aria-label="Laci home" data-testid="app-brand"><img className="brand-lockup" src="/assets/laci-lockup.svg" alt="Laci" width={75} height={32} /></Link>
         {key !== "login" && key !== "register" && (
           <nav className="mainnav" aria-label="Main" ref={nav}>
             {NAV.map(([k, href, label]) => <Link key={k} href={href} data-nav={k} aria-current={navKey(key) === k ? "page" : undefined}>{label}</Link>)}

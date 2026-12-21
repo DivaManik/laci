@@ -1,0 +1,67 @@
+[01:37:20] # vault-invest end-to-end, real testnet, 2026-12-21T01:37:20.152Z
+[01:37:20] 
+## 0. scripts/deploy-vault.ts makes a fresh vault (keeper = every role)
+[01:37:30] PASS  new vault CDDXL5ZSGELCWXIU2TZ66N76ZIHQNFO3XIDV2OAJMD2BUV264RZPQVTP  (create_defindex_vault tx ee51de30f25be191f15d5c373879472b150fa1fc61e16090919dc11f93183536)
+[01:37:30] PASS  fresh vault is empty, one strategy CALLOM5I7XLQPPOPQMYAHUWW4N7O3JKT42KQ4ASEEVBXDJQNJOALFSUY
+[01:37:30] 
+## 1. shops created through the sponsor path (TreasuryCreator, the code behind POST /treasury/create)
+[01:37:49] shop A: treasury CBMO7SEZR2J4VSWIGPMZSSM7ZZS3AQ4RXVJB7ORPDXTMKIC5Q63Y45VV owner GCN4BEG5KZK352ODSONPEQE6DZAWSZZN3FE4DCA47CEESXO4MJVHLNT2 deploy tx fc4333fe13f2d4331601fd0d088ad5b0e68d546118d75cf8d6a595d5d411ff84
+[01:37:49] PASS  shop A: on-chain config().vault = CDDXL5ZS… and merchants.vault_id agrees
+[01:38:09] shop B: treasury CC6JJGHGUF2GS3RDJAX74B6PM5YRI3QZD6WLOWWBPMIBT7J6IFPRXNPD owner GCVJT7RV4HU3X6ONJXQX773WT6J72MH5R6ZK267RWNKYYURM67DK6MCD deploy tx c05d3dcbbf761045e07b19bb00fad2e5a417357e890dc2856a697e4703e4607c
+[01:38:09] PASS  shop B: on-chain config().vault = CAPPFOQN… and merchants.vault_id agrees
+[01:38:29] shop C: treasury CDFSSZ4GC2AX7VDYB4ZXDPOYTLC3SECTPWCXNVFKX3IO6GXNOPYSIMD3 owner GDUMTGNZ3C6CY5JVNGY2X53YRX2BHMQIBPG6EXRZUU54IESYEBI6FRYA deploy tx 338663a5ba9f344d0cd93e3b114e8b60ccbae3c41fe811954fbb15a3594bf118
+[01:38:29] PASS  shop C: on-chain config().vault = CBMVK2JK… and merchants.vault_id agrees
+[01:38:29] PASS  three active shops on three different vaults in one DB
+[01:38:29] keeper: [keeper] shop #1 watched (CBMO7S…45VV)
+[01:38:29] keeper: [keeper] shop #2 watched (CC6JJG…XNPD)
+[01:38:29] keeper: [keeper] shop #3 watched (CDFSSZ…IMD3)
+[01:38:34] keeper: [keeper] vault CBMVK2…DWHN: the keeper is not its rebalance manager, idle money there is left alone
+[01:38:47] A: test payer GA3CLUZF24B3MU6HFE6EULDS4FWU2Z7YCAKXKDSZVG4WE24HNJBH6U7J funded with 1000 faucet USDC (faucet tx 6302ce094630829e28badfa274aa9856b6a28b3884f9e39ba9a4f7a9f57e6cbf)
+[01:39:04] B+C: test payer GB3X66IYN3AYF5SGW5OWCEMZXCSYWAH4QTQCAY2TAOUXWGIODZ3SNNF6 funded with 1000 faucet USDC (faucet tx 16659a0c65133022e0ad9bbf32947cd0f9bf2d4744e0a31a98aabddad4bc1b07)
+[01:39:04] 
+## 2. invoices + payments (USDC transfer to the invoice's W-address; the keeper sweeps what is above the limit)
+[01:39:08] shop A: invoice #1001 900.0000000 USDC paid, tx a4930fae28f80f01f32a9b462beeca18098906a54f485a6da7c1d6625c572894
+[01:39:13] keeper: [keeper] shop #1: sweep
+[01:39:13] shop B: invoice #1002 300.0000000 USDC paid, tx 9afa21b67aa4e7591e164de90a53450bd3a4e213e22edfe0f973ee1c9fca5251
+[01:39:18] keeper: [keeper] shop #1: invest 400.00 USDC idle -> strategy CALLOM… (8d79ce64…)
+[01:39:18] shop C: invoice #1003 300.0000000 USDC paid, tx 4cdda0957e1bcd8efa8b2158f21bf6ab158d371fbc464b5fd512407b20c47845
+[01:39:18] shop A: sweep 400.0000000 USDC into vault CDDXL5ZS… tx 8b2bcba0c80c34b75c55afa15203ea4442833ec6d5d459e2b347895fb1f7530d
+[01:39:24] keeper: [keeper] shop #2: sweep
+[01:39:26] shop B: sweep 200.0000000 USDC into vault CAPPFOQN… tx be910f9f6db7f42971cd4e15ad1fc79ef055946a3a71866d525cc80f4d353580
+[01:39:28] keeper: [keeper] shop #3: sweep
+[01:39:30] shop C: sweep 200.0000000 USDC into vault CBMVK2JK… tx dea5b8aaba416b45a2e24c266fb6358fdadce78431359152d63d104057253e76
+[01:39:30] PASS  all three shops swept into their own vault
+[01:39:30] PASS  shop A (fresh vault): keeper rebalance Invest 400.0000000 USDC, tx 8d79ce64cbf02d053657b630efe728d1b8b82b980c621d51446b5c910f90165a; vault now idle 0.0000001 / invested 400.0000147 (strategy CALLOM5I…)
+[01:39:31] PASS  shop B (spike vault, allocation already on): swept money is invested by the vault itself, keeper had nothing to rebalance (idle 0.0000000 / invested 420.0005123)
+[01:40:41] PASS  shop C (team vault, keeper is not its manager): swept, never rebalanced, no error rows (old vault idle 5582.1632812 / invested 0.0000000); keeper log lines about C: 1
+[01:40:41] shop A: treasury op 500.0000000 USDC, vault value 400.0000181 USDC (3999999000 shares)
+[01:40:41] PASS  shop A: holds shares in ITS vault
+[01:40:42] shop B: treasury op 100.0000000 USDC, vault value 200.0000553 USDC (1997979207 shares)
+[01:40:42] PASS  shop B: holds shares in ITS vault
+[01:40:42] shop C: treasury op 100.0000000 USDC, vault value 199.9999999 USDC (1998971166 shares)
+[01:40:42] PASS  shop C: holds shares in ITS vault
+[01:40:43] PASS  GET /yield/pool (shop A): vault CDDXL5ZS…, idle 0.0000000 / in Blend 400.0000181, pool lender rate 11.65% (utilisation 78.55%)
+[01:40:43] snapshots in DB for shop A: 6
+[01:40:43] 
+## 3. observing the share price for 22 min (sample every 2 min)
+[01:40:44] t+0.0min  fresh-vault price 1.0000003140 (total 400.0001256, invested 400.0001255)  spike-vault price 1.0010117139  pool b_rate 1081320829152 util 78.55%
+[01:42:45] t+2.0min  fresh-vault price 1.0000007573 (total 400.0003029, invested 400.0003028)  spike-vault price 1.0010121577  pool b_rate 1081321308431 util 78.55%
+[01:44:46] t+4.0min  fresh-vault price 1.0000012005 (total 400.0004802, invested 400.0004801)  spike-vault price 1.0010126012  pool b_rate 1081321787711 util 78.55%
+[01:46:47] t+6.1min  fresh-vault price 1.0000016437 (total 400.0006575, invested 400.0006574)  spike-vault price 1.0010130450  pool b_rate 1081322266990 util 78.55%
+[01:48:48] t+8.1min  fresh-vault price 1.0000021053 (total 400.0008421, invested 400.0008420)  spike-vault price 1.0010135071  pool b_rate 1081322766240 util 78.55%
+[01:50:49] t+10.1min  fresh-vault price 1.0000025485 (total 400.0010194, invested 400.0010193)  spike-vault price 1.0010139509  pool b_rate 1081323245520 util 78.55%
+[01:52:50] t+12.1min  fresh-vault price 1.0000029917 (total 400.0011967, invested 400.0011966)  spike-vault price 1.0010143944  pool b_rate 1081323724798 util 78.55%
+[01:54:51] t+14.1min  fresh-vault price 1.0000034350 (total 400.0013740, invested 400.0013739)  spike-vault price 1.0010148382  pool b_rate 1081324204079 util 78.55%
+[01:56:52] t+16.1min  fresh-vault price 1.0000038783 (total 400.0015513, invested 400.0015512)  spike-vault price 1.0010152818  pool b_rate 1081324683358 util 78.55%
+[01:58:53] t+18.2min  fresh-vault price 1.0000043215 (total 400.0017286, invested 400.0017285)  spike-vault price 1.0010157439  pool b_rate 1081325182607 util 78.55%
+[02:00:54] t+20.2min  fresh-vault price 1.0000047833 (total 400.0019133, invested 400.0019132)  spike-vault price 1.0010161877  pool b_rate 1081325661887 util 78.55%
+[02:02:55] t+22.2min  fresh-vault price 1.0000052265 (total 400.0020906, invested 400.0020905)  spike-vault price 1.0010166315  pool b_rate 1081326141166 util 78.55%
+[02:02:55] PASS  fresh vault share price rose 1.0000003140 -> 1.0000052265 in 22.2 min  (linear 11.64% APY)
+[02:02:55] PASS  spike vault share price rose 1.0010117139 -> 1.0010166315  (linear 11.64% APY)
+[02:02:56] shop A: 29 snapshots, shop's own APY from its share price (APY_MIN_WINDOW_SEC=300): 11.614% over 1419 s
+[02:02:56] GET /yield (shop A): put_in 400.0000000, earned 0.0019905 USDC, apy_estimate {"apy_percent":"11.614","from_ts":1797817157,"to_ts":1797818576,"window_seconds":1419,"method":"share_price_linear_annualized"}
+[02:02:56] PASS  GET /yield works for the shop on the fresh vault
+[02:02:56] 
+explorer: https://stellar.expert/explorer/testnet/contract/CDDXL5ZSGELCWXIU2TZ66N76ZIHQNFO3XIDV2OAJMD2BUV264RZPQVTP
+[02:02:56] 
+ALL CHECKS PASSED

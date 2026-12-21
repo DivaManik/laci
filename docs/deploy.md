@@ -21,7 +21,10 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `TREASURY_ID` | yes | the deployed treasury (`docs/deployments.testnet.json`) |
 | `INDEXER_START_LEDGER` | yes | the treasury's `start_ledger` from the same file (RPC keeps events ≈ 7 days) |
 | `USDC_SAC` | yes | `CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU` |
-| `DEFINDEX_VAULT` | yes | `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` |
+| `DEFINDEX_VAULT` | yes | the vault for **new** shops (baked into each treasury at deploy). Old team vault: `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` (idle money, no yield); our own vault that invests into Blend: `scripts/deploy-vault.ts` (section 6). Shops created earlier keep their own vault: it is read from the chain per shop (`merchants.vault_id`), not from this variable |
+| `BLEND_POOL` | no | Blend pool behind the vault's strategy (default TestnetV2), only used for the read-only pool rate in the Yield panel |
+| `VAULT_INVEST_MIN_IDLE` (1000000) / `VAULT_INVEST_EVERY_SEC` (60) / `POOL_CACHE_SEC` (30) | no | keeper invests a vault's idle money when it is at least this many stroops (0.1 USDC) and looks at each shop's vault at most every N seconds (right after a sweep it looks at once); `/yield/pool` cache |
+| `APY_MIN_WINDOW_SEC` (3600) | no | shortest span between first and last snapshot before the shop's own APY (from its share price) is shown. Keep **3600** for real use; **300** is fine for a quick test (noisier) |
 | `OWNER_PUBLIC` | yes | public `G…` of the owner (the backend never holds the owner secret) |
 | `SESSION_SECRET` | yes | ≥ 32 random chars (e.g. `openssl rand -hex 32`); signs the login cookie. **Host secret, never in the repo.** Changing it signs everyone out |
 | `WEB_ORIGINS` | yes in prod | comma-separated web origin(s) allowed to call the API with the login cookie (CORS + CSRF check); defaults to `PUBLIC_BASE_URL` |
@@ -70,3 +73,20 @@ Without any hosting account, the production build and a production-mode backend 
 5. Open the site → Connect wallet → sign the sign-in message → create an invoice → open its `/pay/<id>` link on a phone.
 
 **C. Owner wallet:** the connected Freighter must be the owner account (`OWNER_PUBLIC`) on Testnet; signing flows are still only verified for G5/T-WEB-03/T-WEB-04 (see `owner-wallet-test.md`).
+
+## 6. Own DeFindex vault that really invests into Blend (`scripts/deploy-vault.ts`)
+The default vault (`CBMVK2JK…`) belongs to the DeFindex team: money sent there sits idle (invested 0, APY 0) and nobody but their manager can invest it. A vault of our own, with the keeper as every role, invests into Blend through the DeFindex "USDC Blend Strategy" (proved in `docs/defindex-vault-spike-2026-12-21.md`).
+```
+pnpm tsx scripts/deploy-vault.ts --dry-run           # simulate only, sends nothing
+pnpm tsx scripts/deploy-vault.ts [--name="Laci USDC"] [--symbol=LUSDC] [--strategy=<C...>]
+```
+- Needs `KEEPER_SECRET` and `USDC_SAC` in `.env` (the keeper signs and pays about 0.3 XLM; any funded account may create a vault, no admin needed). Optional: `DEFINDEX_FACTORY`, `DEFINDEX_STRATEGY`, `SOROSWAP_ROUTER` (testnet defaults are built in).
+- `--name` is at most **17 bytes**: the factory adds `DeFindex-Vault-` and the total may not pass 32 bytes, otherwise the vault constructor traps without a message (the script checks this first).
+- It prints the vault address, reads back the roles and the strategy, and suggests the env line. It never edits `.env` and never prints a secret.
+- Repeatable: after a testnet reset the old vault is gone; run the script again and put the new address in `.env`.
+
+**Switching new shops to the new vault (owner steps)**
+1. In the repo `.env` set `DEFINDEX_VAULT=<vault from the script>` (the spike vault is `DEFINDEX_VAULT_NEW`, already in `.env`: copy its value). Keep the old address in a comment if you want to go back.
+2. Stop `pnpm dev:all` (Ctrl+C) and start it again: `pnpm dev:all`. The web needs no change.
+3. Create a new shop (Register page). Its treasury now deposits into the new vault. Shops created before keep the old vault: their `merchants.vault_id` is read from the chain (the database is migrated automatically on start, `PRAGMA user_version` 2 -> 3), indexer and keeper use each shop's own vault.
+4. The keeper (rebalance manager of the new vault) invests idle money by itself: after a sweep it sends one `rebalance([Invest(strategy, idle)])`; on a vault it does not manage (the old one) it does nothing and logs one line.

@@ -2,6 +2,7 @@ import "./styles/styles.css";
 import "./styles/neo.css";
 import "./styles/treasury.css";
 import "./styles/laci.css";
+import "./styles/landing.css";
 import type { Metadata, Viewport } from "next";
 import { Shell } from "@/components/Shell";
 import { PrivyRoot } from "@/components/PrivyRoot";

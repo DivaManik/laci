@@ -9,7 +9,7 @@ test.describe("T-WEB-09 access", () => {
   test("/pay/:id is public (no login screen); unknown invoice says so", async ({ page }) => {
     await page.goto("/pay/999999"); await expect(page).toHaveURL(/\/pay\/999999$/); await expect(page.getByTestId("not-found")).toBeVisible();
   });
-  test("/ goes to the dashboard route (then to /login when signed out)", async ({ page }) => { await page.goto("/"); await expect(page).toHaveURL(/\/login/); });
+  test("/ is the landing page: no redirect, even when signed out (T-HOME-05 has the details)", async ({ page }) => { await page.goto("/"); await expect(page).toHaveURL(/\/\/[^/]+\/$/); await expect(page.getByTestId("landing-title")).toBeVisible(); });
   test("no API-key field anywhere", async ({ page }) => {
     for (const p of ["/login", "/pay/1"]) { await page.goto(p); await expect(page.getByText(/api key/i)).toHaveCount(0); await expect(page.locator("input")).toHaveCount(0); }
   });
@@ -34,7 +34,7 @@ test.describe.serial("T-WEB-08 login", () => {
     await expect(page.getByRole("button", { name: "Copy address" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Switch account" })).toBeVisible();
     await page.getByRole("button", { name: "Disconnect" }).click();
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByTestId("landing-title")).toBeVisible(); await expect(page).toHaveURL(/\/\/[^/]+\/$/); // Disconnect lands on the landing page (T-HOME-07)
     expect((await context.cookies()).some((x) => x.name === "laci_session" && x.value)).toBe(false);
     await page.goto("/dashboard"); await expect(page).toHaveURL(/\/login/);
   });

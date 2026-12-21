@@ -57,13 +57,14 @@ test.describe.serial("T-LOGIN Google / email returns to the dashboard", () => {
     await signInOwner(page);
     await page.goto("/login"); await expect(page).toHaveURL(/\/dashboard/);
   });
-  test("T-LOGIN-09 Disconnect stays on /login: the open Privy session does not sign the user back in", async ({ page }) => {
+  test("T-LOGIN-09 Disconnect lands on the landing page and stays there: the open Privy session does not sign the user back in", async ({ page }) => {
     await fakePrivy(page, "wallet"); const calls = await answerPrivy(page);
     await page.goto("/dashboard"); await expect(page.getByTestId("bal-op")).toBeVisible();
     await page.locator("#wallet").click(); await page.getByRole("button", { name: "Disconnect" }).click();
-    await expect(page).toHaveURL(/\/login/); await expect(page.getByTestId("connect-btn")).toBeVisible();
+    await expect(page.getByTestId("landing-title")).toBeVisible(); await expect(page).toHaveURL(/\/\/[^/]+\/$/);
     await page.waitForTimeout(2500);
-    await expect(page).toHaveURL(/\/login/); expect(calls.n).toBe(1); expect(await hasSession(page)).toBe(false);
+    await expect(page).toHaveURL(/\/\/[^/]+\/$/); expect(calls.n).toBe(1); expect(await hasSession(page)).toBe(false);
+    await page.getByTestId("landing-cta-hero").click(); await expect(page).toHaveURL(/\/login/); await expect(page.getByTestId("connect-btn")).toBeVisible(); expect(calls.n).toBe(1); // the CTA goes to /dashboard, which asks for sign-in
     await page.goto("/login"); await expect(page.getByTestId("connect-btn")).toBeVisible(); // Privy is logged out now: a reload shows Connect too
   });
   test("T-LOGIN-10 the silent sign-in is refused: one try, then the Connect screen (no loop)", async ({ page }) => {

@@ -72,4 +72,6 @@ Kebenaran yang dipakai: kode, `docs/*-2026-12-21.md`, `docs/deployments.testnet.
 
 ## 5. Verifikasi
 
-Lihat laporan akhir worker untuk hasil perintah (typecheck, eslint, vitest 30 file / 410 tes, Playwright `--no-create`). Yang tidak diverifikasi: tautan eksternal (stellar.expert, GitHub), kebenaran semua angka di dokumen sejarah, dan apakah README yang ditulis ulang worker lain sudah konsisten dengan dokumen ini.
+Dijalankan 2026-12-22 di cabang ini: `pnpm run typecheck` bersih; `pnpm exec eslint apps packages scripts --max-warnings 0` bersih; `pnpm test` 30 file / 410 tes lulus (sebelum dan sesudah perubahan); `TEST_WEB_PORT=3250 TEST_API_PORT=8951 pnpm test:web --no-create`: **69 lulus**, 3 dilewati (tes buat-treasury nyata, dimatikan oleh `--no-create`), 0 gagal. Dua percobaan awal tidak dihitung: satu bentrok port 3150/8851 dengan proses worker lain (EADDRINUSE), satu build Next `.next-e2e` gagal sesaat; build yang sama dijalankan sendiri keluar 0 dan percobaan ulang lulus.
+
+Tidak diverifikasi: tautan eksternal (stellar.expert, GitHub), kebenaran semua angka di dokumen sejarah, dan apakah README yang ditulis ulang worker lain konsisten dengan dokumen ini.

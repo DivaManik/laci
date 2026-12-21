@@ -11,6 +11,13 @@
 .tr-sum dd { min-width: 0; }
 .tr-sum dd.mono { word-break: break-all; font-weight: 500; }
 .tr-card .btn-block { margin-top: var(--f2); }
+/* Cash rules picked when the store is created */
+.tr-rules { display: grid; grid-template-columns: 1fr 1fr; gap: var(--f2); margin: 0 0 var(--f2); text-align: left; }
+.tr-rules .field { min-width: 0; }
+.tr-line { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.tr-line .err { margin: 0; text-align: left; }
+.tr-auto { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--f2); font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.tr-auto .seg button { min-width: 52px; }
 .tr-card .err { text-align: center; }
 
 /* result card */
@@ -59,6 +66,7 @@
 
 @media (max-width: 480px) {
   .tr-banner .btn { width: 100%; }
+  .tr-rules { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tr-result { animation: none; }

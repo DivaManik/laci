@@ -25,6 +25,9 @@ export interface CreateNet {
   treasuryAt(contractId: string): Promise<OnChainTreasury | null>;
   deploy(a: { owner: string; usdc: string; vault: string; params: Params; name: string; registry: string; generation?: number }): Promise<DeployResult>;
   latestLedger(): Promise<number>;
+  /** Unsigned `set_paused(true)` with the owner as source: only the owner may call it, so the OWNER signs (a new shop that starts with Autopilot off). */
+  pauseXdr?(owner: string, treasuryId: string): Promise<string>;
+  isPaused?(treasuryId: string): Promise<boolean>;
   /** Registry admin call (the sponsor is the admin): free a shop name whose treasury is empty and retired. */
   release?(name: string): Promise<{ hash: string }>;
 }
@@ -119,4 +122,7 @@ export class StellarCreateNet implements CreateNet {
   }
 
   async latestLedger() { return (await this.rpcServer.getLatestLedger()).sequence; }
+
+  pauseXdr(owner: string, treasuryId: string) { return this.o.chain.buildUnsigned(owner, treasuryId, "set_paused", [nativeToScVal(true, { type: "bool" })]); }
+  async isPaused(treasuryId: string) { return Boolean(((await this.o.chain.read(treasuryId, "config")) as { paused?: unknown } | undefined)?.paused); }
 }

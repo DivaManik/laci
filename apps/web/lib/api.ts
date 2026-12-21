@@ -55,9 +55,12 @@ export interface YieldPoolView {
 export interface Health { rpc_ok: boolean; last_indexed_ledger: number; lag_ledgers: number; keeper_state: string; last_keeper_run: { ts: number; decision: string; ok: boolean } | null }
 export interface InvoiceDetail extends Invoice { payments: PaymentRow[]; refund: { status: string; amount: string; to_addr: string; tx_hash: string | null } | null }
 
-export type CreateStep = { id: "account" | "trustline" | "deploy" | "register"; state: "done" | "todo" | "needs_signature" };
+export type CreateStep = { id: "account" | "trustline" | "deploy" | "register" | "pause"; state: "done" | "todo" | "needs_signature" };
+/** Cash rules + Autopilot picked on the create screen (autopilot false = the store starts paused). */
+export type CreateRules = { preset: "conservative" | "balanced" | "aggressive"; weekly_outflow: string; autopilot: boolean };
 export type CreateResult =
   | { status: "needs_signature"; step: "trustline"; xdr: string; steps: CreateStep[]; fund_tx: string | null }
+  | { status: "needs_signature"; step: "pause"; xdr: string; steps: CreateStep[]; deploy_tx: string | null; fund_tx: string | null }
   | { status: "done"; steps: CreateStep[]; shop: Shop | null; deploy_tx: string | null; fund_tx: string | null };
 
 export const api = {
@@ -91,7 +94,7 @@ export const api = {
   vaultWithdrawXdr: () => req<{ xdr: string; vault_value: string | null }>("/treasury/vault-withdraw", { method: "POST", body: {} }),
   nameXdr: (name: string) => req<{ xdr: string; name: string }>("/treasury/name", { method: "POST", body: { name } }),
   /** Create the caller's treasury (testnet sponsor). Repeat until status is "done"; "needs_signature" returns the USDC trustline XDR for the wallet to sign. */
-  createTreasury: (name: string, signed_xdr?: string) => req<CreateResult>("/treasury/create", { method: "POST", body: { name, ...(signed_xdr ? { signed_xdr } : {}) } }),
+  createTreasury: (name: string, rules?: CreateRules, signed_xdr?: string) => req<CreateResult>("/treasury/create", { method: "POST", body: { name, ...(rules ?? {}), ...(signed_xdr ? { signed_xdr } : {}) } }),
   submit: (xdr: string) => req<{ hash: string; ledger?: number }>("/tx/submit", { method: "POST", body: { xdr } }),
 };
 

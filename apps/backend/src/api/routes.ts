@@ -304,7 +304,7 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
     priv.post("/treasury/create", async (req, reply) => {
       if (req.auth!.legacy || !req.auth!.address) return reply.code(403).send({ error: "wallet_session_required" });
       if (!d.creator) return reply.code(503).send({ error: "sponsor_disabled" });
-      const b = z.object({ name: z.string().max(200), preset: z.enum(["conservative", "balanced", "aggressive"]).optional(), weekly_outflow: z.string().optional(), signed_xdr: z.string().min(10).max(20000).optional() }).safeParse(req.body);
+      const b = z.object({ name: z.string().max(200), preset: z.enum(["conservative", "balanced", "aggressive"]).optional(), weekly_outflow: z.string().optional(), autopilot: z.boolean().optional(), signed_xdr: z.string().min(10).max(20000).optional() }).safeParse(req.body);
       if (!b.success) return reply.code(400).send({ error: "bad_request", detail: b.error.issues });
       try {
         const r = await d.creator.run(req.auth!.address, b.data);

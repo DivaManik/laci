@@ -16,17 +16,21 @@ export class CreateError extends Error {
   constructor(public code: string, public status: number, public detail?: string) { super(detail ? `${code}: ${detail}` : code); }
 }
 
-export type StepId = "account" | "trustline" | "deploy" | "register";
+export type StepId = "account" | "trustline" | "deploy" | "register" | "pause";
 export interface Step { id: StepId; state: "done" | "todo" | "needs_signature" }
 /** `generation` is internal (vault migration: a wallet's 2nd, 3rd... treasury); the HTTP route never accepts it. */
-export interface CreateInput { name: string; preset?: PresetName; weekly_outflow?: string; signed_xdr?: string; generation?: number }
+/** `autopilot: false` = the shop starts paused: the 5th step "pause" hands the owner an unsigned set_paused(true) (the constructor cannot start paused; only the owner may pause). */
+export interface CreateInput { name: string; preset?: PresetName; weekly_outflow?: string; autopilot?: boolean; signed_xdr?: string; generation?: number }
 export type CreateResult =
   | { status: "needs_signature"; step: "trustline"; xdr: string; steps: Step[]; fund_tx: string | null }
+  | { status: "needs_signature"; step: "pause"; xdr: string; steps: Step[]; deploy_tx: string | null; fund_tx: string | null }
   | { status: "done"; steps: Step[]; merchant: repo.Merchant; deploy_tx: string | null; fund_tx: string | null };
 
 export const DEFAULT_PRESET: PresetName = "balanced";
 export const DEFAULT_WEEKLY_USDC = "500";
 const MIN_TRUST_RESERVE = 15_000_000n; // 1.5 XLM: base reserve x (2 + 1 trustline)
+/** A repeated create may still hand out the pause step for this long after the shop was made; an older shop is never touched. */
+const PAUSE_WINDOW_SEC = 1800;
 
 export const cleanName = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -85,13 +89,19 @@ export class TreasuryCreator {
 
     if (input.generation === undefined && repo.getOpenMigrationByOwner(this.d.db, owner)) throw new CreateError("move_in_progress", 409, "finish moving your shop to the new vault first");
     const existing = repo.getActiveMerchantByOwner(this.d.db, owner);
-    if (existing) return { status: "done", steps: doneSteps(), merchant: existing, deploy_tx: null, fund_tx: null };
+    const autopilot = input.autopilot ?? true;
+    if (existing) {
+      // Idempotent: nothing about an existing shop changes. Only a shop made moments ago that still has to be paused gets the (unsigned) pause step again.
+      if (!autopilot && this.d.net?.isPaused && existing.created_at >= this.d.now() - PAUSE_WINDOW_SEC && !(await this.d.net.isPaused(existing.treasury_id))) return this.pauseStep(this.d.net, owner, existing.treasury_id, null, null);
+      return { status: "done", steps: doneSteps(!autopilot), merchant: existing, deploy_tx: null, fund_tx: null };
+    }
     const net = this.d.net;
     if (!net || !this.d.cfg.REGISTRY_ID) throw new CreateError("sponsor_disabled", 503, "creating a treasury is not enabled on this server");
     this.rateLimit(owner);
     if (this.busy.has(owner)) throw new CreateError("in_progress", 409, "this wallet already has a create in progress");
     this.busy.add(owner);
-    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr, input.generation ?? 0); } finally { this.busy.delete(owner); }
+    if (!autopilot && !(net.pauseXdr && net.isPaused)) throw new CreateError("autopilot_off_unavailable", 503, "starting with Autopilot off is not enabled on this server");
+    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr, input.generation ?? 0, !autopilot); } finally { this.busy.delete(owner); }
   }
 
   private async assertNameFree(name: string, own: string) {
@@ -101,7 +111,11 @@ export class TreasuryCreator {
     if (!s.available) throw new CreateError("name_taken", 409, "another shop already uses this name");
   }
 
-  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string, generation = 0): Promise<CreateResult> {
+  private async pauseStep(net: CreateNet, owner: string, treasuryId: string, deployTx: string | null, fundTx: string | null): Promise<CreateResult> {
+    return { status: "needs_signature", step: "pause", xdr: await net.pauseXdr!(owner, treasuryId), steps: [...doneSteps(false), { id: "pause", state: "needs_signature" }], deploy_tx: deployTx, fund_tx: fundTx };
+  }
+
+  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string, generation = 0, startPaused = false): Promise<CreateResult> {
     const { cfg, db } = this.d;
     const usdc = await net.usdcAsset();
     let fundTx: string | null = null, deployTx: string | null = null;
@@ -133,7 +147,7 @@ export class TreasuryCreator {
       // 2 trustline (the user signs)
       if (!acct.hasUsdcTrust) {
         if (acct.xlm < MIN_TRUST_RESERVE) throw new CreateError("account_underfunded", 409, "this account needs at least 1.5 XLM to add USDC");
-        if (!signedXdr) return { status: "needs_signature", step: "trustline", xdr: await net.trustlineXdr(owner, usdc), fund_tx: fundTx, steps: [{ id: "account", state: "done" }, { id: "trustline", state: "needs_signature" }, { id: "deploy", state: "todo" }, { id: "register", state: "todo" }] };
+        if (!signedXdr) return { status: "needs_signature", step: "trustline", xdr: await net.trustlineXdr(owner, usdc), fund_tx: fundTx, steps: [{ id: "account", state: "done" }, { id: "trustline", state: "needs_signature" }, { id: "deploy", state: "todo" }, { id: "register", state: "todo" }, ...(startPaused ? [{ id: "pause" as const, state: "todo" as const }] : [])] };
         checkTrustlineTx(signedXdr, owner, usdc, cfg.NETWORK_PASSPHRASE);
         try { await net.submitClassic(signedXdr); } catch (e: any) {
           const again = await net.account(owner, usdc); // a double submit of the same tx must not fail the flow
@@ -159,7 +173,8 @@ export class TreasuryCreator {
     // 4 register (the on-chain name is the truth when we adopted an earlier deploy)
     const m = repo.upsertMerchant(db, { name: onChain.name || name, owner_pk: owner, treasury_id: predicted, weekly_outflow: weekly, preset, start_ledger: onChain.ledger, vault_id: cfg.DEFINDEX_VAULT, now: this.d.now() });
     try { await this.d.onRegistered?.(m); } catch (e) { console.warn("[create] state refresh after register failed:", String((e as Error)?.message ?? e)); }
-    return { status: "done", steps: doneSteps(), merchant: repo.getActiveMerchantByOwner(db, owner) ?? m, deploy_tx: deployTx, fund_tx: fundTx };
+    if (startPaused && !(await net.isPaused!(predicted))) return this.pauseStep(net, owner, predicted, deployTx, fundTx);
+    return { status: "done", steps: doneSteps(startPaused), merchant: repo.getActiveMerchantByOwner(db, owner) ?? m, deploy_tx: deployTx, fund_tx: fundTx };
   }
 }
-const doneSteps = (): Step[] => (["account", "trustline", "deploy", "register"] as const).map((id) => ({ id, state: "done" as const }));
+const doneSteps = (withPause = false): Step[] => (withPause ? (["account", "trustline", "deploy", "register", "pause"] as const) : (["account", "trustline", "deploy", "register"] as const)).map((id) => ({ id, state: "done" as const }));

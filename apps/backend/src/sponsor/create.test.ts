@@ -1,7 +1,7 @@
 // T-CREATE-01..10: the sponsor create flow against a fake network (rules, idempotency, limits). The real testnet run is scripts/e2e-privy-create.ts.
 import { describe, expect, it } from "vitest";
 import { Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, Account } from "@stellar/stellar-sdk";
-import { predictContractId, treasurySalt, type Params } from "@laci/shared";
+import { paramsForPreset, predictContractId, treasurySalt, type Params } from "@laci/shared";
 import { CreateError, TreasuryCreator, checkTrustlineTx, cleanName } from "./create.js";
 import { xlmToStroops, type AccountInfo, type CreateNet, type DeployResult, type OnChainTreasury, type UsdcAsset } from "./net.js";
 import { buildApp } from "../api/routes.js";
@@ -21,6 +21,9 @@ class FakeNet implements CreateNet {
   balance = xlmToStroops("1000");
   log: string[] = []; deploys: { owner: string; params: Params; name: string }[] = [];
   failDeployOnce = false; failSubmitOnce = false; submits = 0;
+  paused = new Set<string>();
+  async pauseXdr(owner: string, id: string) { this.log.push("pause-xdr"); return new TransactionBuilder(new Account(owner, "1"), { fee: BASE_FEE, networkPassphrase: PASS }).addOperation(Operation.manageData({ name: `set_paused:${id.slice(0, 20)}`, value: "true" })).setTimeout(600).build().toXDR(); }
+  async isPaused(id: string) { return this.paused.has(id); }
   async sponsorBalance() { return this.balance; }
   async usdcAsset() { return USDC; }
   async account(a: string): Promise<AccountInfo | null> { const x = this.accounts.get(a); return x ? { xlm: x.xlm, hasUsdcTrust: x.trust } : null; }
@@ -218,5 +221,60 @@ describe("T-CREATE-07 migration v1 -> v2 and shared helpers", () => {
     const fresh = openDb(":memory:"); expect(fresh.prepare("SELECT COUNT(*) c FROM sponsor_grants").get()).toEqual({ c: 0 });
     const v1 = new Database(":memory:"); migrate(v1); v1.exec("DROP TABLE sponsor_grants"); v1.pragma("user_version = 1");
     migrate(v1); expect(v1.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION); expect(v1.prepare("SELECT COUNT(*) c FROM sponsor_grants").get()).toEqual({ c: 0 });
+  });
+});
+
+describe("T-CREATE-11 Cash rules and Autopilot chosen at creation", () => {
+  it("preset + weekly from the request reach the deploy and the DB; Autopilot On (default) never asks for a pause", async () => {
+    const s = setup(); const r = (await full(s, s.kp, "Warung Rules")) as any; // default call: no preset/autopilot
+    expect(r.status).toBe("done"); expect(r.steps).toHaveLength(4); expect(s.net.log).not.toContain("pause-xdr");
+    expect([r.merchant.preset, r.merchant.weekly_outflow]).toEqual(["balanced", "500"]);
+    const k = Keypair.random(); const a = (await s.creator.run(k.publicKey(), { name: "Kopi Rules", preset: "aggressive", weekly_outflow: "1000", autopilot: true })) as any;
+    const b = (await s.creator.run(k.publicKey(), { name: "Kopi Rules", preset: "aggressive", weekly_outflow: "1000", autopilot: true, signed_xdr: signTrust(a.xdr, k) })) as any;
+    expect(b.status).toBe("done"); expect([b.merchant.preset, b.merchant.weekly_outflow]).toEqual(["aggressive", "1000"]);
+    const d = s.net.deploys.find((x) => x.name === "Kopi Rules")!;
+    expect(d.params).toEqual(paramsForPreset("aggressive", 1000n)); expect(d.params.target_op).toBe(5_000_000_000n); expect(d.params.sweep_above).toBe(7_500_000_000n);
+  });
+  it("Autopilot Off: deploy with the chosen rules, then the OWNER gets an unsigned set_paused step; after it lands the next call is done; the trustline answer lists the extra step", async () => {
+    const s = setup(); const pk = s.kp.publicKey(); const body = { name: "Toko Off", preset: "conservative" as const, weekly_outflow: "2000", autopilot: false };
+    const a = (await s.creator.run(pk, body)) as any;
+    expect(a).toMatchObject({ status: "needs_signature", step: "trustline" }); expect(a.steps.map((x: any) => x.id)).toEqual(["account", "trustline", "deploy", "register", "pause"]);
+    const b = (await s.creator.run(pk, { ...body, signed_xdr: signTrust(a.xdr, s.kp) })) as any;
+    expect(b).toMatchObject({ status: "needs_signature", step: "pause", deploy_tx: "c".repeat(64) }); expect(b.steps.map((x: any) => x.state)).toEqual(["done", "done", "done", "done", "needs_signature"]);
+    expect(TransactionBuilder.fromXDR(b.xdr, PASS).signatures).toHaveLength(0); // unsigned: the backend never holds the owner key
+    const m = repo.getActiveMerchantByOwner(s.db, pk)!; expect([m.preset, m.weekly_outflow]).toEqual(["conservative", "2000"]); // registered before the pause is signed
+    expect(s.net.deploys).toHaveLength(1); expect(s.net.deploys[0].params).toEqual(paramsForPreset("conservative", 2000n));
+    expect((await s.creator.run(pk, body)) as any).toMatchObject({ step: "pause" }); // not signed yet: asked again, no second deploy
+    expect(s.net.deploys).toHaveLength(1);
+    s.net.paused.add(m.treasury_id); // the owner signed + submitted set_paused(true)
+    const c = (await s.creator.run(pk, body)) as any; expect(c.status).toBe("done"); expect(c.steps).toHaveLength(5); expect(c.merchant.id).toBe(m.id);
+  });
+  it("Autopilot Off for a wallet that already has the trustline: deploy then straight to the pause step", async () => {
+    const s = setup(); s.net.accounts.set(s.kp.publicKey(), { xlm: xlmToStroops("5"), trust: true });
+    const r = (await s.creator.run(s.kp.publicKey(), { name: "Toko Off 2", autopilot: false })) as any;
+    expect(r).toMatchObject({ status: "needs_signature", step: "pause" }); expect(s.net.log).not.toContain("trustline-xdr");
+  });
+  it("create again never changes an existing shop: an older shop is not offered a pause, a second Autopilot-On call is a no-op", async () => {
+    const s = setup(); const pk = s.kp.publicKey(); const first = (await full(s, s.kp, "Warung Lama")) as any;
+    s.setNow(T0 + 7200); // past the window
+    const r = (await s.creator.run(pk, { name: "Warung Lama", preset: "aggressive", weekly_outflow: "9", autopilot: false })) as any;
+    expect(r.status).toBe("done"); expect(r.merchant).toMatchObject({ id: first.merchant.id, preset: "balanced", weekly_outflow: "500" }); expect(s.net.log).not.toContain("pause-xdr"); expect(s.net.deploys).toHaveLength(1);
+  });
+  it("a server whose network layer cannot pause refuses Autopilot Off before any XLM is spent", async () => {
+    const net = new FakeNet(); (net as any).pauseXdr = undefined; const s = setup({}, net);
+    await expect(s.creator.run(s.kp.publicKey(), { name: "Toko Off 3", autopilot: false })).rejects.toMatchObject({ code: "autopilot_off_unavailable", status: 503 }); expect(net.log).toEqual([]);
+  });
+  it("HTTP: autopilot must be a boolean; weekly_outflow stays whole USDC 1..999,999,999; the pause step carries no secret", async () => {
+    const db = openDb(":memory:"); const cfg = testCfg(); const net = new FakeNet(); net.accounts.set("x", { xlm: 0n, trust: true });
+    const creator = new TreasuryCreator({ db, cfg, net, now: () => T0 });
+    const app = await buildApp({ db, cfg, chain: new FakeChain(), now: () => T0, indexerStatus: () => ({ rpc_ok: true, last_indexed_ledger: 1, lag_ledgers: 0 }), keeperStatus: () => ({ state: "idle", failures: 0 }), creator });
+    const kp = Keypair.random(); const cookie = `${COOKIE}=${signSession(cfg.SESSION_SECRET, kp.publicKey(), T0, 3600)}`; net.accounts.set(kp.publicKey(), { xlm: xlmToStroops("5"), trust: true });
+    const post = (payload: object) => app.inject({ method: "POST", url: "/treasury/create", headers: { cookie }, payload });
+    expect((await post({ name: "Toko Http", autopilot: "no" })).statusCode).toBe(400);
+    for (const w of ["0", "1.5", "-3", "abc", "1000000000", ""]) expect((await post({ name: "Toko Http", weekly_outflow: w })).json().error, w).toBe("bad_weekly_outflow");
+    expect((await post({ name: "Toko Http", preset: "custom" })).statusCode).toBe(400);
+    const ok = await post({ name: "Toko Http", preset: "aggressive", weekly_outflow: "999999999", autopilot: false });
+    expect(ok.json()).toMatchObject({ status: "needs_signature", step: "pause" }); expect(JSON.stringify(ok.json())).not.toMatch(/S[A-Z2-7]{55}/);
+    expect(repo.getActiveMerchantByOwner(db, kp.publicKey())).toMatchObject({ preset: "aggressive", weekly_outflow: "999999999" });
   });
 });

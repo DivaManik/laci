@@ -21,10 +21,11 @@ export interface TxCfg {
   /** Wallet that must sign (the session wallet for owner actions). */
   expectAddress?: string;
 }
+let txSeq = 0; // a 2nd signature asked right after the 1st (create screen) must get a fresh dialog, not the finished one
 type Dlg =
   | { k: "connect"; who: "login" | "switch" | "owner" | "payer"; resolve: (c: Connected | null) => void }
   | { k: "signin"; w: Connected; resolve: (me: Me | null) => void }
-  | { k: "tx"; w: Connected; cfg: TxCfg; resolve: (r: { hash?: string; ledger?: number } | null) => void };
+  | { k: "tx"; n: number; w: Connected; cfg: TxCfg; resolve: (r: { hash?: string; ledger?: number } | null) => void };
 
 interface Ctx {
   status: "loading" | "out" | "in";
@@ -112,7 +113,7 @@ function Inner({ children }: { children: ReactNode }) {
 
   const signTx = useCallback(async (cfg: TxCfg) => {
     const w = await ask(cfg.expectAddress ? "owner" : "payer"); if (!w) return null;
-    return new Promise<{ hash?: string; ledger?: number } | null>((resolve) => setDlg({ k: "tx", w, cfg, resolve }));
+    return new Promise<{ hash?: string; ledger?: number } | null>((resolve) => setDlg({ k: "tx", n: ++txSeq, w, cfg, resolve }));
   }, [ask]);
 
   const value = useMemo<Ctx>(() => ({ status: me.status, address: me.address, shop: me.shop, walletName, busy, loggedOut, signIn, signOut, refresh, connect: ask, signTx }), [me, walletName, busy, loggedOut, signIn, signOut, refresh, ask, signTx]);
@@ -122,7 +123,7 @@ function Inner({ children }: { children: ReactNode }) {
       {children}
       {dlg?.k === "connect" && <ConnectDialog who={dlg.who} onDone={(c) => { dlg.resolve(c); close(); }} />}
       {dlg?.k === "signin" && <SignInDialog w={dlg.w} onDone={(m) => { dlg.resolve(m); close(); }} />}
-      {dlg?.k === "tx" && <TxDialog w={dlg.w} cfg={dlg.cfg} onDone={(r) => { dlg.resolve(r); close(); }} />}
+      {dlg?.k === "tx" && <TxDialog key={dlg.n} w={dlg.w} cfg={dlg.cfg} onDone={(r) => { dlg.resolve(r); close(); }} />}
     </C.Provider>
   );
 }

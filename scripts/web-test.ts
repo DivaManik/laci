@@ -19,7 +19,7 @@ const RPC = envFile.RPC_URL ?? "https://soroban-testnet.stellar.org";
 // The test DB starts empty, so invoice numbers restart at 1001. Replaying the treasury's old payments (which carry earlier invoice ids) would
 // "pay" the new invoices, so the indexer starts at the current ledger. Balances on screen still come from the live chain.
 const latestLedger = async () => { const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }) }); return String(((await r.json()) as { result: { sequence: number } }).result.sequence); };
-const owner = Keypair.random(), other = Keypair.random(), creator = Keypair.random(); // throwaway: never saved, never a real owner key; `creator` is funded by the testnet sponsor during the create spec
+const owner = Keypair.random(), other = Keypair.random(), creator = Keypair.random(), creator2 = Keypair.random(); // throwaway: never saved, never a real owner key; `creator` is funded by the testnet sponsor during the create spec
 const sh = (cmd: string, args: string[], cwd: string, env: Record<string, string>) => spawnSync(cmd, args, { cwd, shell: true, encoding: "utf8", env: { ...process.env, ...env } });
 
 const build = (dist: string, e2e: boolean) => {
@@ -44,8 +44,8 @@ try {
   await waitFor(API_URL + "/health");
   procs.push(start("web", "npx", ["next", "start", "-p", WEB_PORT], { cwd: "apps/web", log: "data/web-test-web.log", env: { NEXT_DIST_DIR: ".next-e2e" } }));
   await waitFor(WEB_URL + "/login");
-  const r = spawnSync("npx", ["playwright", "test"], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers",
-    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret(), E2E_CREATE_SECRET: creator.secret(), E2E_CREATE: sponsor ? "1" : "", REGISTRY_ID: envFile.REGISTRY_ID ?? "" } });
+  const r = spawnSync("npx", ["playwright", "test", ...(process.env.PW_ARGS ? process.env.PW_ARGS.split(" ") : [])], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers",
+    API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret(), E2E_CREATE_SECRET: creator.secret(), E2E_CREATE2_SECRET: creator2.secret(), E2E_CREATE: sponsor ? "1" : "", REGISTRY_ID: envFile.REGISTRY_ID ?? "" } });
   code = r.status ?? 1;
 } catch (e) { console.error(String((e as Error).message ?? e)); } finally { procs.forEach(stop); }
 process.exit(code);

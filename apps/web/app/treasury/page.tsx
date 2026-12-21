@@ -2,18 +2,22 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useLaci, useGuard } from "@/components/LaciProvider";
-import { CopyButton, Ico, Stepper, shake, useRise, type StepState } from "@/components/ui";
-import { api, errText, type CreateResult } from "@/lib/api";
+import { ownerRun, useLaci, useGuard } from "@/components/LaciProvider";
+import { CopyButton, Ico, Stepper, shake, useInk, useRise, type StepState } from "@/components/ui";
+import { Select } from "@/components/Select";
+import { api, errText, type CreateResult, type CreateRules } from "@/lib/api";
 import { PENDING_NAME } from "@/lib/shop-name";
 import { expertContract } from "@/lib/format";
-import { createStates, CREATE_STEPS } from "@/lib/create";
+import { createStates, parseWeeklyWhole, rulesLine, CREATE_PRESETS, CREATE_STEPS, DEFAULT_CREATE_PRESET, DEFAULT_CREATE_WEEKLY, PAUSE_STEP, WEEKLY_ERROR } from "@/lib/create";
+import type { PresetName } from "@laci/shared";
 
 export default function TreasuryPage() {
   const ok = useGuard({ needShop: false });
   const a = useLaci(); const rise = useRise(ok); const router = useRouter();
   const [pending, setPending] = useState<string | null>(null); const [err, setErr] = useState("");
   const [taken, setTaken] = useState(false); const [busy, setBusy] = useState(false); const [states, setStates] = useState<StepState[] | null>(null);
+  const [preset, setPreset] = useState<PresetName>(DEFAULT_CREATE_PRESET); const [weekly, setWeekly] = useState(DEFAULT_CREATE_WEEKLY); const [autopilot, setAutopilot] = useState(true);
+  const seg = useInk('[aria-selected="true"]', autopilot);
   const fresh = useRef(false); // true once this page created the treasury, so the summary stays instead of redirecting
   useEffect(() => { document.title = "Create your treasury · Laci"; setPending(sessionStorage.getItem(PENDING_NAME) ?? ""); }, []);
   // A wallet that already has a store goes to its dashboard; a wallet without a name typed goes back to register.
@@ -44,11 +48,14 @@ export default function TreasuryPage() {
   /** One idempotent backend call per round: fund -> (you sign the USDC trustline) -> deploy -> register. A failed round can simply be repeated. */
   async function create(card: Element | null) {
     if (busy) return;
-    setBusy(true); setErr(""); setTaken(false); setStates(createStates(null));
+    const w = parseWeeklyWhole(weekly);
+    if (w === null) { setErr(WEEKLY_ERROR); shake(card); return; }
+    const rules: CreateRules = { preset, weekly_outflow: w, autopilot }; const stp = !autopilot; // stp: the store starts paused (the owner signs set_paused once more)
+    setBusy(true); setErr(""); setTaken(false); setStates(createStates(null, stp));
     try {
-      let res: CreateResult = await api.createTreasury(pending!);
-      if (res.status === "needs_signature") {
-        setStates(createStates(res.steps));
+      let res: CreateResult = await api.createTreasury(pending!, rules);
+      if (res.status === "needs_signature" && res.step === "trustline") {
+        setStates(createStates(res.steps, stp));
         const first = res; let last: CreateResult | null = null;
         const signed = await a.signTx({
           title: "Add USDC to your account", approve: "Sign", expectAddress: a.address ?? undefined,
@@ -57,16 +64,26 @@ export default function TreasuryPage() {
           run: async (w, step) => {
             const signedXdr = await w.provider.signTransaction(first.xdr, w.address);
             step(0);
-            last = await api.createTreasury(pending!, signedXdr);
+            last = await api.createTreasury(pending!, rules, signedXdr);
             step(1);
             return { hash: last.status === "done" ? last.deploy_tx ?? undefined : undefined };
           },
         });
-        if (!signed || !last) { setStates(createStates(first.steps)); setErr("Nothing was sent. Press Create treasury to continue."); setBusy(false); return; }
+        if (!signed || !last) { setStates(createStates(first.steps, stp)); setErr("Nothing was sent. Press Create treasury to continue."); setBusy(false); return; }
         res = last;
       }
+      if (res.status === "needs_signature" && res.step === "pause") {
+        setStates(createStates(res.steps, true)); const pauseXdr = res.xdr;
+        const paused = await a.signTx({
+          title: "Pause autopilot", approve: "Sign", expectAddress: a.address ?? undefined,
+          rows: [["Call", <span className="mono" key="c">set_paused(true)</span>], ["Network", "Stellar testnet"]],
+          run: ownerRun(async () => pauseXdr),
+        });
+        if (!paused) { setErr("Your treasury is ready but Autopilot is still on. Press Create treasury to pause it."); setBusy(false); return; }
+        res = await api.createTreasury(pending!, rules);
+      }
       if (res.status !== "done") throw new Error("The treasury was not finished. Try again.");
-      setStates(createStates(res.steps));
+      setStates(createStates(res.steps, stp));
       fresh.current = true; sessionStorage.removeItem(PENDING_NAME);
       await a.refresh();
     } catch (e) {
@@ -74,6 +91,7 @@ export default function TreasuryPage() {
       setTaken(nameTaken); setErr(nameTaken ? "Name already taken. Choose another name." : errText(e)); setStates(null); shake(card);
     } finally { setBusy(false); }
   }
+  const wk = parseWeeklyWhole(weekly);
   return (
     <div className="auth-wrap" ref={rise}><section className="card auth tr-card rise">
       <span className="logo-tile auth-logo"><Ico name="logo" /></span>
@@ -85,10 +103,21 @@ export default function TreasuryPage() {
         <dt>Network</dt><dd>Stellar testnet</dd>
         <dt>Network fee</dt><dd>Small, paid in testnet XLM</dd>
       </dl>
-      {states && <Stepper steps={CREATE_STEPS} states={states} />}
+      <div className="tr-rules">
+        <div className="field"><label id="tr-preset-l">Preset</label>
+          <Select id="tr-preset" labelId="tr-preset-l" testid="tr-preset" value={preset} onChange={setPreset} options={CREATE_PRESETS} /></div>
+        <div className="field"><label htmlFor="tr-weekly">Weekly spending</label>
+          <div className="input-wrap"><input className={`input has-suffix${wk === null ? " bad" : ""}`} id="tr-weekly" data-testid="tr-weekly" inputMode="numeric" autoComplete="off" disabled={busy} value={weekly} onChange={(e) => setWeekly(e.target.value)} aria-invalid={wk === null} /><span className="suffix">USDC</span></div></div>
+        <p className="tr-line" data-testid="tr-rules-line" aria-live="polite">{wk === null ? <span className="err">{WEEKLY_ERROR}</span> : rulesLine(preset, wk)}</p>
+        <div className="tr-auto"><span id="tr-auto-l">Autopilot</span>
+          <div className="seg" role="tablist" aria-labelledby="tr-auto-l" ref={seg}>
+            {([true, false] as const).map((on) => <button key={String(on)} type="button" role="tab" data-testid={`tr-autopilot-${on ? "on" : "off"}`} aria-selected={autopilot === on} disabled={busy} onClick={() => setAutopilot(on)}>{on ? "On" : "Off"}</button>)}<span className="seg-ink" />
+          </div></div>
+      </div>
+      {states && <Stepper steps={autopilot ? CREATE_STEPS : [...CREATE_STEPS, PAUSE_STEP]} states={states} />}
       <p className="err" id="tr-err" role="alert">{err}</p>
       {taken && <Link className="btn btn-outline btn-block" href="/register" id="tr-rename" data-testid="tr-rename">Change name</Link>}
-      <button className="btn btn-primary btn-block btn-lg" type="button" id="tr-create" data-testid="tr-create" disabled={busy}
+      <button className="btn btn-primary btn-block btn-lg" type="button" id="tr-create" data-testid="tr-create" disabled={busy || wk === null}
         onClick={(e) => create(e.currentTarget.closest(".tr-card"))}>{busy ? "Creating…" : "Create treasury"}</button>
       <small className="muted auth-foot">You sign one transaction in {a.walletName ?? "your wallet"}.</small>
     </section></div>

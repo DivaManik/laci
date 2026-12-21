@@ -22,6 +22,22 @@ pub struct AssetInvestmentAllocation {
     pub strategy_allocations: Vec<Option<StrategyAllocation>>,
 }
 
+/// Subset of the vault's `AssetStrategySet` / `Strategy` (docs/gates/g3-vault-interface.rs); only `address` is read.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Strategy {
+    pub address: Address,
+    pub name: soroban_sdk::String,
+    pub paused: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetStrategySet {
+    pub address: Address,
+    pub strategies: Vec<Strategy>,
+}
+
 #[contractclient(name = "DefindexVaultClient")]
 #[allow(dead_code)]
 pub trait DefindexVault {
@@ -43,11 +59,18 @@ pub trait DefindexVault {
         from: Address,
     ) -> Vec<i128>;
     fn balance(env: Env, id: Address) -> i128;
+    fn get_assets(env: Env) -> Vec<AssetStrategySet>;
     fn get_asset_amounts_per_shares(env: Env, vault_shares: i128) -> Vec<i128>;
 }
 
 pub fn shares_of(env: &Env, vault: &Address) -> i128 {
     DefindexVaultClient::new(env, vault).balance(&env.current_contract_address())
+}
+
+/// True when `vault` is a single-asset vault of exactly `usdc` (what `deposit`/`pull` here assume: one-element amount vectors).
+pub fn is_usdc_vault(env: &Env, vault: &Address, usdc: &Address) -> bool {
+    let assets = DefindexVaultClient::new(env, vault).get_assets();
+    assets.len() == 1 && assets.get(0).map(|a| a.address == *usdc).unwrap_or(false)
 }
 
 /// Value (in asset stroops) of `shares` of the vault.

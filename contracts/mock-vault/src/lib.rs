@@ -25,6 +25,21 @@ pub struct AssetInvestmentAllocation {
 }
 
 #[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Strategy {
+    pub address: Address,
+    pub name: soroban_sdk::String,
+    pub paused: bool,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetStrategySet {
+    pub address: Address,
+    pub strategies: Vec<Strategy>,
+}
+
+#[contracttype]
 enum Key {
     Asset,
     Supply,
@@ -108,6 +123,17 @@ impl MockVault {
             .set(&Key::Supply, &(supply(&e) - withdraw_shares));
         token::Client::new(&e, &asset(&e)).transfer(&e.current_contract_address(), &from, &out);
         vec![&e, out]
+    }
+
+    /// Like the real vault: one asset, no strategies listed (the mock does not invest).
+    pub fn get_assets(e: Env) -> Vec<AssetStrategySet> {
+        vec![
+            &e,
+            AssetStrategySet {
+                address: asset(&e),
+                strategies: Vec::new(&e),
+            },
+        ]
     }
 
     pub fn balance(e: Env, id: Address) -> i128 {

@@ -1,4 +1,4 @@
-use soroban_sdk::{contractevent, Address, String};
+use soroban_sdk::{contractevent, Address, BytesN, String};
 
 use crate::params::Params;
 
@@ -56,6 +56,21 @@ pub struct ParamsSet {
 #[contractevent(topics = ["paused"])]
 pub struct PausedSet {
     pub paused: bool,
+}
+
+#[contractevent(topics = ["vault"])]
+pub struct VaultChanged {
+    #[topic]
+    pub nonce: u64,
+    pub old_vault: Address,
+    pub new_vault: Address,
+}
+
+#[contractevent(topics = ["upgraded"])]
+pub struct Upgraded {
+    #[topic]
+    pub nonce: u64,
+    pub wasm_hash: BytesN<32>,
 }
 
 #[contractevent(topics = ["name"])]

@@ -2,7 +2,8 @@
 //! * Rules are numbers (`Params`), decisions are deterministic (`preview`), no LLM.
 //! * `sweep`/`refill` are permissionless but can only move funds treasury <-> configured vault.
 //! * Only the owner can send money out (`withdraw`/`refund`), change params or pause.
-//! * No upgrade function, no owner/vault/usdc setter (spec 3.2 #5).
+//! * First wasm: no upgrade function, no owner/vault/usdc setter. This wasm adds two OWNER-ONLY functions (spec 7.13):
+//!   `set_vault` (only while the old vault holds none of our shares) and `upgrade`. Treasuries deployed from the first wasm stay without them.
 //! * USDC received through a W-address (CAP-84) is invisible to this contract (SAC runs no code in the receiver);
 //!   matching is off-chain from the SAC `transfer` event. `withdraw`/`refund` guarantee those funds can leave.
 #![no_std]
@@ -19,7 +20,7 @@ mod test;
 pub use errors::Error;
 pub use params::{Action, Balances, Params};
 
-use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Env, String};
+use soroban_sdk::{contract, contractimpl, contracttype, token, Address, BytesN, Env, String};
 
 const DAY_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = DAY_LEDGERS * 7;
@@ -307,6 +308,46 @@ impl Treasury {
         .publish(&e);
         bump(&e);
         Ok(())
+    }
+
+    /// Point the treasury at another DeFindex vault (same USDC). Owner only. Refused while the current vault still holds shares of this
+    /// treasury (`VaultNotEmpty`: run `vault_withdraw_all` first, so no money is stranded) and unless the new vault is a single-asset USDC vault
+    /// (`VaultMismatch`). Params, name, registry and owner are untouched. Not blocked by pause.
+    pub fn set_vault(e: Env, new_vault: Address) -> Result<(), Error> {
+        require_owner(&e);
+        let old: Address = get(&e, &Key::Vault);
+        if new_vault == old {
+            return Err(Error::NothingToDo);
+        }
+        if vault::shares_of(&e, &old) > 0 {
+            return Err(Error::VaultNotEmpty);
+        }
+        if !vault::is_usdc_vault(&e, &new_vault, &get::<Address>(&e, &Key::Usdc)) {
+            return Err(Error::VaultMismatch);
+        }
+        e.storage().instance().set(&Key::Vault, &new_vault);
+        events::VaultChanged {
+            nonce: next_nonce(&e),
+            old_vault: old,
+            new_vault,
+        }
+        .publish(&e);
+        bump(&e);
+        Ok(())
+    }
+
+    /// Replace this contract's code (same address, same storage). Owner only. The owner has full power over the treasury's code, which is
+    /// consistent with the owner owning the funds; a wrong hash can brick the treasury. The new code runs from the next invocation.
+    pub fn upgrade(e: Env, new_wasm_hash: BytesN<32>) {
+        require_owner(&e);
+        events::Upgraded {
+            nonce: next_nonce(&e),
+            wasm_hash: new_wasm_hash.clone(),
+        }
+        .publish(&e);
+        bump(&e);
+        e.deployer()
+            .update_current_contract(soroban_sdk::ContractExecutable::Wasm(new_wasm_hash));
     }
 
     /// Emergency button: burn all vault shares, funds land in this treasury (not blocked by pause).

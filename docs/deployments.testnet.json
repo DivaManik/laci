@@ -815,5 +815,14 @@
     "upload_tx": "7d90cb12a9149ee21e5fd921b16c111569e15710d378b8a69381dfdc763413be",
     "constructor": "(owner, usdc, vault, params, name, registry)",
     "note": "Replaces wasm 78806f14... for new treasuries (backend TREASURY_WASM_HASH). Older treasuries keep their old wasm."
+  },
+  "treasury_wasm_v2_set_vault_upgrade": {
+    "wasm_hash": "95f96209e204fc88be76797b3dacde02accc743673af438cbc6844c843aaf3af",
+    "upload_tx": "39df6868e6715bf31e776473507da528bacb47deabd27815870a375ad1e5dbc0",
+    "ledger": 6358786,
+    "constructor": "(owner, usdc, vault, params, name, registry) same as treasury_wasm_with_registry",
+    "adds": "owner-only set_vault(new_vault) [VaultNotEmpty=11, VaultMismatch=12, event vault] and upgrade(new_wasm_hash) [event upgraded]; spec 7.13",
+    "built_with": "stellar contract build --package treasury (stellar-cli 30.0.1), 18436 bytes",
+    "uploaded_at": "2026-12-21"
   }
 }

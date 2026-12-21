@@ -801,3 +801,135 @@ fn t_name_08_rename_does_not_touch_money_and_emits_name_event() {
     );
     assert_eq!(c.bal().total, usd(1500));
 }
+
+// ---------------------------------------------------------------- T-C-26.. set_vault / upgrade (wasm v2, spec 7.13)
+fn mock_vault_of(c: &Ctx, asset: &Address) -> Address {
+    c.env.register(MockVault, (asset.clone(),))
+}
+
+#[test]
+fn t_c_26_set_vault_owner_only() {
+    let c = setup();
+    let v2 = mock_vault_of(&c, &c.usdc.address);
+    c.no_mock_auth();
+    assert!(c.t.try_set_vault(&v2).is_err());
+    assert_eq!(c.t.config().vault, c.vault);
+    c.env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+        address: &c.owner,
+        invoke: &soroban_sdk::testutils::MockAuthInvoke {
+            contract: &c.t.address,
+            fn_name: "set_vault",
+            args: (v2.clone(),).into_val(&c.env),
+            sub_invokes: &[],
+        },
+    }]);
+    c.t.set_vault(&v2);
+    assert_eq!(c.t.config().vault, v2);
+}
+
+#[test]
+fn t_c_27_set_vault_refused_while_the_old_vault_holds_shares_then_allowed_after_exit() {
+    let c = setup();
+    c.pay(usd(1500));
+    c.t.sweep(); // 1000 into the old vault
+    let v2 = mock_vault_of(&c, &c.usdc.address);
+    assert_eq!(
+        c.t.try_set_vault(&v2).unwrap_err().unwrap(),
+        Error::VaultNotEmpty
+    );
+    assert_eq!(c.t.config().vault, c.vault);
+    let before = c.bal().total;
+    c.t.vault_withdraw_all();
+    assert_eq!(c.bal().vault_shares, 0);
+    c.t.set_vault(&v2);
+    assert_eq!(c.t.config().vault, v2);
+    // nothing was lost on the way (the vault rounds at most a few stroops)
+    assert!(
+        before - c.bal().total <= 2,
+        "lost {}",
+        before - c.bal().total
+    );
+}
+
+#[test]
+fn t_c_28_after_set_vault_sweep_and_refill_use_the_new_vault_only() {
+    let c = setup();
+    let v2 = mock_vault_of(&c, &c.usdc.address);
+    c.t.set_vault(&v2);
+    c.pay(usd(1500));
+    assert_eq!(c.t.sweep(), usd(1000));
+    assert!(mock_vault::MockVaultClient::new(&c.env, &v2).balance(&c.t.address) > 0);
+    assert_eq!(c.usdc.balance(&v2), usd(1000));
+    assert_eq!(
+        c.usdc.balance(&c.vault),
+        0,
+        "the old vault is never touched again"
+    );
+    assert_eq!(c.bal().vault_value, usd(1000));
+    // drop below the refill limit, the keeper pulls from the NEW vault
+    c.t.withdraw(&Address::generate(&c.env), &usd(300), &1);
+    c.t.withdraw(&Address::generate(&c.env), &usd(200), &2);
+    let pre = c.t.preview();
+    assert!(matches!(pre, Action::Refill(_)), "{pre:?}");
+    c.t.refill();
+    assert!(c.usdc.balance(&v2) < usd(1000));
+    assert_eq!(c.usdc.balance(&c.vault), 0);
+}
+
+#[test]
+fn t_c_29_set_vault_rejects_same_vault_other_asset_and_non_vaults() {
+    let c = setup();
+    assert_eq!(
+        c.t.try_set_vault(&c.vault).unwrap_err().unwrap(),
+        Error::NothingToDo
+    );
+    // a vault of ANOTHER asset must be refused: its deposit()/withdraw() would not be USDC
+    let other_asset = c
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&c.env))
+        .address();
+    let wrong = mock_vault_of(&c, &other_asset);
+    assert_eq!(
+        c.t.try_set_vault(&wrong).unwrap_err().unwrap(),
+        Error::VaultMismatch
+    );
+    // an address that is not a vault at all (no get_assets) fails; nothing changes
+    assert!(c.t.try_set_vault(&Address::generate(&c.env)).is_err());
+    assert!(c.t.try_set_vault(&c.usdc.address).is_err());
+    assert_eq!(c.t.config().vault, c.vault);
+}
+
+#[test]
+fn t_c_30_set_vault_emits_event_keeps_params_name_registry_and_works_while_paused() {
+    let c = setup();
+    c.pay(usd(1500));
+    c.t.sweep(); // nonce 1
+    c.t.vault_withdraw_all(); // nonce 2
+    c.t.set_paused(&true);
+    let cfg0 = c.t.config();
+    let (name0, reg0) = (c.t.name(), c.t.registry());
+    let v2 = mock_vault_of(&c, &c.usdc.address);
+    c.t.set_vault(&v2);
+    assert_eq!(last_event(&c.env), ("vault".into(), Some(3)));
+    let cfg1 = c.t.config();
+    assert_eq!(cfg1.vault, v2);
+    assert_eq!(
+        (cfg1.owner, cfg1.usdc, cfg1.params, cfg1.paused),
+        (cfg0.owner, cfg0.usdc, cfg0.params, cfg0.paused)
+    );
+    assert_eq!((c.t.name(), c.t.registry()), (name0, reg0));
+    // the owner's exit paths still work after the switch (withdraw is not blocked by pause)
+    c.t.withdraw(&Address::generate(&c.env), &usd(100), &9);
+}
+
+#[test]
+fn t_c_31_upgrade_owner_only() {
+    let c = setup();
+    let h = soroban_sdk::BytesN::from_array(&c.env, &[7u8; 32]);
+    c.no_mock_auth();
+    assert!(c.t.try_upgrade(&h).is_err());
+    // with the owner's auth the call is accepted up to the host: an unknown wasm hash is refused there, never silently ignored
+    c.mock_auth();
+    assert!(c.t.try_upgrade(&h).is_err());
+    assert_eq!(c.t.config().vault, c.vault);
+}

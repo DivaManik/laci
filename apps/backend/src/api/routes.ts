@@ -18,6 +18,7 @@ import { MoveError, type VaultMover } from "../vault-move.js";
 import { NameCheckError, NameChecker, chainRegistryHolder } from "../names.js";
 import { YieldPoolReader } from "../vault-read.js";
 import { makeVaultResolver } from "../vaults.js";
+import { buildReport, parseReportQuery, reportCsv, reportFilename, reportRows, type Position } from "../reports.js";
 
 export interface Deps {
   db: Db; cfg: Config; chain: Chain; now: () => number;
@@ -395,6 +396,30 @@ export async function buildApp(d: Deps): Promise<FastifyInstance> {
       const limit = Math.min(200, Math.max(1, Number((req.query as any).limit ?? 20)));
       const m = req.shop!;
       return { items: repo.activity(d.db, limit, m.id) };
+    });
+
+    /** Financial report (wallet session only; the shop is always the session wallet's own). Period = [from, to) epoch seconds, at most 366 days. */
+    const reportQuery = (req: FastifyRequest, reply: FastifyReply) => {
+      if (req.auth!.legacy) { reply.code(403).send({ error: "wallet_session_required" }); return null; }
+      const q = parseReportQuery(req.query as Record<string, unknown>);
+      if (!q.ok) { reply.code(400).send({ error: "bad_period", detail: q.detail }); return null; }
+      return q;
+    };
+    priv.get("/reports/summary", S, async (req, reply) => {
+      const q = reportQuery(req, reply); if (!q) return;
+      const page = z.object({ limit: z.coerce.number().int().min(1).max(500).default(50), offset: z.coerce.number().int().min(0).default(0) }).safeParse(req.query);
+      if (!page.success) return reply.code(400).send({ error: "bad_request", detail: page.error.issues });
+      const m = req.shop!;
+      let position: Position | null = null;
+      try { const s = (await freshState(m)).row; position = { op: s.op, vault_value: s.vault_value, total: s.total, ledger: s.ledger }; } catch { /* chain unreachable and no cache: the report still shows what the DB knows */ }
+      const report = buildReport(d.db, m, q, { now: d.now(), apyMinWindowSec: d.cfg.APY_MIN_WINDOW_SEC, position });
+      return { ...report, filename: reportFilename(m.name, q, "csv"), rows: reportRows(d.db, m, q.from, q.to).slice(page.data.offset, page.data.offset + page.data.limit), offset: page.data.offset };
+    });
+    priv.get("/reports/export.csv", S, async (req, reply) => {
+      const q = reportQuery(req, reply); if (!q) return;
+      const m = req.shop!;
+      reply.header("content-type", "text/csv; charset=utf-8").header("content-disposition", `attachment; filename="${reportFilename(m.name, q, "csv")}"`).header("cache-control", "no-store");
+      return reportCsv(reportRows(d.db, m, q.from, q.to), q.tz);
     });
   });
   return app;

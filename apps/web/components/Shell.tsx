@@ -12,7 +12,7 @@ export function routeKey(path: string): string {
   if (path.startsWith("/invoices/")) return "invoice";
   return path.split("/")[1] || "dashboard";
 }
-const NAV = [["dashboard", "/dashboard", "Dashboard"], ["invoices", "/invoices", "Invoices"], ["settings", "/settings", "Settings"]] as const;
+const NAV = [["dashboard", "/dashboard", "Dashboard"], ["invoices", "/invoices", "Invoices"], ["reports", "/reports", "Reports"], ["settings", "/settings", "Settings"]] as const;
 const navKey = (key: string) => (key === "invoice" ? "invoices" : key);
 
 export function Shell({ children }: { children: ReactNode }) {

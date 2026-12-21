@@ -9,6 +9,7 @@ import { dayPoints, gridMax } from "./chart";
 import { matchPreset, parseCustom, rulesOf, summary, toParams, whatIf, zoneFor } from "./rules";
 import { cleanName, nameError } from "./shop-name";
 import { DUE_DEFAULT_HOURS, DUE_PRESETS, remaining, timelineOf, nextActionText } from "./view";
+import { CUSTOM_MAX_DAYS, customBounds, customError, periodRange, periodText } from "./reports";
 import { addDays, addMonths, clampEpoch, dayEnabled, defaultDue, dueAtValid, dueBounds, hourEnabled, minuteEnabled, monthEnabled, monthGrid, parts, pickDay, pickHour, pickMinute, toEpoch } from "./datepick";
 import type { ActivityItem, InvoiceDetail, TreasuryView } from "./api";
 import { StatusBadge } from "../components/ui";
@@ -169,5 +170,38 @@ describe("T-DUE-05 expiry date & time picker maths (fixed clock: 20 Dec 2026 14:
   it("epoch conversion: a local wall time becomes absolute seconds and back; default pick is tomorrow on a half hour", () => {
     const e = toEpoch(2026, 11, 28, 17, 30); expect(Number.isInteger(e)).toBe(true); expect(parts(e)).toEqual({ y: 2026, m: 11, d: 28, h: 17, mi: 30 }); expect(e % 60).toBe(0);
     const d = defaultDue(NOW, B); expect(d).toBeGreaterThanOrEqual(NOW + 86400); expect(d - (NOW + 86400)).toBeLessThan(1800); expect(d % 1800).toBe(0); expect(dueAtValid(d, NOW)).toBe(true);
+  });
+});
+
+describe("report periods (browser time zone, [from, to) whole local days)", () => {
+  const at = (y: number, m: number, d: number, h = 12) => Math.floor(new Date(y, m, d, h).getTime() / 1000);
+  const day = (y: number, m: number, d: number) => Math.floor(new Date(y, m, d).getTime() / 1000);
+  const now = at(2026, 11, 21, 15); // Dec 21, 2026 15:00
+  it("last 7 / 30 days end after today and start 6 / 29 days back", () => {
+    expect(periodRange("7d", now)).toEqual({ from: day(2026, 11, 15), to: day(2026, 11, 22) });
+    expect(periodRange("30d", now)).toEqual({ from: day(2026, 10, 22), to: day(2026, 11, 22) });
+  });
+  it("this month / last month, also across a year change", () => {
+    expect(periodRange("month", now)).toEqual({ from: day(2026, 11, 1), to: day(2027, 0, 1) });
+    expect(periodRange("prev", now)).toEqual({ from: day(2026, 10, 1), to: day(2026, 11, 1) });
+    expect(periodRange("prev", at(2027, 0, 5))).toEqual({ from: day(2026, 11, 1), to: day(2027, 0, 1) });
+  });
+  it("custom includes the last day; unset or bad ranges give null", () => {
+    expect(periodRange("custom", now, { from: day(2026, 11, 1), to: day(2026, 11, 3) })).toEqual({ from: day(2026, 11, 1), to: day(2026, 11, 4) });
+    expect(periodRange("custom", now, { from: day(2026, 11, 3), to: day(2026, 11, 3) })).toEqual({ from: day(2026, 11, 3), to: day(2026, 11, 4) });
+    expect(periodRange("custom", now, { from: null, to: day(2026, 11, 3) })).toBeNull();
+    expect(periodRange("custom", now, { from: day(2026, 11, 4), to: day(2026, 11, 3) })).toBeNull();
+  });
+  it("custom errors: end before start, more than 366 days; exactly 366 days is fine", () => {
+    expect(customError(day(2026, 11, 4), day(2026, 11, 3))).toMatch(/before/);
+    expect(customError(day(2025, 0, 1), day(2026, 0, 2))).toMatch(new RegExp(String(CUSTOM_MAX_DAYS)));   // 367 days
+    expect(customError(day(2025, 0, 1), day(2026, 0, 1))).toBeNull();   // 366 days
+    expect(customError(day(2024, 0, 1), day(2024, 11, 31))).toBeNull();   // 366 days (leap year)
+    expect(customError(null, null)).toBeNull();
+  });
+  it("labels the first and the last included day; custom bounds are 3 years back to now", () => {
+    expect(periodText(day(2026, 11, 15), day(2026, 11, 22))).toBe("Dec 15, 2026 – Dec 21, 2026");
+    expect(periodText(day(2026, 11, 21), day(2026, 11, 22))).toBe("Dec 21, 2026");
+    const b = customBounds(now); expect(b.max).toBe(Math.floor(now / 60) * 60); expect(b.min).toBeLessThan(day(2023, 11, 22) + 1);
   });
 });

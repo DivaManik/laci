@@ -68,7 +68,7 @@ Kontrak `spike-vault` (`contracts/spike-vault`, soroban-sdk =30.0.0) memanggil v
 
 ## G5 — SDK & dompet ✅ (dompet lulus 2026-12-19)
 **Bagian SDK ✅** (`g5-sdk-encode.ts`, `@stellar/stellar-sdk` 17.4.0):
-- ⚠️ API tidak seperti dugaan spec: `Address.muxedContract(buffer)` menerima **40 byte mentah** (32 byte contract id + 8 byte big-endian mux id), bukan `(C, id)`. Tidak ada helper `(C,id)`; kita tulis `encode/decode` sendiri (di `packages/shared/muxed.ts`, D4) memakai `StrKey.decodeContract` + `Address.muxedContract` / `StrKey.decodeMuxedContract`.
+- ⚠️ API tidak seperti dugaan spec: `Address.muxedContract(buffer)` menerima **40 byte mentah** (32 byte contract id + 8 byte big-endian mux id), bukan `(C, id)`. Tidak ada helper `(C,id)`; kita tulis `encode/decode` sendiri (di `packages/shared/src/muxed.ts`, D4) memakai `StrKey.decodeContract` + `Address.muxedContract` / `StrKey.decodeMuxedContract`.
 - Round-trip lulus untuk id 0, 1, 1001, 2^64−1. `Address.fromString(W).toScVal()` → `ScAddress` tipe `scAddressTypeMuxedContract`; `Address.fromScVal` mengembalikan W yang sama.
 - Transfer SAC dengan `to = W` berhasil di-simulate, di-prepare, ditandatangani **kunci lokal** dan dikirim (tx G2 di atas). Itu = jalur `scripts/demo-payer.ts` (fallback G5 siap pakai).
 - XDR tx belum-ditandatangani untuk tes dompet: `docs/gates/g5-unsigned-transfer.xdr` (dari `GBKJPRX4…TRXW`, 1 USDC → W(spike,1001)).
@@ -77,7 +77,7 @@ Kontrak `spike-vault` (`contracts/spike-vault`, soroban-sdk =30.0.0) memanggil v
 - Tx [`7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058`](https://stellar.expert/explorer/testnet/tx/7a08c2424971d2abb18ba035e6c9b40b0afb4db740941c2121e880335ecd0058) — `USDC.transfer(from = Account 1, to = W-address WA75GOLI…D5EXZS, amount = 10000000)` (1 USDC ke W-address spike dengan mux id 1001), ditandatangani Freighter. Status SUCCESS, ledger 6325086, 2026-12-19 02:58:05Z, source `GAYOVAQX…TVEG`.
 - Diverifikasi agent lewat Horizon testnet (`successful = true`, source akun owner). Argumen `to` pada operasi = alamat muxed-contract dengan id `1001` (didekode dari XDR). Menurut pemilik, simulasi di Lab menunjukkan event `to_muxed_id = 1001`; agent tidak membaca ulang event itu di rantai pada pencatatan ini.
 - Yang BELUM dibuktikan oleh tes ini: xBull / dompet lain (hanya Freighter yang dites); tombol "Bayar dengan dompet" di app untuk G5 sendiri — itu dicatat sebagai T-WEB-03 di `docs/owner-wallet-test.md`.
-- Kesimpulan: tidak ada fallback Bagian 14 (G5) yang dipicu; tombol "Bayar via skrip demo" 🧪 tetap berlabel sebagai cadangan.
+- Kesimpulan: tidak ada fallback Bagian 14 (G5) yang dipicu; tombol "🧪 Pay with demo script" (dulu "Bayar via skrip demo") tetap berlabel sebagai cadangan.
 
 ---
 

@@ -7,12 +7,12 @@
 
 ## Commands
 ```
-cargo test -p treasury -p registry --release   # T-C-01..25 + T-NAME-01..08 (35) and T-REG-01..14 (14); mock-vault 🧪 unit tests only; --release because debug link fails here
+cargo test -p treasury -p registry --release   # treasury 41 tests (T-C-01..31, T-NAME-01..08, extras) and registry 14 (T-REG-01..14); mock-vault 🧪 unit tests only; --release because debug link fails here
 # on this machine build outside the workspace (disk): CARGO_TARGET_DIR=E:/Hackaton/cargo-target-<name>
 pnpm tsx scripts/deploy.ts --force               # now deploys with SPONSOR_SECRET (= registry admin) and REGISTRY_ID; the default name is unique per call
 pnpm tsx scripts/e2e-name-registry.ts          # real testnet: unique names (needs SPONSOR_SECRET + REGISTRY_ID, spends ~6 XLM + the first-deploy rent)
 stellar contract build --package treasury
-pnpm test                                      # vitest: shared + backend + web lib (105 tests)
+pnpm test                                      # vitest: shared + backend + web lib (30 files / 410 tests on 2026-12-22)
 pnpm tsx scripts/deploy.ts --force             # new treasury (Seimbang W=500) -> docs/deployments.testnet.json
 pnpm tsx scripts/d3-smoke.ts <treasuryId>      # real payment/sweep/withdraw/refill/refund against real vault
 cd apps/backend && pnpm tsx src/index.ts       # API :8787 + indexer + keeper (reads ../../.env)
@@ -30,7 +30,7 @@ pnpm tsx scripts/recycle.ts <treasuryId...>    # move test USDC back to owner; t
 
 ## Known limitations / decisions (feed into README "Keterbatasan")
 - Invoice master data (amount_due, due_at, description) lives only in SQLite; the "wipe DB and re-index" test (T-IDX-08) wipes the *derived* tables (payments, treasury_actions, cursors, refunds, invoice status) and rebuilds them from chain; invoice master rows are kept. On-chain invoice registry = P1 (F-17).
-- Vault is third-party (DeFindex) and upgradable by its manager; Blend strategy yield/loss rounding: 1 stroop per deposit->withdraw round trip observed.
+- The vault is a DeFindex vault (our own `CAPPFOQN…F4WN`, keeper = manager, since 2026-12-21; the team vault `CBMVK2JK…` only for older shops) and its code is upgradable by its manager; Blend strategy yield/loss rounding: 1 stroop per deposit->withdraw round trip observed.
 - Wallet signing of W-address transfers (gate G5) passed with Freighter on 2026-12-19 (`docs/gates.md`); other wallets untested. `scripts/demo-payer.ts` stays as the labelled 🧪 fallback.
 - Blend faucet: 1000 USDC once per account; more USDC = more throwaway accounts (`g4b-faucet-farm.ts`).
 - Web login = wallet signature (SEP-53) **or** Privy Google/email (`POST /auth/privy`: token + wallet ownership checked server-side) → the same HMAC session cookie (`SESSION_SECRET`, spec 8.6.2). Create treasury from the web = `POST /treasury/create` through the testnet sponsor (`SPONSOR_SECRET`, spec 8.6.3); real testnet run: `pnpm tsx scripts/e2e-privy-create.ts` (deploys a treasury, costs ~3 XLM of sponsor funds). Manual browser test: docs/web-privy-login-test.md. `MERCHANT_API_KEY` is optional and only for scripts/tests (`x-api-key`). Backend never holds the owner key: owner actions return unsigned XDR, the connected wallet signs, `POST /tx/submit` only sends.
@@ -42,7 +42,7 @@ pnpm test:web                                    # Playwright vs treasury testne
 pnpm typecheck                                   # shared + backend + web + scripts
 pnpm lint                                        # ESLint (warnings = errors)
 ```
-- Backend memakai `DEMO_PAY_ENABLED=1` hanya untuk varian tes 🧪 (tombol "Bayar via skrip demo"); default `0` → endpoint `/demo/pay/:id` 404.
+- Backend memakai `DEMO_PAY_ENABLED=1` hanya untuk varian tes 🧪 (tombol "🧪 Pay with demo script"); default `0` → endpoint `/demo/pay/:id` 404.
 - Next 15 + `@laci/shared` (sumber TS): `transpilePackages` dan webpack `extensionAlias` di `next.config.mjs`.
 - Playwright perlu `PLAYWRIGHT_BROWSERS_PATH` bila Chromium dipasang di luar default.
 

@@ -47,7 +47,7 @@ Tujuan: membuktikan Freighter bisa **menampilkan dan menandatangani** `USDC.tran
 3. Simulate → **Sign with wallet** → Submit.
 
 **Hasil yang diharapkan:** Freighter menampilkan layar konfirmasi tanpa error "unsupported/muxed", transaksi **SUCCESS**, dan di stellar.expert event transfer memuat `to_muxed_id = 1001`. Catat tx hash.
-**Bila gagal:** catat pesan error persis; fallback proyek tetap tombol 🧪 "Bayar via skrip demo" (spec Bagian 14, G5) — dan README harus menulis "menunggu dukungan dompet untuk CAP-84".
+**Bila gagal:** catat pesan error persis; fallback proyek tetap tombol 🧪 "Pay with demo script" (spec Bagian 14, G5) — dan README harus menulis "menunggu dukungan dompet untuk CAP-84".
 
 ## 5. T-WEB-03 — bayar invoice dengan dompet
 

@@ -21,7 +21,7 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `TREASURY_ID` | yes | the deployed treasury (`docs/deployments.testnet.json`) |
 | `INDEXER_START_LEDGER` | yes | the treasury's `start_ledger` from the same file (RPC keeps events ≈ 7 days) |
 | `USDC_SAC` | yes | `CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU` |
-| `DEFINDEX_VAULT` | yes | the vault for **new** shops (baked into each treasury at deploy). Old team vault: `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` (idle money, no yield); our own vault that invests into Blend: `scripts/deploy-vault.ts` (section 6). Shops created earlier keep their own vault: it is read from the chain per shop (`merchants.vault_id`), not from this variable |
+| `DEFINDEX_VAULT` | yes | the vault for **new** shops (`.env.example`: our own `CAPPFOQN…F4WN`) (baked into each treasury at deploy). Old team vault: `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` (idle money, no yield); our own vault that invests into Blend: `scripts/deploy-vault.ts` (section 6). Shops created earlier keep their own vault: it is read from the chain per shop (`merchants.vault_id`), not from this variable |
 | `BLEND_POOL` | no | Blend pool behind the vault's strategy (default TestnetV2), only used for the read-only pool rate in the Yield panel |
 | `VAULT_INVEST_MIN_IDLE` (1000000) / `VAULT_INVEST_EVERY_SEC` (60) / `POOL_CACHE_SEC` (30) | no | keeper invests a vault's idle money when it is at least this many stroops (0.1 USDC) and looks at each shop's vault at most every N seconds (right after a sweep it looks at once); `/yield/pool` cache |
 | `APY_MIN_WINDOW_SEC` (3600) | no | shortest span between first and last snapshot before the shop's own APY (from its share price) is shown. Keep **3600** for real use; **300** is fine for a quick test (noisier) |
@@ -38,7 +38,7 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `PORT` (8787), `DB_PATH` (`data/app.db`) | no | set `DB_PATH` onto the persistent volume |
 | `KEEPER_INTERVAL_MS` (30000), `INDEXER_POLL_MS` (5000) | no | one keeper loop covers every active shop (spec 8.5); `KEEPER_MIN_XLM` (20) = low-balance warning threshold for the keeper account |
 | `MERCHANT_NAME`, `WEEKLY_OUTFLOW_USDC`, `PRESET`, `INVOICE_ID_START` | no | defaults: Kopi Nusantara, 500, balanced, 1001 |
-| `DEMO_PAY_ENABLED` | no | **keep `0` in any shared deployment.** `1` + `DEMO_PAYER_SECRET` exposes the 🧪 "Bayar via skrip demo" endpoint that pays from a server-side key |
+| `DEMO_PAY_ENABLED` | no | **keep `0` in any shared deployment.** `1` + `DEMO_PAYER_SECRET` exposes the 🧪 "Pay with demo script" endpoint that pays from a server-side key |
 
 `OWNER_SECRET` is **not** needed by the backend and must not be set on it.
 
@@ -75,7 +75,7 @@ Without any hosting account, the production build and a production-mode backend 
 **C. Owner wallet:** the connected Freighter must be the owner account (`OWNER_PUBLIC`) on Testnet; signing flows are still only verified for G5/T-WEB-03/T-WEB-04 (see `owner-wallet-test.md`).
 
 ## 6. Own DeFindex vault that really invests into Blend (`scripts/deploy-vault.ts`)
-The default vault (`CBMVK2JK…`) belongs to the DeFindex team: money sent there sits idle (invested 0, APY 0) and nobody but their manager can invest it. A vault of our own, with the keeper as every role, invests into Blend through the DeFindex "USDC Blend Strategy" (proved in `docs/defindex-vault-spike-2026-12-21.md`).
+The older default vault (`CBMVK2JK…`) belongs to the DeFindex team: money sent there sits idle (invested 0, APY 0) and nobody but their manager can invest it. Our own vault `CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN` (keeper = manager) is now the default in `.env.example`; a vault of our own, with the keeper as every role, invests into Blend through the DeFindex "USDC Blend Strategy" (proved in `docs/defindex-vault-spike-2026-12-21.md`).
 ```
 pnpm tsx scripts/deploy-vault.ts --dry-run           # simulate only, sends nothing
 pnpm tsx scripts/deploy-vault.ts [--name="Laci USDC"] [--symbol=LUSDC] [--strategy=<C...>]

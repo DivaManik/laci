@@ -1,5 +1,7 @@
 # Spike vault DeFindex milik sendiri → Blend (testnet), 2026-12-21
 
+> Catatan 2026-12-22: butir 4 di bagian kesimpulan ("tidak ada fungsi upgrade") berlaku hanya untuk treasury dari wasm pertama (`180c51ac…`). Wasm baru (`95f96209…`) punya `set_vault` dan `upgrade` hanya-owner; diganti oleh `docs/vault-integration-2026-12-21.md` dan spec 7.13. Vault `CAPPFOQN…` kini menjadi default (`.env.example`).
+
 Status: **terbukti** — vault buatan kita menyetor ke pool Blend TestnetV2 dan harga share naik secara nyata.
 Tidak ada kode aplikasi (`apps/*`, `contracts/*`) yang diubah. Skrip: `scripts/spike/defindex-vault.ts` (aksi) dan
 `scripts/spike/defindex-vault-read.ts` (baca-saja). Log mentah semua langkah (termasuk hash): `docs/defindex-vault-spike-2026-12-21.run.txt`.

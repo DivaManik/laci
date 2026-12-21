@@ -1,5 +1,5 @@
 // Everything on the landing page that points at the chain or at GitHub. Nothing here is made up:
-// IDs come from docs/deployments.testnet.json and README.md, tx hashes from docs/e2e-run-2026-12-19.md (run 1).
+// IDs come from docs/deployments.testnet.json, docs/vault-integration-2026-12-21.md and README.md, tx hashes from docs/e2e-run-2026-12-19.md (run 1).
 // landing-data.test.ts re-reads those documents and fails when a value here drifts from them.
 export const REPO_URL = "https://github.com/DivaManik/laci";
 export const DOCS_URL = `${REPO_URL}#readme`;
@@ -7,14 +7,14 @@ export const APP_URL = "/dashboard";
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
 
 export const CONTRACTS = [
-  { key: "vault", label: "DeFindex vault", id: "CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN" },
+  { key: "vault", label: "DeFindex vault", id: "CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN" },
   { key: "strategy", label: "Blend USDC strategy", id: "CALLOM5I7XLQPPOPQMYAHUWW4N7O3JKT42KQ4ASEEVBXDJQNJOALFSUY" },
   { key: "registry", label: "Store name registry", id: "CA2RNJ27KW53QRBHEYOZMBLQC6TPRGSCGYMLJYO6OQJVHYEHWM26SQSB" },
 ] as const;
 
 export const contractUrl = (id: string) => `${EXPLORER}/contract/${id}`;
 export const txUrl = (hash: string) => `${EXPLORER}/tx/${hash}`;
-/** `CBMV…ZWHN` */
+/** `CAPP…F4WN` */
 export const shortId = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
 
 export type ReceiptKind = "in" | "save" | "back" | "ref";

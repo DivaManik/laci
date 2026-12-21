@@ -35,7 +35,7 @@ describe("T-HOME-03 on-chain facts match the repo records", () => {
   const readme = repo("README.md");
   it("vault, strategy and registry IDs", () => {
     const c = Object.fromEntries(CONTRACTS.map((k) => [k.key, k.id]));
-    expect(dep.treasuries.some((t) => t.vault === c.vault)).toBe(true);
+    expect(repo("docs/vault-integration-2026-12-21.md")).toContain(c.vault); // our own vault (keeper = manager); treasuries in deployments.testnet.json still list the old team vault
     expect(dep.registry.registry_id).toBe(c.registry);
     expect(readme).toContain(c.strategy);
     for (const k of CONTRACTS) expect(html).toContain(`https://stellar.expert/explorer/testnet/contract/${k.id}`);

@@ -4,7 +4,7 @@
 
 > Hackathon: **Stellar Hacks: Full Orbit** (DoraHacks) — deadline **2026-12-29 20:00 UTC = 30 Des 03:00 WIB**.
 > Target internal: **submit 2026-12-29 16:00 UTC** (4 jam cadangan).
-> Versi dokumen: 2026-12-19. Bahasa: Indonesia, identifier teknis dalam bahasa Inggris.
+> Versi dokumen: 2026-12-19 (klaim usang dibetulkan 2026-12-22, lihat `docs/stale-claims-2026-12-22.md`). Bahasa: Indonesia, identifier teknis dalam bahasa Inggris.
 > Penanda: ✅ = sudah dicek (ada & aktif di testnet), ⚠️ = BELUM diverifikasi (wajib dicek hari 1), 🧪 = mock/tiruan (wajib dilabeli jujur).
 
 ---
@@ -52,7 +52,7 @@ Setiap invoice dapat **alamat bayar unik (W-address / muxed contract address)** 
 - F-12 Refund (kelebihan bayar dikembalikan ke pengirim asal).
 - F-13 README jujur + AGENTS.md + "How to run" + daftar contract ID & tx hash.
 
-**P1 (kalau waktu cukup):** F-14 Ekspor CSV, F-15 buffer berbasis jadwal pembayaran (payout terjadwal), F-16 factory multi-merchant, F-17 registry invoice on-chain.
+**P1 (kalau waktu cukup):** ~~F-14 Ekspor CSV~~ (sudah ada: halaman `/reports`, bagian 9.1), F-15 buffer berbasis jadwal pembayaran (payout terjadwal), F-16 factory multi-merchant, F-17 registry invoice on-chain.
 
 **Di luar lingkup (JANGAN dibuat):** fiat on/off-ramp, KYC, token tiruan buatan sendiri (kecuali fallback yang dilabeli), oracle sendiri, LLM/AI untuk keputusan, lintas-chain (CCTP — ditunda pemilik), mainnet.
 
@@ -64,7 +64,7 @@ Setiap invoice dapat **alamat bayar unik (W-address / muxed contract address)** 
 | Komponen | Alamat testnet |
 |---|---|
 | DeFindex factory | `CDSCWE4GLNBYYTES2OCYDFQA2LLY4RBIAX6ZI32VSUXD7GO6HRPO4A32` |
-| DeFindex vault USDC | `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` (wasm `f345228d…16be`) |
+| DeFindex vault USDC (vault tim DeFindex, dipakai gate G1–G3) | `CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN` (wasm `f345228d…16be`). Tidak meng-invest dan bukan vault toko baru; vault milik Laci: `CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN` (`docs/vault-integration-2026-12-21.md`) |
 | DeFindex vault XLM | `CCLV4H7WTLJQ7ATLHBBQV2WW3OINF3FOY5XZ7VPHZO7NH3D2ZS4GFSF6` |
 | Strategi USDC_blend | `CALLOM5I7XLQPPOPQMYAHUWW4N7O3JKT42KQ4ASEEVBXDJQNJOALFSUY` |
 | Strategi USDC_blend-v2.1 | `CDY2C6TLNPDNETNU5Z6764MJ7WXOX7EB77YGH6HT73XCWA6ANFZJDXIF` |
@@ -94,9 +94,9 @@ Sumber alamat: `github.com/paltalabs/defindex/public/testnet.contracts.json`, `g
 | **G4** | Dari mana dapat USDC tes untuk aset itu? | Cek: faucet Circle testnet, faucet Blend (`blend-utils` mint), swap XLM→USDC lewat Soroswap. | Akun tes punya ≥ 2.000 USDC tes. |
 | **G5** | Dompet (Stellar Wallets Kit: Freighter/Varial, xBull, dll.) bisa tanda-tangan tx dengan argumen W? JS SDK 17.4.0 bisa encode/decode W? | `Address.fromString('W...')` → `toScVal()`; bangun tx `transfer`, minta sign via wallet di browser. | Tx tersign & sukses di testnet. |
 
-> **Hasil D1 (2026-12-19): G1–G4 LULUS, G5 sebagian (SDK ✅, dompet menunggu tes manual).** Detail, tx hash & fixture: `docs/gates.md`. Koreksi dari hasil gate: (1) `Address.muxedContract` di SDK 17.4.0 menerima 40 byte mentah (contract id + mux id u64 big-endian), bukan `(C,id)`; (2) event transfer: topik `to` = alamat C biasa, data = `map{amount:i128,to_muxed_id:u64}`; (3) auth deposit: transfer bersarang `usdc(self→VAULT)`; (4) share vault ≠ 1:1 (≈1,0005 USDC/share) → refill harus lewat `get_asset_amounts_per_shares`; (5) pin `soroban-sdk = "=30.0.0"`; di Windows pakai toolchain Rust `stable-x86_64-pc-windows-msvc`.
+> **Hasil D1 (2026-12-19): G1–G4 LULUS, G5 sebagian (SDK ✅, dompet menunggu tes manual).** *Diperbarui: G5 dompet LULUS untuk Freighter pada 2026-12-19 (`docs/gates.md`); dompet lain belum dites.* Detail, tx hash & fixture: `docs/gates.md`. Koreksi dari hasil gate: (1) `Address.muxedContract` di SDK 17.4.0 menerima 40 byte mentah (contract id + mux id u64 big-endian), bukan `(C,id)`; (2) event transfer: topik `to` = alamat C biasa, data = `map{amount:i128,to_muxed_id:u64}`; (3) auth deposit: transfer bersarang `usdc(self→VAULT)`; (4) share vault ≠ 1:1 (≈1,0005 USDC/share) → refill harus lewat `get_asset_amounts_per_shares`; (5) pin `soroban-sdk = "=30.0.0"`; di Windows pakai toolchain Rust `stable-x86_64-pc-windows-msvc`.
 
-**Interface vault DeFindex (asumsi, ⚠️ verifikasi dengan `stellar contract info interface --id CBMVK2…DWHN --network testnet`):**
+**Interface vault DeFindex (terverifikasi di gate G1/G3, `docs/gates/g3-vault-interface.rs`; dibaca dengan `stellar contract info interface --id CBMVK2…DWHN --network testnet`):**
 ```
 deposit(amounts_desired: Vec<i128>, amounts_min: Vec<i128>, from: Address, invest: bool) -> (Vec<i128>, i128, Option<...>)
 withdraw(withdraw_shares: i128, min_amounts_out: Vec<i128>, from: Address) -> Vec<i128>
@@ -164,17 +164,18 @@ SAC tidak memanggil kontrak penerima, jadi kontrak tidak bisa menandai invoice "
 | DB | SQLite via `better-sqlite3` | terbaru | file `data/app.db`, migrasi SQL polos |
 | Validasi | `zod` | 3.x | request body & env |
 | Frontend | Next.js (App Router) + Tailwind | 15.x | |
-| Dompet | `@creit.tech/stellar-wallets-kit` | terbaru | Freighter/Varial, xBull, Albedo |
+| Dompet | `@creit.tech/stellar-wallets-kit` | terbaru | Freighter (lewat modul `varial` kit; dites 2026-12-19), xBull dan LOBSTR (tersedia di kit, belum dites), Albedo tidak dipakai (tidak bisa menandatangani pesan masuk); selain itu login Privy (Google/email) |
 | QR | `qrcode` | terbaru | QR berisi URL `/pay/:id` |
 | Tes kontrak | `cargo test` + `soroban-sdk` testutils | | mock vault untuk unit test |
 | Tes TS | `vitest` | | unit + integrasi |
-| Tes E2E | skrip TS (`scripts/e2e.ts`) + Playwright (opsional) | | skenario "Kopi Nusantara" |
+| Tes E2E | skrip TS (`scripts/e2e-kopi-nusantara.ts`) + Playwright (opsional) | | skenario "Kopi Nusantara" |
 | Monorepo | pnpm workspaces | 9.x | |
 | RPC | `https://soroban-testnet.stellar.org` | | passphrase `Test SDF Network ; September 2015` |
 
 ---
 
 ## 5. Struktur repo
+> Rencana awal (hari 0). Struktur yang sebenarnya: `git ls-files` dan bagian peta repo di README; mis. `factory/` (P1) tidak dibuat, `contract-client/` kosong, dan keeper memakai `invest.ts` dan `set.ts`, bukan `submit.ts`.
 ```
 merchant-autopilot/
 ├─ AGENTS.md                 # aturan untuk AI agent (salin Bagian 16)
@@ -216,7 +217,7 @@ NETWORK=testnet
 RPC_URL=https://soroban-testnet.stellar.org
 NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 USDC_SAC=            # hasil G1 (jangan isi tebakan)
-DEFINDEX_VAULT=CBMVK2JK6NTOT2O4HNQAIQFJY232BHKGLIMXDVQVHIIZKDACXDFZDWHN
+DEFINDEX_VAULT=CAPPFOQN2FZDWNQDQ3FJNV6I52D54AUXCOGDZ33NAJTFN74TGZ2VF4WN   # vault milik Laci (keeper = manager); vault tim DeFindex CBMVK2JK… tidak meng-invest
 TREASURY_ID=         # diisi scripts/deploy.ts
 OWNER_PUBLIC=        # G... merchant demo
 KEEPER_SECRET=       # S... akun keeper, HANYA di .env lokal, JANGAN commit
@@ -315,7 +316,7 @@ if op < refill_below:
     return Refill(x) if x >= min_action else None
 return None
 ```
-Contoh "Kopi Nusantara" preset Seimbang (target 500, sweep >700, refill <200): saldo 1.500 → `Sweep(1000)`, saldo 50 dengan vault 1.000 → `Refill(450)`.
+Contoh "Kopi Nusantara" preset Seimbang / Balanced (target 500, sweep >750, refill <250): saldo 1.500 → `Sweep(1000)`, saldo 50 dengan vault 1.000 → `Refill(450)`.
 
 ### 7.6 Sweep → `vault.deposit`
 ```rust
@@ -362,9 +363,9 @@ Setelah tarik, cek ulang `op` (log selisih pembulatan di event).
 W = perkiraan pengeluaran mingguan yang diisi merchant.
 | Preset | target_op | refill_below | sweep_above | min_action |
 |---|---|---|---|---|
-| Konservatif | 2W | 1W | 3W | max(10 USDC, 2% W) |
-| Seimbang | 1W | 0,5W | 1,5W | max(10 USDC, 2% W) |
-| Agresif | 0,5W | 0,25W | 0,75W | max(10 USDC, 2% W) |
+| Konservatif (UI: Conservative) | 2W | 1W | 3W | max(10 USDC, 2% W) |
+| Seimbang (UI: Balanced) | 1W | 0,5W | 1,5W | max(10 USDC, 2% W) |
+| Agresif (UI: Aggressive) | 0,5W | 0,25W | 0,75W | max(10 USDC, 2% W) |
 Demo: W = 500 USDC → Seimbang = 500 / 250 / 750. (Simulasi sebelumnya pakai 500 / 200 / 700 — itu "Custom"; pilih satu dan konsisten di video.)
 
 ### 7.11 Tes kontrak (unit, `cargo test`, pakai `mock-vault` 🧪 + SAC tes via `env.register_stellar_asset_contract_v2`)
@@ -395,6 +396,7 @@ Demo: W = 500 USDC → Seimbang = 500 / 250 / 750. (Simulasi sebelumnya pakai 50
 | T-C-23 | `set_name` oleh non-owner | gagal auth, nama tetap |
 | T-C-24 | `set_name` oleh owner | nama berubah, event `name` memuat nonce berurutan |
 | T-C-25 | Rename di tengah sweep/refill/withdraw | hasil identik dengan tanpa rename |
+| T-C-26..31 | `set_vault` / `upgrade` (wasm baru, 7.13) | `set_vault` hanya owner; ditolak selama vault lama masih punya shares; sweep/refill memakai vault baru; ditolak untuk vault sama, aset lain, bukan vault; event `vault`, params/nama/registry tetap, jalan saat paused; `upgrade` hanya owner |
 | T-NAME-01..08 | Treasury ↔ registry | constructor mengklaim nama; nama kembar (huruf besar/kecil, spasi ganda, tab) → deploy gagal `NameTaken`; panjang tetap `InvalidName`; `set_name` ke nama terpakai → `NameTaken` dan state tidak berubah; `set_name` memindahkan klaim (nama lama bebas, toko lain bisa memakainya); ganti kapitalisasi nama sendiri boleh; deploy tanpa auth admin registry gagal (tidak bisa squat); event `name` + saldo tidak terpengaruh |
 
 ### 7.12 Kontrak `registry` — nama toko unik di seluruh treasury (`contracts/registry`, F-18)
@@ -462,7 +464,7 @@ CREATE INDEX invoices_merchant ON invoices(merchant_id, status);  CREATE INDEX s
 
 ### 8.2 F-02 Pembuatan invoice
 - `id` = `max(id)+1` (mulai `INVOICE_ID_START`), dalam transaksi DB.
-- `w_address` = encode muxed contract address dari `TREASURY_ID` + `id` (helper di `packages/shared/muxed.ts`; ⚠️ pakai API SDK 17.4.0 hasil G5; kalau SDK belum punya helper, encode StrKey sendiri sesuai SEP-23/CAP-84 dan **uji round-trip**).
+- `w_address` = encode muxed contract address dari `TREASURY_ID` + `id` (helper di `packages/shared/src/muxed.ts`; ⚠️ pakai API SDK 17.4.0 hasil G5; kalau SDK belum punya helper, encode StrKey sendiri sesuai SEP-23/CAP-84 dan **uji round-trip**).
 - `due_at` default = sekarang + 24 jam.
 - Response: `{id, w_address, amount_due, pay_url, qr_png_data_url}`.
 
@@ -516,7 +518,7 @@ setiap KEEPER_INTERVAL_MS:
   gagal → failures++, backoff 30s·2^n (maks 10 menit); 5 gagal beruntun → /health = degraded
 ```
 **Banyak toko (`KeeperSet`, `apps/backend/src/keeper/set.ts`).** Satu loop, satu kunci `KEEPER_SECRET` (permissionless; hanya fee payer). Tiap putaran: `sync()` (satu SELECT `merchants WHERE retired_at IS NULL`) menambah `Keeper` untuk toko baru (mis. dari `POST /treasury/create`, tanpa restart) dan membuang toko yang di-retire; lalu toko dikunjungi **berurutan satu per satu** (round-robin). Satu akun keeper = satu sequence number, jadi tidak pernah ada dua tx keeper in-flight (loop tunggal + penjaga `running` bila `tick()` dipanggil tumpang tindih). Isolasi gagal: tiap toko punya `Keeper` sendiri (failures, backoff 30s·2^n, state); error satu toko dicatat di `keeper_runs` toko itu dan toko lain tetap jalan. Keputusan = `preview()` on-chain per treasury, params dibaca dari rantai; logika keputusan tidak berubah, tanpa LLM. Log ringkas: tiap sweep/refill; kegagalan sebuah toko maksimal tiap 10 menit; pemulihan sekali. `/health` memuat angka agregat saja (`keeper_shops`, `keeper_failing`, `keeper_low_xlm`); `keeper_state` = terburuk di antara toko (degraded > ok > idle; satu toko = status toko itu). Saldo XLM akun keeper dicek lewat Horizon tiap ≤ 10 menit; di bawah `KEEPER_MIN_XLM` (20) → peringatan di log dan `keeper_low_xlm: true`, tanpa crash. Skala: biaya per putaran ≈ N panggilan `preview` (read) + tx hanya untuk toko yang perlu aksi (± 5–30 dtk per tx, berurutan); aman sampai puluhan toko dengan `KEEPER_INTERVAL_MS` 30 dtk. Di atas itu, sweep yang lama menunda toko di belakangnya; solusinya beberapa akun keeper (satu `KeeperSet` per kunci, toko dipartisi), belum dibangun.
-**Template alasan** (`packages/shared/reasons.ts`, deterministik, angka diformat 2 desimal):
+**Template alasan** (`packages/shared/src/reasons.ts`, deterministik, angka diformat 2 desimal):
 - Sweep: `"Saldo operasional {op} USDC > batas sweep {sweep_above}. Menyimpan {x} USDC ke vault agar saldo kembali ke target {target}."`
 - Refill: `"Saldo operasional {op} USDC < batas refill {refill_below}. Menarik {x} USDC dari vault (nilai vault {v})."`
 - None: `"Saldo {op} USDC dalam rentang aman ({refill_below}–{sweep_above}). Tidak ada aksi."`
@@ -553,7 +555,7 @@ Selama migrasi terbuka `/treasury/create` ditolak (`move_in_progress`) dan `/aut
 | `GET /yield?limit=&window_hours=` | sesi | hasil vault: `put_in`, `earned`, `vault_value`, `swept_total`, `refilled_total`, `pulled_total`, `series` (dari `vault_snapshots`), `apy_estimate` (atau `null`). Lihat 8.6.1. |
 | `POST /treasury/params` | sesi | return XDR `set_params` (owner tanda tangan) |
 | `GET /activity?limit=` | sesi | gabungan payments + treasury_actions + keeper_runs, urut waktu |
-| `GET /export.csv` | sesi | P1 F-14 |
+| `GET /reports/summary`, `GET /reports/export.csv` | sesi dompet | laporan keuangan per periode dan unduhan CSV (F-14; `docs/reports-2026-12-21.md`) |
 | `GET /health` | publik | `{rpc_ok, last_indexed_ledger, lag_ledgers, keeper_state, keeper_shops, keeper_failing, keeper_low_xlm, last_keeper_run}` |
 
 ### 8.6.1 `GET /yield` (hanya baca, dihitung dari `treasury_actions` + `treasury_state` + `vault_snapshots`)
@@ -679,7 +681,8 @@ UI = port mockup (`Laci-mockup`: gaya Neo, kartu bayangan keras, Inter + Space G
 | `/login` | publik | Hubungkan dompet → tanda tangan pesan gratis (SEP-53) → sesi; atau "Continue with Google / email" (Privy) → token akses → sesi. Dompet bertoko → `/dashboard`; tanpa toko → `/register`. | 8.6.2 |
 | `/register` | sesi tanpa toko | Nama bisnis (2–50 karakter), tervalidasi. Lanjut ke `/treasury`. | — |
 | `/treasury` | sesi | "Create your treasury" untuk dompet tanpa toko, nama dari `/register`: tombol memanggil `POST /treasury/create` (progres per langkah; dompet menandatangani trustline USDC); sesudah sukses kartu "Your treasury" (nama, kontrak). Dompet yang sudah bertoko → `/dashboard`; tanpa nama → `/register`. | 8.6.3 |
-| `/dashboard` (`/` → redirect) | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx). | F-10 |
+| `/` | publik | Landing page (bukan redirect; "Launch app" ke `/dashboard`; Disconnect kembali ke sini). `docs/landing-home-2026-12-21.md`. | — |
+| `/dashboard` | sesi + toko | Saldo operasional, vault (+ chip yield, panel Yield), total, grafik op vs vault, Next action, Keeper health, Recent activity (laci tx). | F-10 |
 | `/reports` | sesi + toko | Laporan keuangan per periode (kartu angka, rincian transaksi), unduh CSV, PDF lewat cetak browser. API: `GET /reports/summary`, `GET /reports/export.csv` (hanya sesi dompet). Definisi angka: `docs/reports-2026-12-21.md`. | — |
 | `/invoices` | sesi + toko | Buat cepat (jumlah + deskripsi), tab status, tabel. | F-02, F-05 |
 | `/invoices/[id]` | sesi + toko | Ringkasan bayar, timeline, kartu Refund (tanda tangan dompet owner), tautan halaman bayar. | F-12 |
@@ -695,7 +698,7 @@ Header: menu dompet (Copy address / Switch account / Disconnect), toast. Switch 
 2. Bangun tx: `USDC_SAC.transfer(from=payer, to=Address(W), amount=sisa_tagihan)`; simulate → prepare.
 3. `kit.signTransaction(xdr, {networkPassphrase})` → `sendTransaction` → poll.
 4. Tampilkan "Terkirim, menunggu konfirmasi indexer…" → status jadi Lunas saat indexer mencocokkan (target < 15 dtk).
-5. Fallback jika G5 gagal (dompet tidak bisa W): tombol "Bayar via skrip demo" **dilabeli** dan `scripts/demo-payer.ts` (tanda tangan dari secret lokal). Catat di README.
+5. Fallback jika G5 gagal (dompet tidak bisa W): tombol "🧪 Pay with demo script" **dilabeli** dan `scripts/demo-payer.ts` (tanda tangan dari secret lokal). Catat di README.
 
 ### 9.3 Tes frontend
 | ID | Skenario | Diharapkan |

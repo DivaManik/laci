@@ -1,5 +1,7 @@
 # Laporan uji fitur menyeluruh — Laci (2026-12-19)
 
+> Catatan 2026-12-22: laporan ini adalah hasil 2026-12-19. Jumlah tes, label UI (kini Inggris), kartu "Unmatched payments" (dihapus) dan "single vault" (kini vault per toko) sudah berubah; keadaan terbaru ada di `docs/*-2026-12-21.md` dan `docs/vault-integration-2026-12-21.md`.
+
 Diminta pemilik: "test semua fitur dulu". Semua yang bertanda **LULUS** di bawah benar-benar dijalankan hari ini oleh agent terhadap **Stellar testnet nyata** (bukan mock; vault DeFindex, USDC SAC dan kontrak treasury asli). Yang butuh dompet browser **tidak bisa diuji agent** dan dipisah di bagian 7. Tidak ada secret di dokumen ini.
 
 > ⚠️ Testnet saja. Pembayar di semua tes otomatis = 🧪 **skrip demo-payer** (kunci biasa, bukan dompet). Penandatangan owner di skrip = kunci owner dari `.env` lokal, **hanya pada treasury uji** (bukan treasury milik pemilik).

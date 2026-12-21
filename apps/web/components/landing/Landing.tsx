@@ -196,7 +196,7 @@ export function Landing() {
                   <div className={c("sc-row")}><span>Customer pays</span><b>USDC</b></div>
                   <div className={c("sc-bar")}><i /></div>
                 </div>
-                <p>They pay in dollars (USDC) from any Stellar wallet. No account needed on their side.</p>
+                <p>They pay in dollars (USDC) from a Stellar wallet. No Laci account needed on their side.</p>
               </div>
               <div className={c("step reveal")}>
                 <Art cls="step-art" src="/landing/img/step-3-autopilot.webp"><span className={c("n n-green")}>3</span></Art>

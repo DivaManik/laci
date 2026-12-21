@@ -26,7 +26,7 @@ Baca dulu: `docs/spec.md` (sumber kebenaran) → `docs/gates.md` (hasil gate) �
 
 | Area | Lokasi | Tes | Perintah |
 |---|---|---|---|
-| Kontrak treasury (Rust, tanpa fungsi upgrade) | `contracts/treasury` | T-C-01..25 (+ ekstra) | `cargo test -p treasury` |
+| Kontrak treasury (Rust; wasm pertama tanpa fungsi upgrade, wasm baru punya `set_vault` + `upgrade` hanya-owner, spec 7.13) | `contracts/treasury` | T-C-01..31 (+ ekstra) | `cargo test -p treasury` |
 | 🧪 mock-vault (HANYA unit test kontrak) | `contracts/mock-vault` | dipakai T-C-* | — |
 | Shared (W-address, uang, preset, template alasan) | `packages/shared` | `shared.test.ts` | `pnpm test` |
 | Backend (DB, indexer, reconcile, keeper, API) | `apps/backend` | T-IDX, T-REC, T-KEEP, T-INV, T-API | `pnpm test` |
@@ -39,7 +39,7 @@ Sebelum commit: `pnpm typecheck && pnpm lint && pnpm test && cargo fmt --all --c
 
 Aturan tambahan yang sudah berlaku di repo ini:
 - **Backend tidak pernah memegang kunci owner.** Aksi owner (refund, withdraw, set_params, pause) = backend mengembalikan XDR *belum ditandatangani*; dompet owner yang menandatangani; `POST /tx/submit` hanya mengirim.
-- **Tombol "Bayar via skrip demo"** (`DEMO_PAY_ENABLED=1`, default `0`) = 🧪 fallback gate G5, berlabel di UI. Jangan menyebutnya "bayar dengan dompet".
+- **Tombol "🧪 Pay with demo script"** (`DEMO_PAY_ENABLED=1`, default `0`) = 🧪 fallback gate G5, berlabel di UI. Jangan menyebutnya "bayar dengan dompet".
 - **Gate G5 lulus untuk Freighter (2026-12-19, dicatat di `docs/gates.md`).** T-WEB-03 dan separuh tanda tangan T-WEB-04 juga lulus (`docs/owner-wallet-test.md` §10). **T-WEB-05 (refund tertanda dompet) belum dites** — jangan menulis lulus sebelum pemilik mencatatnya. Dompet lain (xBull dll.) belum dites; jangan mengklaim dukungan umum.
 - Tes testnet memakai USDC tes yang terbatas (faucet Blend 1.000/akun): jalankan `scripts/recycle.ts <treasury>` sesudahnya; tambah USDC via `scripts/gates/g4b-faucet-farm.ts`.
 - Setiap deploy treasury menambah entri nyata ke `docs/deployments.testnet.json`; jangan menghapus/mengedit entri.

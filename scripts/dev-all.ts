@@ -39,7 +39,7 @@ console.log(`
  Web:       ${WEB}        (sign in with your wallet)
  API:       ${API}/health
  Treasury:  ${process.env.TREASURY_ID}
- Demo pay:  ${demo ? "ON — 🧪 'Bayar via skrip demo' button / pnpm tsx scripts/demo-payer.ts <invoiceId> (not a wallet)" : "off"}
+ Demo pay:  ${demo ? "ON — 🧪 'Pay with demo script' button / pnpm tsx scripts/demo-payer.ts <invoiceId> (not a wallet)" : "off"}
  Logs:      data/dev-backend.log, data/dev-web.log     Stop: Ctrl+C
 ═══════════════════════════════════════════════════════`);
 await new Promise(() => {});

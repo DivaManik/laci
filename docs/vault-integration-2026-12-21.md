@@ -1,5 +1,7 @@
 # Own DeFindex vault in Laci + moving shops to it (2026-12-21)
 
+> Note 2026-12-22: the "unmatched" incoming payment mentioned under known limitations is no longer recorded or shown: only payments that match an invoice of the shop are kept (`docs/invoice-only-payments-2026-12-21.md`).
+
 Branch `DivaManik/vault-spike`, testnet only. Evidence logs: `vault-integration-2026-12-21.run.txt` (invest, 22 min) and `vault-integration-2026-12-21.move-run.txt` (move + migration). Every tx hash below is from those logs.
 
 ## 1. What changed

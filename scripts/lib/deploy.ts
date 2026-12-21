@@ -22,7 +22,7 @@ export async function deployTreasury(opts: { weekly?: bigint; note?: string; nam
   const W = opts.weekly ?? 500n;
   const preset: PresetName = opts.preset ?? "balanced";
   const params = paramsStrings(paramsForPreset(preset, W)); // same numbers as before for "balanced" (target W, refill W/2, sweep 1.5W, min max(10, 2% W))
-  const name = opts.name ?? `Laci demo ${new Date().toISOString().slice(0, 19).replace(/\D/g, "")}`; // names are unique across the registry: a fixed default would fail on the second deploy
+  const name = opts.name ?? `Laci store ${new Date().toISOString().slice(0, 19).replace(/\D/g, "")}`; // names are unique across the registry: a fixed default would fail on the second deploy
   const owner = process.env.OWNER_PUBLIC!, usdc = process.env.USDC_SAC!, vault = process.env.DEFINDEX_VAULT!;
   // The constructor claims the name in the registry, which needs the REGISTRY ADMIN's auth: the deployer (source account) is the sponsor = registry admin.
   // The owner stays OWNER_PUBLIC (the constructor needs no owner signature). Never prints a secret.

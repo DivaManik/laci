@@ -4,7 +4,7 @@
 // Usage: tsx scripts/web-test.ts   (SHOTS_DIR=<dir> also takes the Edge screenshots; WEB_PORT/API_PORT override the ports)
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { parse } from "dotenv";
 import { Keypair } from "@stellar/stellar-sdk";
 import { start, stop, waitFor, type Managed } from "./lib/proc.js";
@@ -28,6 +28,8 @@ const build = (dist: string, e2e: boolean) => {
 };
 const check = (dist: string, ...flags: string[]) => { const r = spawnSync("npx", ["tsx", "scripts/check-no-e2e-wallet.ts", `apps/web/${dist}`, ...flags], { shell: true, stdio: "inherit" }); if (r.status !== 0) throw new Error("test-wallet scan failed"); };
 
+// Chromium: PLAYWRIGHT_BROWSERS_PATH if set, else the author's machine folder when it exists, else Playwright's default cache (run `npx playwright install chromium` once).
+const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? (existsSync("E:/Hackaton/tools/playwright-browsers") ? "E:/Hackaton/tools/playwright-browsers" : undefined);
 for (const f of ["data/web-test.db", "data/web-test.db-wal", "data/web-test.db-shm"]) rmSync(f, { force: true });
 const procs: Managed[] = []; let code = 1;
 try {
@@ -44,7 +46,7 @@ try {
   await waitFor(API_URL + "/health");
   procs.push(start("web", "npx", ["next", "start", "-p", WEB_PORT], { cwd: "apps/web", log: "data/web-test-web.log", env: { NEXT_DIST_DIR: ".next-e2e" } }));
   await waitFor(WEB_URL + "/login");
-  const r = spawnSync("npx", ["playwright", "test", ...(process.env.PW_ARGS ? process.env.PW_ARGS.split(" ") : [])], { shell: true, stdio: "inherit", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "E:/Hackaton/tools/playwright-browsers",
+  const r = spawnSync("npx", ["playwright", "test", ...(process.env.PW_ARGS ? process.env.PW_ARGS.split(" ") : [])], { shell: true, stdio: "inherit", env: { ...process.env, ...(browsersPath ? { PLAYWRIGHT_BROWSERS_PATH: browsersPath } : {}),
     API_URL, WEB_URL, TREASURY_ID: pick("TREASURY_ID"), E2E_WALLET_SECRET: owner.secret(), E2E_OTHER_SECRET: other.secret(), E2E_CREATE_SECRET: creator.secret(), E2E_CREATE2_SECRET: creator2.secret(), E2E_CREATE: sponsor ? "1" : "", REGISTRY_ID: envFile.REGISTRY_ID ?? "" } });
   code = r.status ?? 1;
 } catch (e) { console.error(String((e as Error).message ?? e)); } finally { procs.forEach(stop); }

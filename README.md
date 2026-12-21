@@ -96,26 +96,39 @@ Earlier proofs: gate G2 payment to a `W…` with `to_muxed_id` in the event `e0d
 
 ## How to run (local, against Stellar testnet)
 
-Prerequisites: Node ≥ 22.12, pnpm 10, Rust stable + target `wasm32v1-none`, `stellar` CLI 30.x on PATH (or `STELLAR_BIN`). Windows notes: [`docs/dev-notes.md`](docs/dev-notes.md). No hosted demo exists yet; everything runs on your machine.
+Prerequisites (versions used in the clean-clone run of 2026-12-22, [`docs/clean-run-2026-12-22.md`](docs/clean-run-2026-12-22.md)): Git, **Node 22.18** (≥ 22.12), **pnpm 10.27**, **Rust 1.94 stable** + `rustup target add wasm32v1-none`, and the **`stellar` CLI 30.0.1** on `PATH` (or set `STELLAR_BIN`). Internet access to Stellar testnet, friendbot and the Blend faucet. No hosted demo exists yet; everything runs on your machine.
+
+- **Windows:** use the MSVC Rust toolchain (Visual Studio Build Tools); the GNU toolchain needs `gcc` and the contract build fails without it (set `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`). More in [`docs/dev-notes.md`](docs/dev-notes.md). This is the OS the run below was done on. **Linux/macOS were not tried** (the scripts are plain Node/`stellar` calls and CI runs on Linux).
+- Not tested: installing the `stellar` CLI from scratch (we used the prebuilt 30.0.1 binary); take it from the stellar-cli releases page.
 
 ```bash
 git clone https://github.com/DivaManik/laci.git laci && cd laci          # 1
-pnpm install                                   # 2
-pnpm setup:local                               # 3  .env + keys (friendbot) + test USDC (Blend faucet) + build + deploy treasury -> TREASURY_ID in .env
-pnpm dev:all                                   # 4  backend :8787 (API + indexer + keeper) and web :3000 together (needs SESSION_SECRET, which setup:local writes)
-# 5: open http://localhost:3000, Connect wallet (Freighter, Testnet), sign the free sign-in message, create an invoice
-pnpm tsx scripts/demo-payer.ts 1001            # 6  🧪 pay it from the demo payer script (or use the on-page 🧪 button)
+pnpm install                                   # 2  ~3 min
+pnpm setup:local                               # 3  ~4 min the first time (the wasm builds take ~1.5 min)
+pnpm dev:all                                   # 4  backend :8787 (API + indexer + keeper) + web :3000 together
+# 5: open http://localhost:3000, Connect wallet (Freighter, Testnet), sign the free sign-in message, create your store, create an invoice
+pnpm tsx scripts/demo-payer.ts 1001            # 6  🧪 pay invoice 1001 from the demo payer script (or use the on-page 🧪 button)
 ```
 
-Then watch the invoice flip to *Lunas* and, once cash exceeds the sweep limit (750 USDC with the default preset), the keeper's reason appear in *Aktivitas*. Secrets live only in the gitignored `.env`. `pnpm dev:all --prod` runs the production build of the web app; `--no-demo-pay` turns the 🧪 demo-pay endpoint off. Deployment configs (not run): [`docs/deploy.md`](docs/deploy.md). A real local run with evidence: [`docs/local-deploy-test-2026-12-19.md`](docs/local-deploy-test-2026-12-19.md).
+What `setup:local` does (idempotent, testnet only, writes secrets only to the gitignored `.env`, never prints them): creates and funds five **new** throwaway accounts with friendbot (owner, keeper, demo payer, supplier, sponsor: 10 000 testnet XLM each), takes 1 000 test USDC for the owner and the demo payer from the Blend faucet, builds the treasury and registry wasm, deploys **your own name registry** (admin = your sponsor key; the registry in the project's records belongs to our key, so nobody else could deploy against it) and deploys one treasury on the default vault (`CAPPFOQN…`, an own vault that is already invested in Blend, so a sweep earns yield even though your keeper is not its manager). Total spend in our run: under 0.5 XLM from the sponsor per deploy (about 1.3 XLM for the registry plus three treasuries), nothing you need to top up. It also appends your deploy to the tracked `docs/deployments.testnet.json` (`git status` shows it modified; do not commit it).
+
+Notes:
+- **No Privy app, sponsor or owner key of ours is needed**, and none is used: the `.env` from `setup:local` is everything. Google/email login stays off until you set `PRIVY_APP_ID`, `PRIVY_APP_SECRET` and `NEXT_PUBLIC_PRIVY_APP_ID` (the Google/email button stays hidden). Wallet login needs a browser wallet (Freighter, Testnet).
+- **The treasury in `.env` belongs to the generated `OWNER_SECRET`, not to your browser wallet.** With a different wallet, the app sends you to *Register*: name your store and *Create* deploys a new treasury for you (the sponsor funds the account and deploy; you sign only the USDC trustline). To drive the `.env` treasury from the browser instead, import that `OWNER_SECRET` into Freighter. Invoices and the 🧪 demo payer work against whichever store you are signed in to. We did **not** drive Freighter in this run.
+- The demo payer holds 1 000 test USDC: enough for one 800 USDC invoice (the keeper sweeps above 750 with the default preset). For more: `pnpm tsx scripts/top-up.ts DEMO_PAYER 700` (moves USDC from the owner).
+- Ports taken? `PORT=8851 WEB_PORT=3150 pnpm dev:all` (PowerShell: `$env:PORT=8851; $env:WEB_PORT=3150; pnpm dev:all`); then use `PORT=8851 pnpm tsx scripts/demo-payer.ts 1001`.
+- Starting over with a new treasury (edit `TREASURY_ID`/`INDEXER_START_LEDGER` in `.env` empty, run `pnpm setup:local` again) needs `data/app.db` deleted too: the database remembers the old treasury.
+- The invoice flips to paid (*Lunas*) within ~10–20 s of the payment, and once cash exceeds the sweep limit the keeper's sentence appears in *Aktivitas* within about one or two minutes (`[keeper] shop #1: sweep` in `data/dev-backend.log`). `pnpm dev:all --prod` runs the production build of the web app; `--no-demo-pay` turns the 🧪 demo-pay endpoint off. The log line "the keeper is not its rebalance manager" is expected: only the vault's manager can switch on investing, which the default vault already has.
+- Deployment configs (not run): [`docs/deploy.md`](docs/deploy.md). Earlier local run with evidence: [`docs/local-deploy-test-2026-12-19.md`](docs/local-deploy-test-2026-12-19.md).
 
 Tests:
 
 ```bash
 pnpm typecheck && pnpm lint && pnpm test   # tsc (incl. scripts) + ESLint + TS tests (shared, backend incl. wallet-login T-AUTH-*, Privy login T-PRIVY-*, sponsor create T-CREATE-*, web lib/provider) — no network
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
-cargo test -p treasury -p registry --release   # 35 treasury tests (T-C-01..25 + T-NAME-01..08 + extras) + 14 registry tests (T-REG-01..14); use --release on Windows (debug link fails)
-pnpm test:web                        # 2 Next builds (the production build is scanned: no test wallet) + 20 Playwright tests (22 with SHOTS_DIR) vs the real testnet treasury; no deploy, no funds moved. See docs/web-tests.md
+cargo test -p treasury -p registry --release   # 41 treasury tests (T-C-01..31 + T-NAME-01..08 + extras) + 14 registry tests (T-REG-01..14); ~3 min cold; use --release on Windows (debug link fails)
+npx playwright install chromium     # once (or set PLAYWRIGHT_BROWSERS_PATH to an existing install)
+TEST_WEB_PORT=3150 TEST_API_PORT=8851 pnpm test:web --no-create   # 2 Next builds (the production build is scanned: no test wallet) + ~70 Playwright tests vs your testnet treasury (~6 min); --no-create skips the specs that deploy a treasury through your sponsor; the two legacy-name specs skip themselves on your own registry. See docs/web-tests.md
 pnpm tsx scripts/e2e-kopi-nusantara.ts --runs=2   # the E2E above, ~4.5 min per run
 ```
 

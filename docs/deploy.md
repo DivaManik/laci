@@ -1,14 +1,14 @@
 # Deploy notes (not executed on a public host; production mode verified locally)
 
-> **Status:** these configs are prepared but **nothing has been deployed**. The owner decided to test locally first (see [`local-deploy-test-2026-12-19.md`](local-deploy-test-2026-12-19.md)). `apps/web/vercel.json` and `apps/backend/Dockerfile` have **not been run on a real Vercel/Docker host**: there is no Docker on the dev machine and no deploy was made. Treat them as a starting point and expect to adjust.
+> **Status:** the **Vercel (web) + VPS (backend)** setup in section 8 is the one the owner chose and is the current plan; the repo can show it working locally (`pnpm test:web --proxy`) but the public deploy itself is **not proven by anything in this repo** (see "Not proven" in section 8). The older notes below were written before that decision: these configs are prepared but **nothing had been deployed** when they were written. The owner decided to test locally first (see [`local-deploy-test-2026-12-19.md`](local-deploy-test-2026-12-19.md)). `apps/web/vercel.json` and `apps/backend/Dockerfile` have **not been run on a real Vercel/Docker host**: there is no Docker on the dev machine and no deploy was made. Treat them as a starting point and expect to adjust.
 
 Two pieces: a **web** app (Next.js, stateless) and a **backend** (one long-running Node process: API + indexer + keeper, with a SQLite file). The backend must run continuously (the keeper and indexer are loops) and needs a **persistent disk** for the DB. Serverless functions are not suitable for the backend.
 
 ## 1. Web → Vercel (static-ish Next.js 15)
 - Project settings: **Root Directory** `apps/web` (config in `apps/web/vercel.json`: install runs at the monorepo root with `pnpm install --frozen-lockfile`, build = `pnpm build`).
-- Env vars (Production + Preview): `NEXT_PUBLIC_API_URL` = public URL of the backend (https), optionally `NEXT_PUBLIC_RPC_URL`.
+- Env vars (Production + Preview): see section 8 (the API is reached through the web's own `/api`, so `NEXT_PUBLIC_API_URL=/api`), optionally `NEXT_PUBLIC_RPC_URL`.
 - The backend's `PUBLIC_BASE_URL` must be the web's public URL (it is used in `pay_url` and in the QR code).
-- Because `NEXT_PUBLIC_*` is inlined at build time, redeploy the web after changing the backend URL.
+- Because `NEXT_PUBLIC_*` and the rewrite target are fixed at build time, redeploy the web after changing them.
 
 ## 2. Backend → any container/VM host (Fly, Railway, Render, VPS)
 Build from the **repo root**: `docker build -f apps/backend/Dockerfile -t laci-backend .` (untested). Mount a volume at `/data` (`DB_PATH=/data/app.db`). Expose `8787`; health check = `GET /health` (green when `rpc_ok` and `lag_ledgers` small).
@@ -33,7 +33,8 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 | `SPONSOR_SECRET` | no | testnet sponsor that funds new accounts and deploys their treasury (spec 8.6.3). **Host secret.** Unset = `/treasury/create` answers 503. Tune with `SPONSOR_FUND_XLM` (2.5), `SPONSOR_DAILY_LIMIT_XLM` (50), `SPONSOR_MIN_BALANCE_XLM` (20), `CREATE_RATE_PER_MIN` (10), `TREASURY_WASM_HASH`. Testnet only: do not enable on a mainnet deployment without a funding design |
 | `MERCHANT_API_KEY` | no | OPTIONAL legacy key (≥ 8 chars) for scripts/tests via `x-api-key`. Leave unset in production: unset = that path is closed. The web never uses it |
 | `KEEPER_SECRET` | for the keeper | secret key of a funded testnet account (XLM only; it pays fees, cannot move funds elsewhere). **Set as a host secret, never in the repo/image.** Without it the keeper is disabled |
-| `PUBLIC_BASE_URL` | yes in prod | the web's public URL |
+| `PUBLIC_BASE_URL` | yes in prod | the web's public URL (the Vercel address, no trailing slash) |
+| `TRUST_PROXY` | no | proxy addresses whose `X-Forwarded-For` is believed, e.g. `loopback` behind Caddy on the same host. Unset (default) = `req.ip` is the socket's address. Only the per-IP rate limits (`/names/check`, `/auth/privy`) read it; origin checks, the cookie's `Secure` flag and `pay_url` do not (T-PROXY-05..08). See section 8 for why it is not set there |
 | `RPC_URL`, `NETWORK_PASSPHRASE` | no | defaults = testnet |
 | `PORT` (8787), `DB_PATH` (`data/app.db`) | no | set `DB_PATH` onto the persistent volume |
 | `KEEPER_INTERVAL_MS` (30000), `INDEXER_POLL_MS` (5000) | no | one keeper loop covers every active shop (spec 8.5); `KEEPER_MIN_XLM` (20) = low-balance warning threshold for the keeper account |
@@ -44,14 +45,14 @@ Without Docker: Node ≥ 22.12, `pnpm install --frozen-lockfile`, then `pnpm exe
 
 ### Hardening to do before exposing it publicly (not done)
 - CORS is restricted to `WEB_ORIGINS` with credentials; a cookie-authenticated write from any other `Origin` gets 403.
-- The login cookie is `HttpOnly; SameSite=Lax` (+ `Secure` when `NODE_ENV=production`). `SameSite=Lax` means the web and the API must be **same-site** (e.g. `app.example.com` + `api.example.com`) or the API must be proxied under the web's domain; two unrelated domains will not keep the session. Not yet tried on a real host.
+- The login cookie is `HttpOnly; SameSite=Lax` (+ `Secure` when `NODE_ENV=production`). `SameSite=Lax` means the web and the API must be **same-site** (e.g. `app.example.com` + `api.example.com`) or the API must be proxied under the web's domain; two unrelated domains will not keep the session. We use the second way (section 8: Vercel rewrites `/api/*` to the backend). Not yet tried on a real host.
 - Sessions are stateless: no server-side revoke before expiry; nonces live in memory (lost on restart).
 - Public routes: `/health`, `/config`, `/pay/:id`, `/auth/nonce|verify|logout`. Everything else needs a wallet session (or the legacy key if set).
 - SQLite is single-writer: run exactly **one** backend instance.
 
 ## 3. Order of operations (when the owner decides to deploy)
 1. Deploy the backend with the env above; check `/health` (`rpc_ok: true`, `lag_ledgers` < 10) and `/config`.
-2. Deploy the web with `NEXT_PUBLIC_API_URL` = backend URL; set the backend's `PUBLIC_BASE_URL` to the web URL and restart it.
+2. Deploy the web (env in section 8); set the backend's `PUBLIC_BASE_URL` and `WEB_ORIGINS` to the web URL and restart it.
 3. Open the web, Connect wallet (the owner's Freighter on Testnet), sign in, create an invoice, pay it (wallet only if gate G5 passed; otherwise the labelled fallback).
 
 ## 4. Production mode verified locally (`scripts/prod-smoke.ts`)
@@ -67,9 +68,9 @@ Without any hosting account, the production build and a production-mode backend 
 
 **B. Web (Vercel)**
 1. Import the repo; **Root Directory** = `apps/web` (config in `apps/web/vercel.json`).
-2. Env var `NEXT_PUBLIC_API_URL` = `https://<backend>` (Production and Preview).
+2. Env vars: the four in section 8 (Production and Preview).
 3. Deploy; note the URL.
-4. Set the backend's `PUBLIC_BASE_URL` to that URL and restart the backend.
+4. Set the backend's `PUBLIC_BASE_URL` and `WEB_ORIGINS` to that URL and restart the backend.
 5. Open the site → Connect wallet → sign the sign-in message → create an invoice → open its `/pay/<id>` link on a phone.
 
 **C. Owner wallet:** the connected Freighter must be the owner account (`OWNER_PUBLIC`) on Testnet; signing flows are still only verified for G5/T-WEB-03/T-WEB-04 (see `owner-wallet-test.md`).
@@ -99,3 +100,36 @@ The button is shown to the signed-in owner only when the shop's vault is not `DE
 - Open invoices of the old shop expire (they stay in the history). A customer who still pays an old W-address after the migration sends the money to the OLD treasury: it is not tracked by the app, the owner can still withdraw it with the old contract.
 - Env: `TREASURY_WASM_HASH` default is now the new wasm; set it to `180c51ac…` only to create shops without `set_vault` (e.g. to test the migration). Upload another wasm with `pnpm tsx scripts/upload-wasm.ts <file.wasm>` (the sponsor pays about 30 XLM; it refuses if fewer than 20 XLM would be left) and put the printed hash in `.env`.
 - Real-testnet proof: `pnpm tsx scripts/e2e-vault-move.ts` (throwaway wallets, never `OWNER_SECRET`), log in `docs/vault-integration-2026-12-21.move-run.txt`.
+
+## 8. Web on Vercel + backend on a VPS, one origin through `/api/*` (the owner's setup)
+**Why.** The login cookie is `HttpOnly; SameSite=Lax` and the backend checks the `Origin` header against `WEB_ORIGINS`. A `*.vercel.app` page and a `*.duckdns.org` API are different sites, so a browser calling the backend directly would not send the cookie. Instead the browser only talks to the web's domain: `apps/web/next.config.mjs` has a rewrite `/api/:path*` -> `${API_PROXY_TARGET}/:path*` (only when `API_PROXY_TARGET` is set), so Vercel's server forwards the call. The backend keeps its routes at the root (`/health`, `/pay/:id`, `/auth/*`, `/invoices`, ...); there is no `/api` prefix on the backend, the web adds it and the rewrite strips it.
+
+**Vercel project** (Root Directory `apps/web`), env vars for Production and Preview:
+| Variable | Value | Read |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `/api` | in the browser, at build time (every `fetch` goes to the web's own origin) |
+| `API_PROXY_TARGET` | `https://laci-backend.duckdns.org` | by `next build`: where `/api/*` is forwarded. No trailing slash needed, no port (HTTPS 443) |
+| `API_INTERNAL_URL` | `https://laci-backend.duckdns.org` | by server code only (`generateMetadata` of `/pay/[id]`, the link preview), because a relative `/api` cannot be fetched on the server. Without it that code falls back to `NEXT_PUBLIC_API_URL` when absolute, else `http://localhost:8787` (then the preview is the plain static one; the page itself still works) |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | the Privy app id | in the browser, at build time |
+
+The helper is `apps/web/lib/api-url.ts` (unit tests T-PROXY-01..03). With none of these set (local dev, `pnpm test:web`) nothing changes: the browser calls `http://localhost:8787` or whatever `NEXT_PUBLIC_API_URL` says, and there is no rewrite.
+
+**Backend env** (see the table above; no secrets in this document): `PUBLIC_BASE_URL` and `WEB_ORIGINS` = the Vercel address, exactly as the browser shows it, **without a trailing slash** (e.g. `https://<name>.vercel.app`). If you also use a custom domain for the web, list both in `WEB_ORIGINS` (comma separated) and keep `PUBLIC_BASE_URL` = the one you want in shared pay links. `NODE_ENV=production` makes the cookie `Secure`.
+
+**Privy dashboard:** add the Vercel address to **Allowed origins** (and keep the localhost one for local work).
+
+**The VPS (short).** The backend runs as a systemd service `laci.service` (one instance, SQLite on the VPS disk) with its environment in `/etc/laci/laci.env`. Caddy terminates HTTPS and reverse-proxies to `127.0.0.1:8787`. The name `laci-backend.duckdns.org` is a DuckDNS domain, attached through the VPS panel's Domain feature; Caddy gets its certificate for that name.
+
+**What the backend sees behind the proxy (checked by T-PROXY-05..08, against the real route code):**
+- The browser's `Origin` (the Vercel address) reaches the backend unchanged through Vercel's rewrite; sign-in, the Origin/CSRF check on writes and the sign-in message all use it. `Host` and `X-Forwarded-Host/Proto` are never trusted for any decision: a foreign or missing `Origin` on a write still gets 403.
+- The cookie is host-only (no `Domain`), so the browser stores it for the Vercel domain; `Secure` comes from `NODE_ENV`, not from the request, so it is set even though the backend only sees plain HTTP from Caddy.
+- `pay_url` and the QR come from `PUBLIC_BASE_URL`, not from the request's host.
+- **Limitation found:** the two per-IP rate limits (`/names/check` 60/min, `/auth/privy`) use `req.ip`. With no `TRUST_PROXY` every caller is `127.0.0.1` (Caddy), so they share one bucket. We did **not** turn `TRUST_PROXY=loopback` on for this setup: Caddy would then pass on the address of Vercel's server that made the request (Caddy replaces an `X-Forwarded-For` it does not trust), which is still not the visitor, and a Vercel-provided client-IP header can be forged by anyone calling the VPS directly. So the limits stay a coarse global cap, which is fine for a testnet demo. `TRUST_PROXY` exists for a deployment where the proxy in front of the backend really knows the client address.
+
+**Test in this repo:** `pnpm test:web --proxy` (add `--no-create` to skip the spec that deploys a treasury) builds the web with `NEXT_PUBLIC_API_URL=/api` and `API_PROXY_TARGET=<temporary local backend>`, then runs `apps/web/e2e/proxy.spec.ts` (T-PROXY-09..11): `/api/health` and `/api/config` reach the backend, `/health` on the web root does not; owner login works with the cookie stored on the web origin and survives a reload; a write through `/api` passes the Origin check and a foreign `Origin` gets 403; the browser makes no call to the backend's own address; a payer opens `/pay/<id>` and sees the QR; the HTML `<title>` carries the amount and shop name (server-side fetch via `API_INTERNAL_URL`). It runs against a local backend on another port; it never calls a public host. It does not cover the other specs (they run in the default mode), the Privy login, or Vercel itself.
+
+**Not proven by this repo (confirm after the first real deploy):**
+1. That Vercel's external rewrite to `https://laci-backend.duckdns.org` works for this domain, with cookies and the `Origin` header passing as the local test assumes. Vercel's documentation shows external rewrites of this form (`https://host/:path*`) and states no restriction, but the DuckDNS domain has not been tried. First checks: `https://<web>/api/health` returns the backend's JSON; sign in; reload and stay signed in.
+2. The VPS side as described above (systemd, Caddy, certificate): it was set up by the owner and is not reproducible from this repo.
+3. Privy login from the Vercel origin (needs the Allowed origins entry above); the local test uses the wallet login only.
+4. Request size/time limits of Vercel's proxy for slow calls (e.g. the create-shop flow); the local test does not model them.

@@ -63,7 +63,9 @@ const CreateInvoice = z.object({
 const DUE_MIN_SEC = 3600, DUE_MAX_SEC = 30 * 24 * 3600;
 
 export async function buildApp(d: Deps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+  // trustProxy only changes req.ip (the per-IP rate limits). Origin/CSRF use the Origin header, the cookie's Secure flag uses NODE_ENV, pay_url uses PUBLIC_BASE_URL: none of them read the request's Host or X-Forwarded-*.
+  const trustProxy = (d.cfg.TRUST_PROXY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const app = Fastify({ logger: false, trustProxy: trustProxy.length ? trustProxy : false });
   const origins = (d.cfg.WEB_ORIGINS ?? d.cfg.PUBLIC_BASE_URL).split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
   const secure = d.cfg.NODE_ENV === "production";
   const nonces = d.nonces ?? new NonceStore(d.now);

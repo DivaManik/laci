@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { fmt } from "@/lib/format";
+import { API } from "@/lib/api-url"; // server side: API_INTERNAL_URL first (NEXT_PUBLIC_API_URL may be the relative "/api")
 
 // Link preview (Open Graph) for a shared pay link. The page itself is client-rendered, so the preview text is read here, on the server,
 // from the same public endpoint the page uses (GET /pay/:id): store name + amount only. No address, no hash. Any failure = a plain static preview.
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
 const fallback = { title: "Pay with Laci", description: "A payment link on Laci. Stellar testnet." };
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {

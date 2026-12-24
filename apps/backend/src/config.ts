@@ -27,6 +27,8 @@ const Env = z.object({
   SESSION_TTL_SEC: z.coerce.number().int().positive().default(7 * 24 * 3600),
   /** Web origins allowed to call the API with the session cookie (comma separated). Default = PUBLIC_BASE_URL. */
   WEB_ORIGINS: opt(z.string()),
+  /** Reverse proxy addresses whose X-Forwarded-For is believed (comma separated, e.g. "loopback" for Caddy on the same host). Unset = every request is seen as coming from the socket's address. Only the per-IP rate limits read it. */
+  TRUST_PROXY: opt(z.string()),
   NODE_ENV: z.string().optional(),
   MERCHANT_NAME: z.string().default("Kopi Nusantara"),
   WEEKLY_OUTFLOW_USDC: z.string().regex(/^\d+$/).default("500"),

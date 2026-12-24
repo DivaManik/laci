@@ -1,5 +1,6 @@
 // Browser API client. Private routes use the wallet-login session cookie (spec 8.6.2); the web never sees an API key.
-export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787";
+export { API } from "./api-url";
+import { API } from "./api-url";
 export const RPC = process.env.NEXT_PUBLIC_RPC_URL ?? "https://soroban-testnet.stellar.org";
 
 export class ApiError extends Error {

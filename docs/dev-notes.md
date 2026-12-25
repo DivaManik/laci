@@ -1,14 +1,14 @@
 # Dev notes (state after D5) — how to run what exists today
 
 ## Toolchain (Windows, this machine)
-- `stellar` CLI 30.0.1 prebuilt: `E:\Hackaton\tools\stellar-cli` (add to PATH). Identities `laci-owner|keeper|demo_payer|supplier` were created from `.env` (local keystore, not in repo).
+- `stellar` CLI 30.0.1 prebuilt: `E:\Hackaton\Laci-Projek\tools\stellar-cli` (add to PATH). Identities `laci-owner|keeper|demo_payer|supplier` were created from `.env` (local keystore, not in repo).
 - Rust: default toolchain here is `gnu` without gcc -> use `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` (VS Build Tools at `E:\VS2022`), target `wasm32v1-none`. `soroban-sdk = "=30.0.0"` (exact pin).
 - Node 22.18, pnpm 10.27 (spec says 9.x; works). `better-sqlite3` needs its prebuilt binary: if "Could not locate the bindings file", run `npx prebuild-install` inside `node_modules/.pnpm/better-sqlite3*/node_modules/better-sqlite3`.
 
 ## Commands
 ```
 cargo test -p treasury -p registry --release   # treasury 41 tests (T-C-01..31, T-NAME-01..08, extras) and registry 14 (T-REG-01..14); mock-vault 🧪 unit tests only; --release because debug link fails here
-# on this machine build outside the workspace (disk): CARGO_TARGET_DIR=E:/Hackaton/cargo-target-<name>
+# on this machine build outside the workspace (disk): CARGO_TARGET_DIR=E:/Hackaton/Laci-Projek/cargo-target-<name>
 pnpm tsx scripts/deploy.ts --force               # now deploys with SPONSOR_SECRET (= registry admin) and REGISTRY_ID; the default name is unique per call
 pnpm tsx scripts/e2e-name-registry.ts          # real testnet: unique names (needs SPONSOR_SECRET + REGISTRY_ID, spends ~6 XLM + the first-deploy rent)
 stellar contract build --package treasury
@@ -57,7 +57,7 @@ Needs ≈ 2.8k test USDC at the owner (payer is topped up from the owner; `recyc
 pnpm setup:local     # idempotent: .env, keys + friendbot, test USDC (Blend faucet), build wasm, deploy treasury -> .env
 pnpm dev:all         # backend :8787 + web :3000 (next dev); --prod = build+start; --no-demo-pay = disable 🧪 endpoint
 ```
-- On this Windows machine export `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` and put `~/.cargo/bin` on PATH before `setup:local` (the `stellar` CLI is found at `E:/Hackaton/tools/stellar-cli` automatically; elsewhere use `STELLAR_BIN`).
+- On this Windows machine export `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` and put `~/.cargo/bin` on PATH before `setup:local` (the `stellar` CLI is found at `E:/Hackaton/Laci-Projek/tools/stellar-cli` automatically; elsewhere use `STELLAR_BIN`).
 - Deploy takes the source account from `OWNER_SECRET` (env `STELLAR_ACCOUNT`), so no `stellar keys add` identity is needed. **Guard:** `scripts/lib/deploy.ts` refuses to deploy unless the key derived from `OWNER_SECRET` equals `OWNER_PUBLIC` (owner = deployer).
 - Owner = Freighter Account 1 (`OWNER_PUBLIC`); the same key is in the local `.env` as `OWNER_SECRET` only so scripts (e2e, recycle, top-up) can sign owner actions on testnet. It must never reach the backend host. A git worktree can reuse the main checkout's `.env` without copying it: `DOTENV_CONFIG_PATH=<path to main>/.env pnpm tsx scripts/...`.
 - Backend-down test: `pnpm tsx scripts/demo-payer.ts <id> <amount>` works with the API stopped (computes the W-address from `TREASURY_ID`).

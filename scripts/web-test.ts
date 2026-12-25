@@ -31,7 +31,7 @@ const build = (dist: string, e2e: boolean) => {
 const check = (dist: string, ...flags: string[]) => { const r = spawnSync("npx", ["tsx", "scripts/check-no-e2e-wallet.ts", `apps/web/${dist}`, ...flags], { shell: true, stdio: "inherit" }); if (r.status !== 0) throw new Error("test-wallet scan failed"); };
 
 // Chromium: PLAYWRIGHT_BROWSERS_PATH if set, else the author's machine folder when it exists, else Playwright's default cache (run `npx playwright install chromium` once).
-const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? (existsSync("E:/Hackaton/tools/playwright-browsers") ? "E:/Hackaton/tools/playwright-browsers" : undefined);
+const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? (existsSync("E:/Hackaton/Laci-Projek/tools/playwright-browsers") ? "E:/Hackaton/Laci-Projek/tools/playwright-browsers" : undefined);
 for (const f of ["data/web-test.db", "data/web-test.db-wal", "data/web-test.db-shm"]) rmSync(f, { force: true });
 const procs: Managed[] = []; let code = 1;
 try {

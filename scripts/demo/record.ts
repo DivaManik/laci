@@ -20,7 +20,7 @@ import { installWalletEmulation } from "./freighter-emu.js";
 
 const arg = (k: string, d?: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const BASE = arg("base", "https://laci-wine.vercel.app")!.replace(/\/+$/, "");
-const WORK = arg("out", "E:/Hackaton/video/work")!;
+const WORK = arg("out", process.env.DEMO_WORK_DIR ?? "E:/Hackaton/Laci-Projek/video/work")!;
 const STAGE = arg("stage")!;
 const INVOICE_USDC = 800, WITHDRAW_USDC = 400, SENT_CAP_USDC = 1000;
 const USDC_ISSUER = "GATALTGTWIOT6BUDBCZM3Q4OQ4BO2COLOAZ7IYSKPLC2PMSOPPGF5V56"; // the testnet USDC the app uses (checked against /api/config below)

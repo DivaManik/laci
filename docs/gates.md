@@ -86,5 +86,5 @@ Kontrak `spike-vault` (`contracts/spike-vault`, soroban-sdk =30.0.0) memanggil v
 2. Treasury memakai pola auth G3 (transfer bersarang ke alamat vault).
 3. Parser indexer: dua bentuk data (i128 | map{amount,to_muxed_id:u64}); topik `to` = alamat C biasa (filter topik bisa dipakai).
 4. Refill dihitung dengan `get_asset_amounts_per_shares` (share ≠ 1:1); `shares = ceil(need * shares_milik / value)`.
-5. Toolchain Windows: Rust default di mesin ini = `gnu` tanpa gcc → pakai `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` (VS Build Tools di `E:\VS2022`) + target `wasm32v1-none`; `soroban-sdk` di-pin `=30.0.0` (tanpa `=`, Cargo mengambil 30.1.0). `stellar` CLI 30.0.1 prebuilt di `E:\Hackaton\tools\stellar-cli`.
+5. Toolchain Windows: Rust default di mesin ini = `gnu` tanpa gcc → pakai `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` (VS Build Tools di `E:\VS2022`) + target `wasm32v1-none`; `soroban-sdk` di-pin `=30.0.0` (tanpa `=`, Cargo mengambil 30.1.0). `stellar` CLI 30.0.1 prebuilt di `E:\Hackaton\Laci-Projek\tools\stellar-cli`.
 6. Spike `CA75GOLI…LGS2` masih memegang ≈ 99,9999999 USDC uji (boleh ditarik via `pay_out`); kontrak spike boleh dihapus dari repo setelah treasury selesai.

@@ -1,6 +1,6 @@
 # Naskah demo (≈ 2:36) — Laci
 
-Video demo dibuat **otomatis** dari situs live (`https://laci-wine.vercel.app`, web di Vercel, backend + keeper di VPS, Stellar testnet), bukan dari app lokal. Teks narasi (Inggris): [`demo-narration.md`](demo-narration.md). Perintah ulang ada di bawah. MP4 dan rekaman mentah tidak di-commit (hasil: `E:\Hackaton\video\laci-demo.mp4`, rekaman mentah bersih tanpa teks di `E:\Hackaton\video\raw` dan `...\work`).
+Video demo dibuat **otomatis** dari situs live (`https://laci-wine.vercel.app`, web di Vercel, backend + keeper di VPS, Stellar testnet), bukan dari app lokal. Teks narasi (Inggris): [`demo-narration.md`](demo-narration.md). Perintah ulang ada di bawah. MP4 dan rekaman mentah tidak di-commit (hasil: `E:\Hackaton\Laci-Projek\video\laci-demo.mp4`, rekaman mentah bersih tanpa teks di `E:\Hackaton\Laci-Projek\video\raw` dan `...\work`).
 
 ## Teks di layar (versi 2)
 Hanya: subtitle narasi, kartu pembuka (masalah, solusi, tautan demo `https://laci-wine.vercel.app`, lencana "Stellar testnet") dan kartu penutup (dua tautan: GitHub `https://github.com/DivaManik/laci` dan Website `https://laci-wine.vercel.app`). Tidak ada label kecepatan, tidak ada catatan "emulated" di layar, tidak ada kartu keterbatasan/receipts (atas permintaan pemilik).

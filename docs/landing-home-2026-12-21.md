@@ -15,7 +15,7 @@ Cara membedakan keduanya: `signOut()` di `LaciProvider.tsx` menyalakan flag `lea
 Berkas: `app/page.tsx` (server component, metadata), `components/landing/{Landing.tsx,charts.ts,landing-data.ts}`, `app/styles/landing.css`, `public/landing/*`, `Shell.tsx` (`routeKey("/") = "home"`: tanpa topbar aplikasi), `LaciProvider.tsx`.
 
 ## Porting
-- Sumber: `E:\Hackaton\Laci\Laci-landing\` (hanya dibaca). `styles.css` + `neo.css` diubah mesin: semua selector di bawah `.lp`, semua kelas berawalan `lp-`, keyframes `lp-*`, id gradien `lp-*`. CSS aplikasi tidak bisa mengubah landing dan sebaliknya. Gaya Neo, animasi grafik (wipe kiri→kanan), floating chip, bentuk melayang, parallax, FAQ satu-terbuka dipertahankan.
+- Sumber: `E:\Hackaton\Laci-Projek\Laci-landing\` (hanya dibaca). `styles.css` + `neo.css` diubah mesin: semua selector di bawah `.lp`, semua kelas berawalan `lp-`, keyframes `lp-*`, id gradien `lp-*`. CSS aplikasi tidak bisa mengubah landing dan sebaliknya. Gaya Neo, animasi grafik (wipe kiri→kanan), floating chip, bentuk melayang, parallax, FAQ satu-terbuka dipertahankan.
 - Responsif: tes `T-HOME-09` memeriksa tiap elemen (bukan hanya `scrollWidth`) di 390, 762, 1440 px. Perbaikan atas mockup: strip kontrak menumpuk di ≤ 980 px (penyebab overflow ±762 px), nav tautan disembunyikan di ≤ 900 px, form dan tabel fitur menumpuk di ≤ 760 px.
 
 ## Klaim palsu: semua perubahan dari mockup
@@ -46,7 +46,7 @@ Playwright `apps/web/e2e/landing.spec.ts` (T-HOME-05..09): `/` tanpa redirect; C
 Tes lama yang disesuaikan: `auth.spec.ts` (T-WEB-09 `/`, T-WEB-08 Disconnect), `restore.spec.ts` (T-RESTORE-09), `login-privy.spec.ts` (T-LOGIN-09: Disconnect mendarat di `/`, Privy tidak masuk lagi, CTA → `/login` menampilkan Connect).
 
 Hasil (2026-12-21): `pnpm run typecheck` bersih; `pnpm exec eslint apps packages scripts --max-warnings 0` bersih; `pnpm test` 27 file / 365 tes lulus; `pnpm test:web --no-create` 48 lulus, 3 dilewati (spek pembuatan treasury, sengaja karena `--no-create`), 0 gagal. Dijalankan di port 3140/8841 agar tidak bentrok dengan server lain.
-Screenshot: `E:\Hackaton\evidence\landing-home-2026-12-21\` (`landing-1440*.png`, `landing-390*.png`, `landing-762*.png`, `disconnect-1-menu-*.png` → `disconnect-2-landing-after-*.png`). Dibuat oleh `landing.spec.ts` bila `HOME_SHOTS_DIR` diisi.
+Screenshot: `E:\Hackaton\Laci-Projek\evidence\landing-home-2026-12-21\` (`landing-1440*.png`, `landing-390*.png`, `landing-762*.png`, `disconnect-1-menu-*.png` → `disconnect-2-landing-after-*.png`). Dibuat oleh `landing.spec.ts` bila `HOME_SHOTS_DIR` diisi.
 
 ## Belum dibuktikan
 - Disconnect dengan Freighter/Privy asli (hanya dompet tes + Privy tiruan di Playwright); jalurnya sama (`signOut` lalu `router.replace("/")`).

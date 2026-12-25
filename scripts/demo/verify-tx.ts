@@ -1,7 +1,7 @@
 // Checks every transaction hash the recording saw (state.json) against Horizon: it must exist and be `successful: true`. Prints a table; exit 1 if any fails.
 // Usage: pnpm tsx scripts/demo/verify-tx.ts [--out=<work dir>]
 import { readFileSync } from "node:fs";
-const WORK = process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? "E:/Hackaton/video/work";
+const WORK = process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? process.env.DEMO_WORK_DIR ?? "E:/Hackaton/Laci-Projek/video/work";
 const state = JSON.parse(readFileSync(`${WORK}/state.json`, "utf8")) as { tx: { label: string; hash: string }[] };
 let bad = 0;
 for (const t of state.tx) {

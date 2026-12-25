@@ -15,8 +15,8 @@ _gai = socket.getaddrinfo
 socket.getaddrinfo = lambda *x, **k: [r for r in _gai(*x, **k) if r[0] == socket.AF_INET]
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--out", default="E:/Hackaton/video/work")
-ap.add_argument("--final", default="E:/Hackaton/video/laci-demo.mp4")
+ap.add_argument("--out", default=os.environ.get("DEMO_WORK_DIR", "E:/Hackaton/Laci-Projek/video/work"))
+ap.add_argument("--final", default=os.environ.get("DEMO_FINAL_MP4", "E:/Hackaton/Laci-Projek/video/laci-demo.mp4"))
 ap.add_argument("--doc", default=None, help="write the narration document (docs/demo-narration.md) from scenes.json + the real timeline")
 a = ap.parse_args()
 WORK = Path(a.out); FINAL = Path(a.final)

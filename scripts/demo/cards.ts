@@ -3,7 +3,7 @@
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
-const WORK = process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? "E:/Hackaton/video/work";
+const WORK = process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? process.env.DEMO_WORK_DIR ?? "E:/Hackaton/Laci-Projek/video/work";
 const SITE = "https://laci-wine.vercel.app", REPO = "https://github.com/DivaManik/laci";
 const css = `*{box-sizing:border-box;margin:0}body{width:1280px;height:720px;background:#fff6e6;color:#101a3b;font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 90px 110px;
 background-image:linear-gradient(#e8dcc3 1px,transparent 1px),linear-gradient(90deg,#e8dcc3 1px,transparent 1px);background-size:48px 48px}

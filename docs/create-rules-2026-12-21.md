@@ -27,7 +27,7 @@ Cabang `DivaManik/create-rules` (dari main a62ea66). Testnet saja. Tidak ada per
 - **Deploy/pembuatan (sponsor, CreateContractV2): `1eb332ed9df5624ba743312ae1ddf93fb0ba505f5b343b2400ead9aa0609d271`**
 - Pause (owner, `set_paused(true)`): `0c2aa8ea76406f98c9a0bd58dcbbd4943936ab1b7fbb2e461577ea296be7b1dd`
 - Tes memeriksa `GET /treasury`: `preset=aggressive`, `weekly_outflow=1000`, params chain `target_op 5000000000 / refill_below 2500000000 / sweep_above 7500000000` stroops (500 / 250 / 750 USDC), `config.paused=true`; create ulang dengan preset/weekly/autopilot lain mengembalikan toko yang sama dan tetap paused.
-- Screenshot (di luar repo): `E:\Hackaton\evidence\create-rules-2026-12-21\` — `create-rules-1440.png`, `create-rules-390.png`, `create-rules-off-390.png`, `settings-after-create-1440.png`, `settings-after-create-390.png`. Settings menampilkan Aggressive, 1000, banner "Autopilot paused", tombol "Resume autopilot".
+- Screenshot (di luar repo): `E:\Hackaton\Laci-Projek\evidence\create-rules-2026-12-21\` — `create-rules-1440.png`, `create-rules-390.png`, `create-rules-off-390.png`, `settings-after-create-1440.png`, `settings-after-create-390.png`. Settings menampilkan Aggressive, 1000, banner "Autopilot paused", tombol "Resume autopilot".
 - Toko nyata yang dibuat selama pengerjaan (semua dompet uji sekali pakai): 4 — 1 oleh T-WEB-12 (default, run penuh), 3 oleh tes Autopilot Off (2 percobaan gagal karena bug dialog/locator tes, belum paused, tidak dipakai; 1 lulus di atas).
 - Treasury uji ini tidak ditambahkan ke `docs/deployments.testnet.json` (dompet uji dibuang, bukan toko pemilik).
 

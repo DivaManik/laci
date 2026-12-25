@@ -6,7 +6,7 @@
 
 ## Otomatis (Playwright, testnet nyata)
 ```
-export PLAYWRIGHT_BROWSERS_PATH=E:/Hackaton/tools/playwright-browsers   # sesuaikan; sekali: npx playwright install chromium
+export PLAYWRIGHT_BROWSERS_PATH=E:/Hackaton/Laci-Projek/tools/playwright-browsers   # sesuaikan; sekali: npx playwright install chromium
 pnpm tsx scripts/web-test.ts        # = pnpm test:web
 ```
 `scripts/web-test.ts`: top-up payer bila < 400 USDC → deploy treasury baru → DB kosong `data/web-test.db` → backend nyata (`DEMO_PAY_ENABLED=1`, keeper 10 dtk) → `next build && next start` → `playwright test` → matikan proses → `recycle.ts` (kembalikan USDC ke owner).

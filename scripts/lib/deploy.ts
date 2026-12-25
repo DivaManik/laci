@@ -9,7 +9,7 @@ import { paramsForPreset, paramsStrings, type PresetName } from "@laci/shared";
 import { server } from "../gates/_common.js";
 
 const OUT = new URL("../../docs/deployments.testnet.json", import.meta.url);
-const LOCAL_CLI = "E:/Hackaton/tools/stellar-cli/stellar.exe"; // this machine; falls back to `stellar` on PATH
+const LOCAL_CLI = "E:/Hackaton/Laci-Projek/tools/stellar-cli/stellar.exe"; // this machine; falls back to `stellar` on PATH
 /** `stellar` CLI binary: STELLAR_BIN, else the local Windows path used on this machine, else PATH. */
 export const stellarBin = () => process.env.STELLAR_BIN ?? (existsSync(LOCAL_CLI) ? LOCAL_CLI : "stellar");
 

@@ -65,7 +65,7 @@ Klaim "5 hash acak E2E diverifikasi" dipenuhi dan dilampaui: seluruh hash tabel 
 | Klaim | Perintah | Hasil | Status |
 |---|---|---|---|
 | 410 tes TS lulus / 30 file | `pnpm exec vitest run` | `Test Files 30 passed (30)`, `Tests 410 passed (410)` | OK |
-| 41 tes treasury + 14 registry | `cargo test -p treasury -p registry --release` (`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`, `CARGO_TARGET_DIR=E:\Hackaton\cargo-target-readme`) | registry `14 passed`, treasury `41 passed`, 0 gagal | OK |
+| 41 tes treasury + 14 registry | `cargo test -p treasury -p registry --release` (`RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc`, `CARGO_TARGET_DIR=E:\Hackaton\Laci-Projek\cargo-target-readme`) | registry `14 passed`, treasury `41 passed`, 0 gagal | OK |
 | Playwright | `TEST_WEB_PORT=3150 TEST_API_PORT=8851 pnpm test:web --no-create` | `69 passed (4.6m)`, `3 skipped`, 0 gagal | OK |
 | Arti "skip" | output Playwright | tiga yang dilewati: `create.spec.ts` T-WEB-12 ×2 (termasuk "register → create"), `create-rules.spec.ts` T-WEB-13 testnet nyata (Autopilot Off). Ketiganya butuh `SPONSOR_SECRET` dan biaya XLM; `--no-create` mengosongkan sponsor | OK |
 | typecheck / eslint bersih | `pnpm run typecheck`; `pnpm exec eslint apps packages scripts --max-warnings 0` | keduanya exit 0 | OK |

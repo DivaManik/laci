@@ -5,7 +5,9 @@
 Two pieces: a **web** app (Next.js, stateless) and a **backend** (one long-running Node process: API + indexer + keeper, with a SQLite file). The backend must run continuously (the keeper and indexer are loops) and needs a **persistent disk** for the DB. Serverless functions are not suitable for the backend.
 
 ## 1. Web → Vercel (static-ish Next.js 15)
-- Project settings: **Root Directory** `apps/web` (config in `apps/web/vercel.json`: install runs at the monorepo root with `pnpm install --frozen-lockfile`, build = `pnpm build`).
+- Project settings: **Root Directory** `apps/web` (config in `apps/web/vercel.json`: install runs at the monorepo root with `pnpm install --frozen-lockfile --filter @laci/web...`, build = `pnpm build`).
+- **Node 22.x.** `apps/web/package.json` has `engines.node` = `22.x`, which Vercel reads from the Root Directory, so the build does not run on Vercel's newer default. The root `package.json` keeps `>=22.12` for local development.
+- **Filtered install.** `--filter @laci/web...` installs only `@laci/web` and its workspace dependencies (`@laci/shared`); the backend and its native `better-sqlite3` are not installed. Honest note: Vercel's default Node (26 at the time of writing) has no prebuilt `better-sqlite3@11.10.0` binary and its source build fails (`GetPrototype`/`GetIsolate`), so an unfiltered install breaks the web build; the web itself never imports the backend.
 - Env vars (Production + Preview): see section 8 (the API is reached through the web's own `/api`, so `NEXT_PUBLIC_API_URL=/api`), optionally `NEXT_PUBLIC_RPC_URL`.
 - The backend's `PUBLIC_BASE_URL` must be the web's public URL (it is used in `pay_url` and in the QR code).
 - Because `NEXT_PUBLIC_*` and the rewrite target are fixed at build time, redeploy the web after changing them.

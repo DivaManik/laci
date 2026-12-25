@@ -269,6 +269,23 @@ describe("T-MOVE-05..09 migrate (first wasm): exit -> empty -> release -> create
   });
 });
 
+describe("T-MOVE-15 a restored shop is the ACTIVE treasury, and it is not offered a move when it already sits on the target vault", () => {
+  it("OLD (first wasm, name held by NEW) + NEW (set_vault wasm, target vault): restore picks NEW; info/advance say none; no migration row, no release, no deploy", async () => {
+    const s = setup({ supports: false }); const kp = Keypair.random(); const owner = kp.publicKey(); const NAME = "Toko Baja Ringan";
+    const oldId = s.net.predictId(owner, 0), newId = s.net.predictId(owner, 1);
+    s.w.treasuries.set(oldId, { owner, name: NAME, vault: OLD_VAULT, op: 0n, shares: 0n, value: 0n, supports: false });
+    s.w.treasuries.set(newId, { owner, name: NAME, vault: NEW_VAULT, op: 5n * U, shares: 0n, value: 0n, supports: true });
+    s.w.registry.set(NAME.toLowerCase(), newId);
+    const r = (await s.creator.run(owner, { name: "anything" })) as any;
+    expect(r.merchant.treasury_id).toBe(newId);
+    expect(await s.mover.info(owner)).toMatchObject({ mode: "none", needed: false, can_move: false, current_vault: NEW_VAULT, target_vault: NEW_VAULT, migration: null });
+    expect(await s.mover.advance(owner)).toMatchObject({ status: "done", mode: "none" });
+    expect(repo.countMigrationsByOwner(s.db, owner)).toBe(0); expect(s.w.releases).toEqual([]); expect(s.net.deploys).toEqual([]);
+    expect(repo.getMerchantByTreasury(s.db, oldId)).toBeUndefined();
+    expect(repo.getActiveMerchantByOwner(s.db, owner)!.vault_id).toBe(NEW_VAULT);
+  });
+});
+
 describe("T-MOVE-12 indexer: money coming back from a vault the treasury has left is not a customer payment", () => {
   it("VaultChanged is stored as an action; transfers from the old vault (same batch or later) are skipped, other senders count when they pay an invoice", () => {
     const db = openDb(":memory:");

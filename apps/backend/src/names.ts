@@ -24,6 +24,9 @@ export type NameStatus = { valid: false } | { valid: true; available: boolean };
 export class NameChecker {
   constructor(private d: { db: Db; holder?: RegistryHolder | null }) {}
 
+  /** Who holds `name` on chain: a treasury address, null = free, undefined = no registry configured. Throws when the registry cannot be read. Internal use (restore picks the treasury that holds its name); never exposed over HTTP. */
+  async holderOf(name: string): Promise<string | null | undefined> { return this.d.holder ? this.d.holder(name) : undefined; }
+
   /**
    * `ownTreasury`: the shop asking (rename, or a create that is being retried after a half-done deploy) never conflicts with itself.
    * Throws NameCheckError when the registry cannot be read (we do not guess "free").

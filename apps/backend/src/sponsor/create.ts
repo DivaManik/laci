@@ -9,7 +9,7 @@ import { paramsForPreset, validateParams, type PresetName } from "@laci/shared";
 import type { Db } from "../db/migrate.js";
 import * as repo from "../db/repo.js";
 import type { Config } from "../config.js";
-import { xlmToStroops, type CreateNet, type UsdcAsset } from "./net.js";
+import { xlmToStroops, type CreateNet, type OnChainTreasury, type UsdcAsset } from "./net.js";
 import { NameCheckError, NameChecker } from "../names.js";
 
 export class CreateError extends Error {
@@ -101,7 +101,7 @@ export class TreasuryCreator {
     if (this.busy.has(owner)) throw new CreateError("in_progress", 409, "this wallet already has a create in progress");
     this.busy.add(owner);
     if (!autopilot && !(net.pauseXdr && net.isPaused)) throw new CreateError("autopilot_off_unavailable", 503, "starting with Autopilot off is not enabled on this server");
-    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr, input.generation ?? 0, !autopilot); } finally { this.busy.delete(owner); }
+    try { return await this.steps(net, owner, name, preset, weekly, params, input.signed_xdr, input.generation, !autopilot); } finally { this.busy.delete(owner); }
   }
 
   private async assertNameFree(name: string, own: string) {
@@ -111,18 +111,34 @@ export class TreasuryCreator {
     if (!s.available) throw new CreateError("name_taken", 409, "another shop already uses this name");
   }
 
+  /** Every treasury this wallet has on chain (generation 0, 1, ...; a move that did not deploy leaves gaps, so a few misses are skipped), the active one first. null = none yet. */
+  private async findActive(net: CreateNet, owner: string): Promise<Candidate | null> {
+    const found: Candidate[] = [];
+    for (let g = 0, misses = 0; g < MAX_GENERATIONS && misses <= MAX_GENERATION_GAP; g++) {
+      const id = net.predictId(owner, g); const t = await net.treasuryAt(id);
+      if (t) { found.push({ generation: g, id, t }); misses = 0; } else if (g === 0) break; else misses++; // generation 0 is always deployed first
+    }
+    if (found.length <= 1) return found[0] ?? null;
+    const holders = await Promise.all(found.map(async (c) => { try { return await this.names.holderOf(c.t.name); } catch { return undefined; } })); // registry unreadable: fall back to "newest"
+    return pickActive(found, holders);
+  }
+
   private async pauseStep(net: CreateNet, owner: string, treasuryId: string, deployTx: string | null, fundTx: string | null): Promise<CreateResult> {
     return { status: "needs_signature", step: "pause", xdr: await net.pauseXdr!(owner, treasuryId), steps: [...doneSteps(false), { id: "pause", state: "needs_signature" }], deploy_tx: deployTx, fund_tx: fundTx };
   }
 
-  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string, generation = 0, startPaused = false): Promise<CreateResult> {
+  private async steps(net: CreateNet, owner: string, name: string, preset: PresetName, weekly: string, params: ReturnType<typeof paramsForPreset>, signedXdr?: string, generationIn?: number, startPaused = false): Promise<CreateResult> {
     const { cfg, db } = this.d;
     const usdc = await net.usdcAsset();
     let fundTx: string | null = null, deployTx: string | null = null;
 
     // Already deployed for this wallet (a previous attempt died before it was written to the DB)? Adopt it, never deploy twice.
-    const predicted = net.predictId(owner, generation);
-    let onChain = await net.treasuryAt(predicted);
+    // A plain create / restore (no generation asked for) first looks at every generation this wallet ever deployed (a shop moved to a new vault in another database has
+    // generation 1, 2, ...) and adopts the ACTIVE one, never a retired one (`pickActive`). A move (vault-move.ts) asks for its own generation and gets exactly that one.
+    const active = generationIn === undefined ? await this.findActive(net, owner) : null;
+    const generation = active?.generation ?? generationIn ?? 0;
+    const predicted = active?.id ?? net.predictId(owner, generation);
+    let onChain = active ? active.t : await net.treasuryAt(predicted);
     if (onChain && onChain.owner !== owner) throw new CreateError("treasury_owner_mismatch", 409, `contract ${predicted} is owned by another wallet`);
 
     if (!onChain) {
@@ -176,5 +192,18 @@ export class TreasuryCreator {
     if (startPaused && !(await net.isPaused!(predicted))) return this.pauseStep(net, owner, predicted, deployTx, fundTx);
     return { status: "done", steps: doneSteps(startPaused), merchant: repo.getActiveMerchantByOwner(db, owner) ?? m, deploy_tx: deployTx, fund_tx: fundTx };
   }
+}
+interface Candidate { generation: number; id: string; t: OnChainTreasury }
+const MAX_GENERATIONS = 40, MAX_GENERATION_GAP = 4;
+/**
+ * Which of one wallet's treasuries is the shop (spec 8.6.3). `holders[i]` = who holds found[i]'s name in the registry (null free, undefined unknown).
+ * A treasury whose name is now held by ANOTHER treasury of the same wallet was moved away: retired, never chosen. Of the rest, the one that holds its own name wins, then the newest.
+ */
+export function pickActive(found: Candidate[], holders: (string | null | undefined)[]): Candidate {
+  const ids = new Set(found.map((c) => c.id));
+  const live = found.map((c, i) => ({ c, h: holders[i] })).filter(({ c, h }) => !(h && h !== c.id && ids.has(h)));
+  const pool = live.length ? live : found.map((c, i) => ({ c, h: holders[i] }));
+  const holding = pool.filter(({ c, h }) => h === c.id);
+  return (holding.length ? holding : pool).reduce((a, b) => (b.c.generation > a.c.generation ? b : a)).c;
 }
 const doneSteps = (withPause = false): Step[] => (withPause ? (["account", "trustline", "deploy", "register", "pause"] as const) : (["account", "trustline", "deploy", "register"] as const)).map((id) => ({ id, state: "done" as const }));

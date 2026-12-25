@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { Asset, BASE_FEE, Keypair, Operation, TransactionBuilder, Account } from "@stellar/stellar-sdk";
 import { paramsForPreset, predictContractId, treasurySalt, type Params } from "@laci/shared";
-import { CreateError, TreasuryCreator, checkTrustlineTx, cleanName } from "./create.js";
+import { CreateError, TreasuryCreator, checkTrustlineTx, cleanName, pickActive } from "./create.js";
+import { NameChecker } from "../names.js";
 import { xlmToStroops, type AccountInfo, type CreateNet, type DeployResult, type OnChainTreasury, type UsdcAsset } from "./net.js";
 import { buildApp } from "../api/routes.js";
 import { COOKIE, signSession } from "../api/session.js";
@@ -33,11 +34,12 @@ class FakeNet implements CreateNet {
     this.submits++; if (this.failSubmitOnce) { this.failSubmitOnce = false; throw new Error("tx_bad_seq"); }
     const tx = TransactionBuilder.fromXDR(x, PASS) as any; const a = this.accounts.get(tx.source)!; a.trust = true; this.log.push("trust-submit"); return { hash: "b".repeat(64) };
   }
-  predictId(owner: string) { return predictContractId(this.sponsorAddress, treasurySalt(owner), PASS); }
-  async treasuryAt(id: string): Promise<OnChainTreasury | null> { return this.deployed.get(id) ?? null; }
-  async deploy(a: { owner: string; params: Params; name: string }): Promise<DeployResult> {
+  predictId(owner: string, generation = 0) { return predictContractId(this.sponsorAddress, treasurySalt(owner, generation), PASS); }
+  treasuryAsked: string[] = [];
+  async treasuryAt(id: string): Promise<OnChainTreasury | null> { this.treasuryAsked.push(id); return this.deployed.get(id) ?? null; }
+  async deploy(a: { owner: string; params: Params; name: string; generation?: number }): Promise<DeployResult> {
     if (this.failDeployOnce) { this.failDeployOnce = false; throw new Error("rpc timeout"); }
-    this.log.push("deploy"); this.deploys.push(a); const id = this.predictId(a.owner);
+    this.log.push("deploy"); this.deploys.push(a); const id = this.predictId(a.owner, a.generation ?? 0);
     this.deployed.set(id, { owner: a.owner, name: a.name, ledger: 777 }); return { contractId: id, hash: "c".repeat(64), ledger: 777 };
   }
   async latestLedger() { return 9999; }
@@ -276,5 +278,58 @@ describe("T-CREATE-11 Cash rules and Autopilot chosen at creation", () => {
     const ok = await post({ name: "Toko Http", preset: "aggressive", weekly_outflow: "999999999", autopilot: false });
     expect(ok.json()).toMatchObject({ status: "needs_signature", step: "pause" }); expect(JSON.stringify(ok.json())).not.toMatch(/S[A-Z2-7]{55}/);
     expect(repo.getActiveMerchantByOwner(db, kp.publicKey())).toMatchObject({ preset: "aggressive", weekly_outflow: "999999999" });
+  });
+});
+
+// T-RESTORE-01..08: a wallet that already has treasuries on chain but no shop in THIS database (a fresh database, a restore from the chain) gets its ACTIVE treasury back,
+// never one that was moved away (retired). Real case 2026-12-25: OLD (first wasm, generation 0, name now held by NEW) vs NEW (generation 1, holds the name).
+describe("T-RESTORE restore picks the active treasury", () => {
+  const NAME = "Toko Baja Ringan";
+  function world(holder: ((name: string) => Promise<string | null>) | null = async () => null) {
+    const db = openDb(":memory:"); const net = new FakeNet(); const kp = Keypair.random(); const owner = kp.publicKey();
+    const creator = new TreasuryCreator({ db, cfg: testCfg(), net, now: () => T0, names: new NameChecker({ db, holder }) });
+    const at = (g: number) => net.predictId(owner, g);
+    const put = (g: number, name = NAME, ledger = 100 + g) => net.deployed.set(at(g), { owner, name, ledger });
+    return { db, net, creator, owner, at, put, run: (name = "typed") => creator.run(owner, { name }) as Promise<any> };
+  }
+  it("T-RESTORE-01 OLD (gen 0, name held by NEW) + NEW (gen 1, holds the name) -> NEW is the shop; nothing deployed, nothing funded, no move row", async () => {
+    const w = world(async () => w.at(1)); w.put(0); w.put(1);
+    const r = await w.run();
+    expect(r.status).toBe("done"); expect(r.merchant.treasury_id).toBe(w.at(1)); expect(r.merchant.start_ledger).toBe(101); expect(r.merchant.name).toBe(NAME);
+    expect(w.net.log).toEqual([]); expect(w.net.deploys).toHaveLength(0);
+    expect(repo.getActiveMerchantByOwner(w.db, w.owner)!.treasury_id).toBe(w.at(1)); expect(repo.getMerchantByTreasury(w.db, w.at(0))).toBeUndefined(); expect(repo.countMigrationsByOwner(w.db, w.owner)).toBe(0);
+  });
+  it("T-RESTORE-02 legacy shop with no replacement (gen 0 only, name not in the registry) is restored as before", async () => {
+    const w = world(async () => null); w.put(0);
+    const r = await w.run(); expect(r.status).toBe("done"); expect(r.merchant.treasury_id).toBe(w.at(0)); expect(r.merchant.start_ledger).toBe(100); expect(w.net.deploys).toHaveLength(0);
+  });
+  it("T-RESTORE-03 one treasury (gen 0) that holds its name: unchanged; no registry configured: unchanged", async () => {
+    const a = world(async () => a.at(0)); a.put(0); expect((await a.run()).merchant.treasury_id).toBe(a.at(0));
+    const b = world(null); b.put(0); expect((await b.run()).merchant.treasury_id).toBe(b.at(0));
+  });
+  it("T-RESTORE-04 a wallet with no treasury at all: only generation 0 is looked at, then a normal create (deploy at generation 0)", async () => {
+    const w = world(); w.net.accounts.set(w.owner, { xlm: xlmToStroops("5"), trust: true });
+    const r = await w.run("Warung Baru"); expect(r.status).toBe("done"); expect(w.net.treasuryAsked.filter((x) => x === w.at(1))).toHaveLength(0); expect(w.net.deploys).toHaveLength(1); expect(r.merchant.treasury_id).toBe(w.at(0));
+  });
+  it("T-RESTORE-05 the shop was renamed on the new treasury: the old name is free, the new treasury holds another name -> still the new one; gaps in generations are skipped", async () => {
+    const holders: Record<string, string | null> = {}; const w = world(async (n) => holders[n] ?? null);
+    w.put(0, NAME); w.put(2, "Toko Baja Ringan 2"); holders["Toko Baja Ringan 2"] = w.at(2);
+    const r = await w.run(); expect(r.merchant.treasury_id).toBe(w.at(2)); expect(r.merchant.name).toBe("Toko Baja Ringan 2");
+  });
+  it("T-RESTORE-06 registry unreadable -> the newest generation (a newer treasury only exists because the older one was moved); never throws", async () => {
+    const w = world(async () => { throw new Error("rpc down"); }); w.put(0); w.put(1);
+    expect((await w.run()).merchant.treasury_id).toBe(w.at(1));
+  });
+  it("T-RESTORE-07 a move that asks for its own generation gets exactly that treasury and does not scan the others", async () => {
+    const w = world(async () => w.at(1)); w.put(0); w.put(1);
+    const r = (await w.creator.run(w.owner, { name: NAME, generation: 0 })) as any; expect(r.merchant.treasury_id).toBe(w.at(0)); expect(w.net.treasuryAsked).toEqual([w.at(0)]);
+  });
+  it("T-RESTORE-08 pickActive: retired (name held by a sibling) never wins; holder beats newest; none hold -> newest; a name cycle falls back to the newest", () => {
+    const c = (generation: number) => ({ generation, id: `T${generation}`, t: { owner: "G", name: "n", ledger: 1 } });
+    expect(pickActive([c(0), c(1)], ["T1", "T1"]).id).toBe("T1");
+    expect(pickActive([c(0), c(1), c(2)], ["T0", "T0", null]).id).toBe("T0"); // T1 is retired (name held by T0), T0 holds its name, T2 holds nothing: holder wins
+    expect(pickActive([c(0), c(1)], [null, null]).id).toBe("T1");
+    expect(pickActive([c(0), c(1)], [undefined, undefined]).id).toBe("T1");
+    expect(pickActive([c(0), c(1)], ["T1", "T0"]).id).toBe("T1");
   });
 });

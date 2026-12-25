@@ -1,0 +1,250 @@
+{
+  "voice": "en-US-AriaNeural",
+  "rate": "-4%",
+  "disclaimer": "Automated recording of the live app. Wallets are emulated by the recording script. Real Stellar testnet transactions.",
+  "scenes": [
+    {
+      "id": "s1-intro",
+      "narration": "A shop that accepts USDC has two problems. It is hard to tell who paid for what, and the spare cash just sits there. Laci fixes both, live on Stellar testnet.",
+      "clips": [
+        {
+          "card": "intro",
+          "dur": 5.0
+        },
+        {
+          "src": "create",
+          "from": "create@1.5",
+          "to": "create@10.0",
+          "speed": 1.0
+        }
+      ]
+    },
+    {
+      "id": "s2-store",
+      "narration": "I sign in with a browser wallet, emulated by the recording script, and create a store. The name must be unique, and it is checked against an on-chain registry. The rules are the Balanced preset: keep 500, save above 750. A testnet sponsor deploys the treasury contract, and the wallet only signs the USDC trustline.",
+      "clips": [
+        {
+          "src": "create",
+          "from": "create@14.0",
+          "to": "create@24.0",
+          "speed": 2.0
+        },
+        {
+          "src": "create",
+          "from": "create@24.0",
+          "to": "create@31.0",
+          "speed": 1.5
+        },
+        {
+          "src": "create",
+          "from": "create@31.0",
+          "to": "create@46.0",
+          "speed": 4.0
+        },
+        {
+          "src": "create",
+          "from": "create@46.0",
+          "to": "create@50.5",
+          "speed": 1.0
+        },
+        {
+          "src": "create",
+          "from": "create@50.5",
+          "to": "create@61.0",
+          "speed": 3.0
+        },
+        {
+          "src": "create",
+          "from": "create@61.0",
+          "to": "create@69.0",
+          "speed": 1.6
+        }
+      ]
+    },
+    {
+      "id": "s3-invoice",
+      "narration": "Next, an invoice for 800 USDC. Laci gives it its own pay-to address: a muxed contract address, CAP-84, that starts with W. The invoice number lives inside the address, so no memo is needed.",
+      "clips": [
+        {
+          "src": "invoice",
+          "from": "invoice@3.0",
+          "to": "invoice@13.5",
+          "speed": 1.6
+        },
+        {
+          "src": "invoice",
+          "from": "invoice@13.5",
+          "to": "invoice@21.5",
+          "speed": 1.4
+        },
+        {
+          "src": "invoice",
+          "from": "invoice@21.5",
+          "to": "invoice@29.5",
+          "speed": 1.0
+        }
+      ],
+      "overlays": [
+        {
+          "text": "Invoice #1003 · 800 USDC · unique W… address, no memo",
+          "x": 640,
+          "y": 588,
+          "size": 24,
+          "start": 13.0,
+          "end": 20.0
+        }
+      ]
+    },
+    {
+      "id": "s4-pay",
+      "phone": true,
+      "narration": "The payer opens the link on a phone-sized screen and pays with a wallet. Once the transaction is confirmed on the ledger, the page flips to Paid by itself, with no refresh. The status is computed from chain events.",
+      "clips": [
+        {
+          "src": "payer",
+          "from": "payer@1.8",
+          "to": "payer@13.5",
+          "speed": 1.3
+        },
+        {
+          "src": "payer",
+          "from": "payer@13.5",
+          "to": "payer@25.0",
+          "speed": 2.5
+        },
+        {
+          "src": "payer",
+          "from": "payer@25.0",
+          "to": "payer@29.8",
+          "speed": 1.0
+        }
+      ],
+      "overlays": [
+        {
+          "text": "THE PAYER'S PHONE\\N375 px wide screen",
+          "x": 150,
+          "y": 330,
+          "size": 30,
+          "align": 5
+        },
+        {
+          "text": "Pays 800 USDC\\Nto the W… address",
+          "x": 1130,
+          "y": 330,
+          "size": 30,
+          "align": 5
+        }
+      ]
+    },
+    {
+      "id": "s5-sweep",
+      "narration": "Back on the owner's dashboard, the payment is matched to the invoice: 800 USDC in cash, above the sweep limit of 750. The keeper, a plain bot with number rules and no AI, moves the surplus into a DeFindex vault on Blend. It writes the reason with the numbers: balance 800, moved 300.",
+      "clips": [
+        {
+          "src": "live",
+          "from": "live@32.0",
+          "to": "live@53.0",
+          "speed": 1.5
+        },
+        {
+          "src": "live",
+          "from": "live@53.0",
+          "to": "live@60.8",
+          "speed": 0.9
+        }
+      ]
+    },
+    {
+      "id": "s6-explorer",
+      "narration": "Every move is a real transaction. Here is the keeper's sweep on Stellar Expert, and the treasury contract itself, with its ID.",
+      "clips": [
+        {
+          "src": "live",
+          "from": "live@63.0",
+          "to": "live@69.0",
+          "speed": 1.2
+        },
+        {
+          "src": "live",
+          "from": "live@71.0",
+          "to": "live@79.0",
+          "speed": 1.4
+        }
+      ],
+      "overlays": [
+        {
+          "text": "Sweep tx {sweep_short} · checked on Horizon: successful",
+          "x": 640,
+          "y": 588,
+          "size": 22,
+          "start": 0.3,
+          "end": 4.8
+        },
+        {
+          "text": "Treasury contract {treasury_short}",
+          "x": 640,
+          "y": 588,
+          "size": 22,
+          "start": 5.6,
+          "end": 11.0
+        }
+      ]
+    },
+    {
+      "id": "s7a-withdraw",
+      "narration": "Settings hold the five cash rules, as presets or custom numbers. Now the owner withdraws 400 USDC to a supplier account. The wallet signs it, and it goes to the network.",
+      "clips": [
+        {
+          "src": "live",
+          "from": "live@94.0",
+          "to": "live@100.0",
+          "speed": 1.0
+        },
+        {
+          "src": "live",
+          "from": "live@100.0",
+          "to": "live@113.0",
+          "speed": 2.4
+        },
+        {
+          "src": "live",
+          "from": "live@113.0",
+          "to": "live@122.5",
+          "speed": 1.5
+        }
+      ]
+    },
+    {
+      "id": "s7b-refill",
+      "narration": "Cash falls to 100, below the refill limit of 250. So the keeper brings 300 USDC back from the vault, again with a written reason.",
+      "clips": [
+        {
+          "src": "live",
+          "from": "live@122.5",
+          "to": "live@155.5",
+          "speed": 5.0
+        },
+        {
+          "src": "live",
+          "from": "live@155.5",
+          "to": "live@163.8",
+          "speed": 1.1
+        }
+      ]
+    },
+    {
+      "id": "s8-limits",
+      "narration": "This is Stellar testnet only. It is not audited, and no real money moves. Only invoice payments are tracked, one trusted keeper manages the vault, and wallet support is only partly tested. The full list is in the README. This is Laci.",
+      "clips": [
+        {
+          "card": "limits",
+          "dur": 11.5
+        },
+        {
+          "card": "receipts",
+          "dur": 8.0
+        }
+      ]
+    }
+  ]
+}

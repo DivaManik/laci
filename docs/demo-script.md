@@ -1,26 +1,35 @@
 # Naskah demo (≤ 3 menit) — Laci
 
-Tujuan: juri melihat **(1)** invoice dengan alamat bayar unik yang otomatis cocok, **(2)** kas menganggur otomatis ke vault yield DeFindex dan kembali saat menipis, **(3)** alasan keputusan berupa angka (tanpa AI), **(4)** semua nyata di testnet. Jujur soal batas: dompet W-address (G5) dan label 🧪.
+Video demo dibuat **otomatis** dari situs live (`https://laci-wine.vercel.app`, web di Vercel, backend + keeper di VPS, Stellar testnet), bukan dari app lokal. Teks narasi (Inggris): [`demo-narration.md`](demo-narration.md). Perintah ulang ada di bawah. MP4 tidak di-commit (hasil: `E:\Hackaton\video\laci-demo.mp4`).
 
-## Persiapan (sebelum merekam, tidak direkam)
-1. Backend + web jalan (lihat README), buka `/` (landing) → **Launch app** → **Connect wallet** (Freighter, Testnet) dan tanda tangani pesan masuk (gratis, bukan transaksi).
-2. Siapkan 2 tab: dashboard merchant (`/dashboard`) dan HP/jendela sempit 375 px untuk `/pay/:id`.
-3. Treasury memakai preset **Balanced** (target 500 · refill < 250 · sweep > 750). Saldo awal 0.
-4. USDC tes untuk payer sudah ada (`scripts/top-up.ts`). Jika memakai dompet Freighter: hanya Freighter yang dites (G5 lulus); kalau tidak, pakai tombol 🧪 "Pay with demo script" (hanya muncul bila `DEMO_PAY_ENABLED=1`) dan katakan itu fallback.
-5. Buka stellar.expert testnet di tab ketiga.
+## Batas kejujuran (tertulis di layar dan di sini)
+- Perekaman otomatis memakai Playwright. **Dompet browser di-EMULASI oleh skrip perekaman** (`scripts/demo/freighter-emu.ts`: menjawab protokol pesan dompet dari kunci yang dipegang skrip; tidak ada kode produk yang diubah). Teks di layar: "Automated recording of the live app. Wallets are emulated by the recording script. Real Stellar testnet transactions." UI aplikasi menampilkan nama dompet pada tombolnya; ini bukan bukti dompet nyata. Bukti dompet nyata tetap ada di `docs/gates.md` (G5) dan `docs/owner-wallet-test.md`.
+- Pemilik toko demo = kunci sekali pakai yang dibuat skrip; pembayar = akun testnet berdana (kunci dibaca dari environment saat jalan, tidak pernah ditulis/dicetak). Toko demo ("Kopi Demo xxxx") tersimpan di database publik; hanya itu yang disentuh.
+- Semua hash di layar dicek di Horizon (`successful: true`) oleh `scripts/demo/verify-tx.ts`. Bagian yang dipercepat diberi label `SPED UP ×N` / `TIME-LAPSE ×N` beserta durasi aslinya.
+- Tidak diklaim: dompet lain, "aman untuk uang sungguhan", "AI memutuskan" (keeper = angka, tanpa LLM).
 
-## Alur rekaman
-| Waktu | Layar | Ucapan (ringkas) |
+## Alur (≈ 2:45)
+| Waktu | Layar | Isi |
 |---|---|---|
-| 0:00–0:15 | Dashboard kosong, lencana "Testnet" | "Toko yang menerima USDC punya dua masalah: sulit mencocokkan siapa membayar apa, dan uang menganggur. Laci menyelesaikan keduanya di Stellar testnet." |
-| 0:15–0:45 | `/invoices` → buat invoice 1.200 → QR + alamat `W…` | "Tiap invoice punya alamat bayar unik — muxed contract address, CAP-84. Tanpa memo. Kontrak treasury sama, id invoice ada di alamatnya." |
-| 0:45–1:15 | Buka `/pay/:id` di tampilan HP → bayar (dompet bila G5 lulus, jika tidak tombol 🧪 "Pay with demo script" berlabel) | "Pembayar cukup membuka link. Setelah transaksi terkonfirmasi, status berubah **Paid** tanpa refresh — dihitung dari event rantai." |
-| 1:15–1:55 | Dashboard: saldo operasional 1.200 → beberapa detik kemudian **Moved to savings** muncul di Recent activity dengan alasan | "Saldo melewati batas sweep 750, keeper — bot tanpa LLM, aturannya angka — memindahkan kelebihan ke vault DeFindex. Alasannya tertulis dengan angka (mis. saldo operasional 1200 di atas batas sweep 750, jadi kelebihan dipindah agar kembali ke target 500). Siapa pun boleh memanggil sweep, tapi dana hanya bisa pindah treasury ↔ vault." |
-| 1:55–2:20 | `/settings` → Withdraw 800 ke akun supplier → tanda tangan owner → Recent activity: withdraw `pulled_from_vault` > 0, lalu **Brought back** (refill) | "Owner menarik 800; kekurangan ditarik otomatis dari vault. Saat kas < 250, keeper mengisi ulang ke target." |
-| 2:20–2:40 | Klik link tx di Recent activity → stellar.expert; tampilkan `docs/e2e-run-<tanggal>.md` | "Semua aksi punya tx hash nyata. Skenario E2E 'Kopi Nusantara' lulus 2× berturut-turut dari database kosong, termasuk hapus-DB-lalu-index-ulang dengan hasil identik." |
-| 2:40–3:00 | README (daftar keterbatasan) | "Yang belum: tes dompet selain Freighter, kode vault DeFindex bisa di-upgrade manajernya (di vault Laci manajernya = kunci keeper), invoice masih di database (registry invoice on-chain = P1). Semuanya tertulis di README." |
+| 0:00–0:15 | Kartu judul, landing, lencana Testnet | Masalah toko USDC: mencocokkan pembayaran dan kas menganggur |
+| 0:15–0:41 | Connect wallet → Sign → Register → Create treasury | Nama unik (registry on-chain), preset Balanced, sponsor testnet men-deploy, dompet hanya menandatangani trustline |
+| 0:41–1:01 | Buat invoice 800 USDC → halaman bayar | Alamat bayar unik `W…` (muxed contract address, CAP-84), tanpa memo, QR |
+| 1:01–1:19 | Halaman bayar di layar 375 px, bayar dengan dompet | Status berubah **Paid** sendiri; dihitung dari event rantai |
+| 1:19–1:42 | Dashboard → baris Sweep + alasan | Kas 800 > batas sweep 750; keeper (tanpa AI) memindah 300 ke vault DeFindex/Blend; alasan berupa angka |
+| 1:42–1:53 | stellar.expert: tx sweep + kontrak treasury | Semua aksi punya tx nyata dan ID kontrak |
+| 1:53–2:25 | Settings (aturan Custom/preset) → Withdraw 400 → keeper Refill + alasan | Kas turun ke 100 < batas isi ulang 250; keeper menarik 300 kembali |
+| 2:25–2:45 | Kartu keterbatasan + kartu receipts (hash dan ID) | Testnet, belum diaudit, batas tertulis di README |
 
-## Hal yang TIDAK boleh diklaim di video
-- "Bisa bayar pakai Freighter" — boleh (G5 lulus untuk Freighter, 2026-12-19, `docs/gates.md`). "xBull / dompet lain" — jangan diklaim, belum dites.
-- "Aman untuk uang sungguhan" — ini testnet; kontrak belum diaudit.
-- "AI memutuskan" — keeper deterministik, tanpa LLM.
+## Membuat ulang
+```bash
+# 1. rekam (situs live; satu toko demo per percobaan; pembayar maks 1.000 USDC total, dijaga skrip)
+export PLAYWRIGHT_BROWSERS_PATH=<folder chromium>            # atau: npx playwright install chromium
+export PAYER_ENV_FILE=<.env berisi kunci pembayar> PAYER_ENV_KEY=OWNER_SECRET   # atau PAYER_SECRET=S...
+pnpm tsx scripts/demo/record.ts --stage=create               # toko + sign-in
+pnpm tsx scripts/demo/record.ts --stage=invoice              # invoice + halaman bayar
+pnpm tsx scripts/demo/record.ts --stage=live                 # bayar (375 px), keeper sweep, tx, withdraw, keeper refill
+pnpm tsx scripts/demo/verify-tx.ts                           # semua hash harus OK di Horizon
+pnpm tsx scripts/demo/cards.ts                               # kartu judul / keterbatasan / receipts
+pip install -U edge-tts && python scripts/demo/build-video.py --doc docs/demo-narration.md   # suara + subtitle + MP4
+```
+`scenes.json` berisi narasi, potongan klip (detik sumber), kecepatan, dan teks layar; `docs/demo-narration.md` dibuat darinya.

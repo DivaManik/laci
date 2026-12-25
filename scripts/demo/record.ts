@@ -5,14 +5,15 @@
 //   payer = an existing testnet account with test USDC, its secret read from the environment / an env file at run time (never printed or written).
 //
 // Usage (from the repo root):  PLAYWRIGHT_BROWSERS_PATH=<chromium folder> pnpm tsx scripts/demo/record.ts --stage=create|invoice|live [--base=<url>] [--out=<work dir>]
-//   PAYER_SECRET=S...           the payer's secret key, or  PAYER_ENV_FILE=<path to a .env> [PAYER_ENV_KEY=OWNER_SECRET]
+//   payer (default)             a throwaway account made here: friendbot XLM + the Blend testnet faucet's 1,000 test USDC (no existing key is used); kept in state.json only
+//   PAYER_SECRET=S...           or: an existing payer's secret key, or  PAYER_ENV_FILE=<path to a .env> [PAYER_ENV_KEY=...]
 //   stage create  : landing -> connect wallet -> register -> create the shop (sponsor deploys it) -> dashboard           (one shop per attempt)
 //   stage invoice : create an invoice (800 USDC) -> detail -> pay page with the unique W... address and QR
 //   stage live    : payer pays on a 375 px phone viewport while the owner dashboard records; waits for the REAL keeper to sweep; reason, explorer,
 //                   Settings, a withdrawal, the REAL keeper's refill. Waits are real; the editor time-lapses them and labels that on screen.
 // Output: <out>/state.json (throwaway owner key + ids + tx hashes), <out>/marks-<stage>.json (seconds into each .webm), <out>/vid/*.webm, <out>/shots/*.png
 import { chromium, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { Asset, Horizon, Keypair, Networks, Operation, TransactionBuilder, BASE_FEE } from "@stellar/stellar-sdk";
+import { Asset, Horizon, Keypair, Networks, Operation, Transaction, TransactionBuilder, BASE_FEE } from "@stellar/stellar-sdk";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { installWalletEmulation } from "./freighter-emu.js";
@@ -27,16 +28,31 @@ const EXPERT = "https://stellar.expert/explorer/testnet";
 for (const d of ["vid", "shots"]) mkdirSync(`${WORK}/${d}`, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-interface State { ownerSecret?: string; shopName?: string; treasuryId?: string; supplierSecret?: string; supplier?: string; invoiceId?: number; wAddress?: string; paid?: boolean; sentUsdc?: number; tx: { label: string; hash: string }[]; sessionFile?: string }
+interface State { ownerSecret?: string; shopName?: string; treasuryId?: string; supplierSecret?: string; supplier?: string; invoiceId?: number; wAddress?: string; paid?: boolean; sentUsdc?: number; payerSecret?: string; payer?: string; tx: { label: string; hash: string }[]; sessionFile?: string }
 const STATE = `${WORK}/state.json`;
 const state: State = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { tx: [] };
 const save = () => writeFileSync(STATE, JSON.stringify(state, null, 1));
 const addTx = (label: string, hash: string) => { if (/^[0-9a-f]{64}$/.test(hash) && !state.tx.some((t) => t.hash === hash)) { state.tx.push({ label, hash }); save(); console.log(`  tx [${label}] ${hash}`); } };
 
-function payerKey(): Keypair {
+const FAUCET = process.env.BLEND_FAUCET_URL ?? "https://ewqw4hx7oa.execute-api.us-east-1.amazonaws.com";
+/** A throwaway payer: friendbot XLM, then the Blend testnet faucet's envelope (USDC trustline + 1,000 test USDC from the issuer). Every operation is checked to touch only this account. */
+async function faucetPayer(): Promise<Keypair> {
+  if (state.payerSecret) return Keypair.fromSecret(state.payerSecret);
+  const kp = Keypair.random(); const h = new Horizon.Server("https://horizon-testnet.stellar.org");
+  const fb = await fetch(`https://friendbot.stellar.org/?addr=${kp.publicKey()}`); if (!fb.ok) throw new Error(`friendbot ${fb.status}`);
+  const r = await fetch(`${FAUCET}/getAssets?userId=${kp.publicKey()}`); if (!r.ok) throw new Error(`Blend faucet ${r.status}`);
+  const tx = new Transaction(await r.text(), Networks.TESTNET);
+  for (const o of tx.operations as any[]) {
+    if (!["changeTrust", "payment"].includes(o.type)) throw new Error(`unexpected faucet op ${o.type}`);
+    if (o.type === "payment" && o.destination !== kp.publicKey()) throw new Error("faucet payment is not to the new payer");
+  }
+  tx.sign(kp); await h.submitTransaction(tx);
+  state.payerSecret = kp.secret(); state.payer = kp.publicKey(); save(); console.log(`  throwaway payer (faucet-funded) ${state.payer}`);
+  return kp;
+}
+async function payerKey(): Promise<Keypair> {
   const s = process.env.PAYER_SECRET ?? (process.env.PAYER_ENV_FILE ? parse(readFileSync(process.env.PAYER_ENV_FILE, "utf8"))[process.env.PAYER_ENV_KEY ?? "OWNER_SECRET"] : undefined);
-  if (!s) throw new Error("set PAYER_SECRET or PAYER_ENV_FILE");
-  return Keypair.fromSecret(s);
+  return s ? Keypair.fromSecret(s) : faucetPayer();
 }
 
 // ---------- on-screen helpers (visible cursor, smooth moves) ----------
@@ -165,7 +181,7 @@ async function stageLive(browser: import("@playwright/test").Browser) {
   const c = await config();
   if (new Asset("USDC", USDC_ISSUER).contractId(Networks.TESTNET) !== c.usdc_sac) throw new Error("USDC issuer does not match the app's USDC contract: refusing to continue");
   await makeSupplier();
-  const owner = Keypair.fromSecret(state.ownerSecret), payer = payerKey();
+  const owner = Keypair.fromSecret(state.ownerSecret), payer = await payerKey();
   if (payer.publicKey() === owner.publicKey()) throw new Error("payer and owner must differ");
   console.log(`▶ live: payer ${payer.publicKey()}  invoice #${state.invoiceId}  (${INVOICE_USDC} USDC)`);
   const o = await person("owner", browser, owner, { w: 1280, h: 720, storage: state.sessionFile }); const { page } = o;

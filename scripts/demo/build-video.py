@@ -2,7 +2,7 @@
 """Builds the demo video from the Playwright recordings (record.ts) + narration (scenes.json).
 
   tts (edge-tts, en-US)  ->  cut/retime clips with ffmpeg  ->  scene = clips + title cards + voice  ->  burn subtitles + on-screen notes (ASS)  ->  MP4 + SRT
-Nothing here touches the network except edge-tts (Microsoft's online voices). Time-lapse clips are labelled on screen with their real duration.
+Nothing here touches the network except edge-tts (Microsoft's online voices). The only text on screen besides the app itself is the subtitle and the title cards.
 
 Usage:  python scripts/demo/build-video.py [--out <work dir>] [--final <mp4>] [--doc <docs/demo-narration.md>]
 Needs:  ffmpeg + ffprobe (env FFMPEG_DIR, else the author's machine path), `pip install -U edge-tts` (7.4+), and the work folder written by record.ts + cards.ts.
@@ -25,7 +25,6 @@ FFMPEG, FFPROBE = f"{FFDIR}/ffmpeg.exe", f"{FFDIR}/ffprobe.exe"
 if not Path(FFMPEG).exists(): FFMPEG, FFPROBE = shutil.which("ffmpeg"), shutil.which("ffprobe")
 HERE = Path(__file__).parent
 cfg = json.loads((HERE / "scenes.json").read_text(encoding="utf8"))
-state = json.loads((WORK / "state.json").read_text(encoding="utf8"))
 MARKS = {k: json.loads((WORK / f"marks-{k}.json").read_text(encoding="utf8")) for k in ("create", "invoice", "live")}
 SRC = {"create": MARKS["create"]["video"], "invoice": MARKS["invoice"]["video"], "live": MARKS["live"]["video"], "payer": MARKS["live"]["payer"]["video"]}
 MK = {"create": MARKS["create"]["marks"], "invoice": MARKS["invoice"]["marks"], "live": MARKS["live"]["marks"], "payer": MARKS["live"]["payer"]["marks"]}
@@ -71,7 +70,7 @@ def render_clip(sc, i, c):
     enc = ["-an", "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-pix_fmt", "yuv420p", "-r", "25"]
     if "card" in c:
         run([FFMPEG, "-y", "-loop", "1", "-framerate", "25", "-t", c["dur"], "-i", WORK / "cards" / f'{c["card"]}.png', "-vf", "scale=1280:720,format=yuv420p", *enc, out])
-        return out, c["dur"], 1.0, None
+        return out, c["dur"], 1.0
     st, s = at(c["from"]); st2, e = at(c["to"]); assert st == st2, "a clip stays in one recording"
     s = max(0.0, s); speed = c.get("speed", 1.0); src_dur = e - s
     if sc.get("phone"):
@@ -79,11 +78,7 @@ def render_clip(sc, i, c):
         run([FFMPEG, "-y", "-ss", f"{s:.3f}", "-t", f"{src_dur:.3f}", "-i", SRC[st], "-filter_complex", fc, "-map", "[v]", *enc, out])
     else:
         run([FFMPEG, "-y", "-ss", f"{s:.3f}", "-t", f"{src_dur:.3f}", "-i", SRC[st], "-vf", f"setpts=(PTS-STARTPTS)/{speed},fps=25,scale=1280:720:flags=lanczos,format=yuv420p", *enc, out])
-    label = None
-    if speed > 1.15:
-        real = int(round(src_dur)); word = "TIME-LAPSE" if speed >= 2.5 else "SPED UP"
-        label = f"{word} ×{speed:g} · real time {real // 60}:{real % 60:02d}"
-    return out, dur(out), speed, label
+    return out, dur(out), speed
 
 # ---------- 3. scenes ----------
 ASS_HEAD = """[Script Info]
@@ -96,9 +91,6 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Sub,Segoe UI Semibold,29,&H00FFFFFF,&H000000FF,&H38101A3B,&H38101A3B,0,0,0,0,100,100,0,0,3,7,0,2,90,90,44,1
-Style: Disc,Segoe UI,16,&H00F0F0F0,&H000000FF,&HC0000000,&HC0000000,0,0,0,0,100,100,0,0,3,3,0,1,14,14,10,1
-Style: Lab,Segoe UI Semibold,21,&H0000F0FF,&H000000FF,&HC0000000,&HC0000000,0,0,0,0,100,100,0,0,3,5,0,8,16,16,6,1
-Style: Over,Segoe UI Semibold,26,&H00FFFFFF,&H000000FF,&H48101A3B,&H48101A3B,0,0,0,0,100,100,0,0,3,7,0,2,20,20,20,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -107,17 +99,12 @@ def ts(t, ass=True):
     t = max(0.0, t); h = int(t // 3600); m = int(t % 3600 // 60); s = t % 60
     return f"{h}:{m:02d}:{s:05.2f}" if ass else f"{h:02d}:{m:02d}:{int(s):02d},{int(round((s % 1) * 1000)):03d}"
 def esc(t): return t.replace("{", "(").replace("}", ")")
-def tmpl(t):
-    return (t.replace("{sweep_short}", next(x["hash"] for x in state["tx"] if "sweep" in x["label"])[:8] + "…" + next(x["hash"] for x in state["tx"] if "sweep" in x["label"])[-6:])
-             .replace("{treasury_short}", state["treasuryId"][:8] + "…" + state["treasuryId"][-8:]))
-
-events, cues, timeline = [], [], []
+cues, timeline = [], []
 t0 = 0.0; scene_files = []
 for sc in cfg["scenes"]:
     nar = narrate(sc); clips = []; pos = 0.0
     for i, c in enumerate(sc["clips"]):
-        f, d, speed, label = render_clip(sc, i, c); clips.append(f)
-        if label: events.append((t0 + pos, t0 + pos + d, "Lab", label))
+        f, d, speed = render_clip(sc, i, c); clips.append(f)
         pos += d
     vlen = pos; delay = 0.7 if sc["id"].startswith("s1") else 0.4
     sdur = max(vlen, delay + nar["len"] + 0.6)
@@ -132,10 +119,6 @@ for sc in cfg["scenes"]:
     for k, s in enumerate(nar["sents"]):
         st = t0 + delay + s["t"]; en = t0 + delay + (nar["sents"][k + 1]["t"] if k + 1 < len(nar["sents"]) else s["t"] + s["d"] + 0.3)
         cues.append((st, min(en, t0 + sdur), s["text"]))
-    for o in sc.get("overlays", []):
-        s0 = t0 + o.get("start", 0.0); s1 = t0 + o.get("end", sdur)
-        al = o.get("align", 2)
-        events.append((s0, s1, "Over", f"{{\\an{al}\\pos({o['x']},{o['y']})\\fs{o.get('size', 26)}}}{esc(tmpl(o['text']))}".replace("\\\\N", "\\N")))
     timeline.append((sc, t0, t0 + sdur, nar))
     print(f'{sc["id"]}: video {vlen:5.1f}s  voice {nar["len"]:5.1f}s  scene {sdur:5.1f}s  starts {t0:6.1f}s')
     t0 += sdur
@@ -144,9 +127,6 @@ print(f"TOTAL {total:.1f}s ({int(total // 60)}:{int(total % 60):02d})")
 
 # ---------- 4. subtitles + notes ----------
 ass = ASS_HEAD
-ass += f"Dialogue: 0,{ts(0)},{ts(total)},Disc,,0,0,0,,{esc(cfg['disclaimer'])}\n"
-for s0, s1, style, txt in events:
-    ass += f"Dialogue: 2,{ts(s0)},{ts(s1)},{style},,0,0,0,," + (txt if txt.startswith("{") else esc(txt)) + "\n"
 for s0, s1, txt in cues:
     ass += f"Dialogue: 1,{ts(s0)},{ts(s1)},Sub,,0,0,0,,{esc(txt)}\n"
 (WORK / "subs.ass").write_text(ass, encoding="utf8")
@@ -167,10 +147,9 @@ if a.doc:
     L = ["# Demo video: narration and on-screen text", "",
          "Generated by `scripts/demo/build-video.py` from `scripts/demo/scenes.json` and the real timeline of the last build. Edit `scenes.json`, not this file.", "",
          f"Voice: Microsoft Edge online TTS, `{cfg['voice']}` (rate {cfg['rate']}). English subtitles are burned in; the same text is in `laci-demo.srt`.", "",
-         f"Always on screen (bottom left): *{cfg['disclaimer']}*", "",
-         "| Scene | Time | Narration |", "|---|---|---|"]
+                  "| Scene | Time | Narration |", "|---|---|---|"]
     for sc, s0, s1, nar in timeline:
         L.append(f"| `{sc['id']}` | {int(s0 // 60)}:{int(s0 % 60):02d}–{int(s1 // 60)}:{int(s1 % 60):02d} | {sc['narration']} |")
-    L += ["", f"Total length: {int(total // 60)}:{int(total % 60):02d}. Clips marked `SPED UP` or `TIME-LAPSE` carry that label and their real duration on screen; nothing is slowed down or faked."]
+    L += ["", f"Total length: {int(total // 60)}:{int(total % 60):02d}. On-screen text: the subtitles, the opening card (problem, solution, demo link) and the closing card (GitHub and website links) only. Waits (sign-in, deploy, the keeper's reaction) are cut or sped up in the edit without a label; the real keeper reaction took 20-45 s each time. Everything shown is real and unmodified."]
     Path(a.doc).write_text("\n".join(L) + "\n", encoding="utf8")
     print("OK wrote", a.doc)

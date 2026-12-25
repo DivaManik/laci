@@ -1,62 +1,61 @@
 {
   "voice": "en-US-AriaNeural",
   "rate": "-4%",
-  "disclaimer": "Automated recording of the live app. Wallets are emulated by the recording script. Real Stellar testnet transactions.",
   "scenes": [
     {
       "id": "s1-intro",
-      "narration": "A shop that accepts USDC has two problems. It is hard to tell who paid for what, and the spare cash just sits there. Laci fixes both, live on Stellar testnet.",
+      "narration": "A shop that accepts USDC has two problems. It is hard to tell who paid for what, and the spare cash just sits idle. Laci gives every invoice its own pay-to address, and moves extra cash into a yield vault by simple number rules.",
       "clips": [
         {
           "card": "intro",
-          "dur": 5.0
+          "dur": 15.0
         },
         {
           "src": "create",
-          "from": "create@1.5",
-          "to": "create@10.0",
+          "from": "create@4.0",
+          "to": "create@9.5",
           "speed": 1.0
         }
       ]
     },
     {
       "id": "s2-store",
-      "narration": "I sign in with a browser wallet, emulated by the recording script, and create a store. The name must be unique, and it is checked against an on-chain registry. The rules are the Balanced preset: keep 500, save above 750. A testnet sponsor deploys the treasury contract, and the wallet only signs the USDC trustline.",
+      "narration": "I connect a test wallet and create a store. The name must be unique, and it is checked against an on-chain registry. The rules are the Balanced preset: keep 500, save above 750. A testnet sponsor deploys the treasury contract, and the wallet only signs the USDC trustline.",
       "clips": [
         {
           "src": "create",
-          "from": "create@14.0",
-          "to": "create@24.0",
+          "from": "create@17.0",
+          "to": "create@28.0",
           "speed": 2.0
         },
         {
           "src": "create",
-          "from": "create@24.0",
-          "to": "create@31.0",
+          "from": "create@28.0",
+          "to": "create@36.0",
           "speed": 1.5
         },
         {
           "src": "create",
-          "from": "create@31.0",
-          "to": "create@46.0",
+          "from": "create@36.0",
+          "to": "create@48.0",
           "speed": 4.0
         },
         {
           "src": "create",
-          "from": "create@46.0",
-          "to": "create@50.5",
+          "from": "create@48.0",
+          "to": "create@52.0",
           "speed": 1.0
         },
         {
           "src": "create",
-          "from": "create@50.5",
-          "to": "create@61.0",
+          "from": "create@52.0",
+          "to": "create@64.0",
           "speed": 3.0
         },
         {
           "src": "create",
-          "from": "create@61.0",
-          "to": "create@69.0",
+          "from": "create@64.0",
+          "to": "create@71.0",
           "speed": 1.6
         }
       ]
@@ -67,31 +66,21 @@
       "clips": [
         {
           "src": "invoice",
-          "from": "invoice@3.0",
+          "from": "invoice@3.5",
           "to": "invoice@13.5",
           "speed": 1.6
         },
         {
           "src": "invoice",
           "from": "invoice@13.5",
-          "to": "invoice@21.5",
+          "to": "invoice@20.0",
           "speed": 1.4
         },
         {
           "src": "invoice",
-          "from": "invoice@21.5",
-          "to": "invoice@29.5",
+          "from": "invoice@20.0",
+          "to": "invoice@27.5",
           "speed": 1.0
-        }
-      ],
-      "overlays": [
-        {
-          "text": "Invoice #1003 · 800 USDC · unique W… address, no memo",
-          "x": 640,
-          "y": 588,
-          "size": 24,
-          "start": 13.0,
-          "end": 20.0
         }
       ]
     },
@@ -103,36 +92,20 @@
         {
           "src": "payer",
           "from": "payer@1.8",
-          "to": "payer@13.5",
+          "to": "payer@12.5",
           "speed": 1.3
         },
         {
           "src": "payer",
-          "from": "payer@13.5",
-          "to": "payer@25.0",
-          "speed": 2.5
+          "from": "payer@12.5",
+          "to": "payer@19.0",
+          "speed": 2.0
         },
         {
           "src": "payer",
-          "from": "payer@25.0",
-          "to": "payer@29.8",
+          "from": "payer@19.0",
+          "to": "payer@26.0",
           "speed": 1.0
-        }
-      ],
-      "overlays": [
-        {
-          "text": "THE PAYER'S PHONE\\N375 px wide screen",
-          "x": 150,
-          "y": 330,
-          "size": 30,
-          "align": 5
-        },
-        {
-          "text": "Pays 800 USDC\\Nto the W… address",
-          "x": 1130,
-          "y": 330,
-          "size": 30,
-          "align": 5
         }
       ]
     },
@@ -142,14 +115,14 @@
       "clips": [
         {
           "src": "live",
-          "from": "live@32.0",
+          "from": "live@27.0",
           "to": "live@53.0",
-          "speed": 1.5
+          "speed": 1.8
         },
         {
           "src": "live",
           "from": "live@53.0",
-          "to": "live@60.8",
+          "to": "live@60.0",
           "speed": 0.9
         }
       ]
@@ -160,33 +133,15 @@
       "clips": [
         {
           "src": "live",
-          "from": "live@63.0",
-          "to": "live@69.0",
+          "from": "live@60.5",
+          "to": "live@67.0",
           "speed": 1.2
         },
         {
           "src": "live",
-          "from": "live@71.0",
-          "to": "live@79.0",
+          "from": "live@70.5",
+          "to": "live@78.5",
           "speed": 1.4
-        }
-      ],
-      "overlays": [
-        {
-          "text": "Sweep tx {sweep_short} · checked on Horizon: successful",
-          "x": 640,
-          "y": 588,
-          "size": 22,
-          "start": 0.3,
-          "end": 4.8
-        },
-        {
-          "text": "Treasury contract {treasury_short}",
-          "x": 640,
-          "y": 588,
-          "size": 22,
-          "start": 5.6,
-          "end": 11.0
         }
       ]
     },
@@ -196,20 +151,20 @@
       "clips": [
         {
           "src": "live",
-          "from": "live@94.0",
-          "to": "live@100.0",
+          "from": "live@92.5",
+          "to": "live@98.0",
           "speed": 1.0
         },
         {
           "src": "live",
-          "from": "live@100.0",
-          "to": "live@113.0",
+          "from": "live@98.0",
+          "to": "live@111.0",
           "speed": 2.4
         },
         {
           "src": "live",
-          "from": "live@113.0",
-          "to": "live@122.5",
+          "from": "live@111.0",
+          "to": "live@120.5",
           "speed": 1.5
         }
       ]
@@ -220,29 +175,25 @@
       "clips": [
         {
           "src": "live",
-          "from": "live@122.5",
-          "to": "live@155.5",
-          "speed": 5.0
+          "from": "live@120.5",
+          "to": "live@164.0",
+          "speed": 6.0
         },
         {
           "src": "live",
-          "from": "live@155.5",
-          "to": "live@163.8",
-          "speed": 1.1
+          "from": "live@164.0",
+          "to": "live@172.5",
+          "speed": 1.0
         }
       ]
     },
     {
-      "id": "s8-limits",
-      "narration": "This is Stellar testnet only. It is not audited, and no real money moves. Only invoice payments are tracked, one trusted keeper manages the vault, and wallet support is only partly tested. The full list is in the README. This is Laci.",
+      "id": "s8-outro",
+      "narration": "This is Laci. Code on GitHub, try it live.",
       "clips": [
         {
-          "card": "limits",
-          "dur": 11.5
-        },
-        {
-          "card": "receipts",
-          "dur": 8.0
+          "card": "outro",
+          "dur": 7.0
         }
       ]
     }

@@ -1,40 +1,29 @@
-// Renders the three title cards of the demo video (intro, honest limits, receipts) to PNG with Playwright. Plain HTML, no external assets.
-// The receipts card lists ONLY ids/hashes read from state.json (written by record.ts), so nothing on it is typed by hand.
-// Usage: pnpm tsx scripts/demo/cards.ts [--out=<work dir>]      -> <out>/cards/{intro,limits,receipts}.png
+// Renders the two title cards of the demo video (opening: problem + solution + demo link; closing: GitHub + website) to PNG with Playwright.
+// Plain HTML, no external assets, no data read from anywhere. Usage: pnpm tsx scripts/demo/cards.ts [--out=<work dir>]  -> <out>/cards/{intro,outro}.png
 import { chromium } from "@playwright/test";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 
 const WORK = process.argv.find((a) => a.startsWith("--out="))?.slice(6) ?? "E:/Hackaton/video/work";
-const st = JSON.parse(readFileSync(`${WORK}/state.json`, "utf8")) as { shopName: string; treasuryId: string; invoiceId: number; wAddress: string; supplier: string; tx: { label: string; hash: string }[] };
-const PAYER = "GAYOVAQXABLG5CBBQARSZM3JQWFGZ2V7HFGBRTWFBYJB2QU5V5SYTVEG"; // public testnet address of the paying account
-const LABEL: Record<string, string> = {
-  "payer: sent from wallet": "Payment, 800 USDC, from the payer to the invoice's W… address",
-  "keeper: sweep to the vault": "Keeper: sweep, 300 USDC from the treasury to the vault",
-  "owner: owner action": "Owner (demo shop): withdraw 400 USDC to a supplier account",
-  "keeper: refill from the vault": "Keeper: refill, 300 USDC from the vault back to the treasury",
-};
-const css = `*{box-sizing:border-box;margin:0}body{width:1280px;height:720px;background:#fff6e6;color:#101a3b;font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 90px;
+const SITE = "https://laci-wine.vercel.app", REPO = "https://github.com/DivaManik/laci";
+const css = `*{box-sizing:border-box;margin:0}body{width:1280px;height:720px;background:#fff6e6;color:#101a3b;font-family:"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 90px 110px;
 background-image:linear-gradient(#e8dcc3 1px,transparent 1px),linear-gradient(90deg,#e8dcc3 1px,transparent 1px);background-size:48px 48px}
 .tile{display:inline-block;background:#b6f03a;border:3px solid #101a3b;border-radius:14px;padding:6px 18px;font-weight:800;font-size:34px;box-shadow:5px 5px 0 #101a3b}
-h1{font-size:62px;line-height:1.08;margin:26px 0 18px;font-weight:800}h1 em{font-style:normal;background:linear-gradient(transparent 70%,#ff4d94 70%)}
-p{font-size:27px;line-height:1.4;color:#34406a}.pill{display:inline-block;margin-top:30px;background:#3b82f6;color:#fff;border:3px solid #101a3b;border-radius:999px;padding:6px 20px;font-weight:700;font-size:22px}
-ul{margin-top:8px;padding-left:34px}li{font-size:29px;line-height:1.5;margin:7px 0}b{font-weight:800}
-table{border-collapse:collapse;margin-top:10px;width:100%;table-layout:auto}td{padding:7px 0;vertical-align:top;border-bottom:1px solid #d9cbae}td.h{font-family:Consolas,monospace;font-size:17px;color:#101a3b;white-space:nowrap;padding-right:22px}td.l{font-size:18px;color:#34406a;line-height:1.25}
-.k{font-size:19px;color:#34406a;margin-top:6px}.m{font-family:Consolas,monospace;font-size:18px}`;
+h1{font-size:52px;line-height:1.08;margin:16px 0 18px;font-weight:800}h1 em{font-style:normal;background:linear-gradient(transparent 70%,#ff4d94 70%)}
+.cols{display:flex;gap:28px;width:100%}.col{flex:1;background:#fff;border:3px solid #101a3b;border-radius:18px;padding:14px 22px;box-shadow:6px 6px 0 #101a3b}
+.col h2{font-size:24px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}.col.p h2{color:#d6336c}.col.s h2{color:#2f8f1f}
+li{font-size:27px;line-height:1.28;margin:6px 0 6px 24px;font-weight:600}
+.link{margin-top:22px;font-size:38px;font-weight:800}.link span{background:#b6f03a;border:3px solid #101a3b;border-radius:12px;padding:2px 16px;box-shadow:4px 4px 0 #101a3b}
+.pill{position:absolute;top:34px;right:60px;background:#3b82f6;color:#fff;border:3px solid #101a3b;border-radius:999px;padding:5px 20px;font-weight:700;font-size:24px}
+.big{font-size:50px;font-weight:800;margin:20px 0}.lab{font-size:30px;font-weight:700;color:#34406a;margin-top:34px}.big span{display:inline-block;background:#fff;border:3px solid #101a3b;border-radius:14px;padding:6px 22px;box-shadow:6px 6px 0 #101a3b}`;
 const page = (body: string) => `<!doctype html><meta charset=utf8><style>${css}</style><body>${body}</body>`;
 const cards: Record<string, string> = {
-  intro: page(`<span class=tile>Laci</span><h1>The cash drawer that<br><em>pays itself interest</em></h1>
-    <p>A unique pay-to address for every invoice, matched automatically.<br>Idle cash moves into a yield vault by plain number rules, no AI.</p><span class=pill>Stellar testnet · recorded walkthrough of the live app</span>`),
-  limits: page(`<span class=tile>Laci</span><h1 style="font-size:50px">What this is, and what it is not</h1>
-    <ul><li><b>Stellar testnet only.</b> Not audited. No real money.</li><li>Only invoice payments are tracked; other deposits just count in the balance.</li>
-    <li>One trusted keeper account manages the vault; wallet support is only partly tested.</li><li>Invoice details live in a database; the chain holds money and events.</li></ul>
-    <p style="margin-top:22px">Full list: <b>Limitations</b> in the README.</p>`),
-  receipts: page(`<h1 style="font-size:40px;margin:0 0 6px">Receipts: every hash was checked on Horizon (successful)</h1>
-    <div class=k>Demo shop “${st.shopName}” (a throwaway test wallet owns it) · treasury contract <span class=m>${st.treasuryId}</span></div>
-    <div class=k>Invoice #${st.invoiceId} pay-to address <span class=m>${st.wAddress}</span></div>
-    <div class=k>Payer: an account with test funds <span class=m>${PAYER}</span></div>
-    <table>${st.tx.map((t) => `<tr><td class=h>${t.hash}</td><td class=l>${LABEL[t.label] ?? t.label}</td></tr>`).join("")}</table>
-    <div class=k style="margin-top:12px">Look them up at stellar.expert/explorer/testnet · Withdrawal supplier (throwaway): <span class=m>${st.supplier.slice(0, 8)}…${st.supplier.slice(-6)}</span></div>`),
+  intro: page(`<span class=pill>Stellar testnet</span><span class=tile>Laci</span><h1>The cash drawer that <em>pays itself interest</em></h1>
+    <div class=cols><div class="col p"><h2>The problem</h2><ul><li>Who paid for what? Payments are hard to match.</li><li>Spare cash sits idle.</li></ul></div>
+    <div class="col s"><h2>Laci</h2><ul><li>A unique pay-to address for every invoice.</li><li>Extra cash moves into a Blend yield vault by simple number rules.</li></ul></div></div>
+    <div class=link>Try it live: <span>${SITE}</span></div>`),
+  outro: page(`<span class=pill>Stellar testnet</span><span class=tile>Laci</span>
+    <div class=lab>GitHub</div><div class=big><span>${REPO}</span></div>
+    <div class=lab>Website</div><div class=big><span>${SITE}</span></div>`),
 };
 mkdirSync(`${WORK}/cards`, { recursive: true });
 const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1280, height: 720 } });
